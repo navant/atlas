@@ -89,6 +89,34 @@ tags: [profile]
 """
 
 
+SPEC_ALPHA_JSON = """{
+  "name": "alpha",
+  "type": "personal",
+  "bot": "bot-alpha",
+  "reads_self": ["me.md"],
+  "limits": { "memory_lines": 150, "brief_lines": 30 },
+  "stale_days": { "status": 7, "roles": 90 },
+  "sensitive_words": ["pricing", "margin", "salary"]
+}
+"""
+
+SPEC_SKILL = """---
+name: session-prep
+title: session-prep
+type: skill
+description: Prepare a session pack from the plan and recent feedback.
+tags: [sessions]
+written_by: bot-alpha
+updated: 2026-12-20
+---
+1. Run `atlas related "<initiative>" --depth 1` to load the brief and its linked lines.
+2. Open the plan file from the brief's Links section.
+
+## Relations
+- used_by [[Initiative one]]
+"""
+
+
 @pytest.fixture
 def sample(root):
     """Self plus workspace alpha, built from spec section 11. Returns the root."""
@@ -106,6 +134,10 @@ def sample(root):
     w("workspaces/alpha/memory.md", SPEC_MEMORY)
     w("workspaces/alpha/Initiatives/initiative-one/brief.md", SPEC_BRIEF)
     w("workspaces/alpha/Archive/history.md", SPEC_HISTORY)
+    w("workspaces/alpha/workspace.json", SPEC_ALPHA_JSON)
+    w("workspaces/alpha/Skills/session-prep/SKILL.md", SPEC_SKILL)
+    w("self/Skills/weekly-status/SKILL.md",
+      "---\nname: weekly-status\ntitle: weekly-status\ntype: skill\ndescription: Write the weekly status.\n---\n1. Do it.\n")
     config.save_workspaces(root, [config.Workspace("alpha", "personal", root / "workspaces" / "alpha", "bot-alpha")])
     config.write_config({"root": str(root)})
     return root

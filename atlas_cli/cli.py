@@ -65,6 +65,21 @@ def build_parser() -> argparse.ArgumentParser:
     ws_opt(s)
     s.set_defaults(run=lambda a: commands.archive(a.path, ws=a.ws))
 
+    s = sub.add_parser("load", parents=[common], help="what a bot reads at session start")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: commands.load(a.ws))
+
+    s = sub.add_parser("search", parents=[common], help="search memory")
+    s.add_argument("text", nargs="?", default="")
+    ws_opt(s)
+    s.add_argument("--past", action="store_true", help="include Archive and history")
+    s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
+    s.add_argument("--tag")
+    s.add_argument("--category")
+    s.add_argument("--limit", type=int, default=50)
+    s.set_defaults(run=lambda a: commands.search(
+        a.text, ws=a.ws, past=a.past, sensitive=a.sensitive, tag=a.tag, category=a.category, limit=a.limit))
+
     s = sub.add_parser("status", parents=[common], help="show workspaces, sizes, and problems")
     s.set_defaults(run=lambda a: commands.status())
     return p

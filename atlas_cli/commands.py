@@ -311,3 +311,109 @@ def archive(path: str, *, ws: str | None = None) -> dict:
     _reindex(root, None)
     return {"ok": True, "from": str(src), "to": str(dest),
             "message": f"Archived {rel.as_posix()} to Archive/{rel.as_posix()}."}
+
+
+# ---------------------------------------------------------------- load and search
+
+def _read_or_warn(path: Path, warnings: list[str]) -> str:
+    try:
+        return files.read_text(path)[0]
+    except AtlasError:
+        warnings.append(f"missing: {path.name}")
+        return ""
+
+
+def _workspace_cfg(target: config.Target) -> dict:
+    p = target.dir / "workspace.json"
+    try:
+        return json.loads(p.read_text(encoding="utf-8-sig"))
+    except (OSError, ValueError):
+        return {}
+
+
+def _reads_me(target: config.Target) -> bool:
+    if target.type == "self":
+        return True
+    if target.type == "team":
+        return False
+    return "me.md" in (_workspace_cfg(target).get("reads_self") or [])
+
+
+def _skills(base: Path, level: str) -> list[dict]:
+    out = []
+    for sk in sorted((base / "Skills").glob("*/SKILL.md")):
+        try:
+            meta, _ = files.split_front_matter(files.read_text(sk)[0])
+        except AtlasError:
+            continue
+        out.append({"name": str(meta.get("name") or sk.parent.name),
+                    "description": str(meta.get("description") or ""), "path": str(sk), "level": level})
+    return out
+
+
+def load(ws: str | None = None) -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    self_d = config.self_dir(root)
+    warnings: list[str] = []
+    agents = [{"level": "self", "path": str(self_d / "AGENTS.md"),
+               "text": _read_or_warn(self_d / "AGENTS.md", warnings)}]
+    if target.type != "self":
+        agents.append({"level": target.name, "path": str(target.dir / "AGENTS.md"),
+                       "text": _read_or_warn(target.dir / "AGENTS.md", warnings)})
+    me = None
+    if _reads_me(target):
+        me = {"path": str(self_d / "me.md"), "text": _read_or_warn(self_d / "me.md", warnings)}
+    memory = {"path": str(target.dir / "memory.md"), "text": _read_or_warn(target.dir / "memory.md", warnings)}
+    skills = {s["name"]: s for s in _skills(self_d, "self")}
+    if target.type != "self":
+        skills.update({s["name"]: s for s in _skills(target.dir, target.name)})
+    skills = sorted(skills.values(), key=lambda s: s["name"])
+
+    parts = [f"=== {a['level']} AGENTS.md ===\n{a['text'].rstrip()}" for a in agents]
+    if me:
+        parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
+    parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
+    parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
+    if warnings:
+        parts.append("=== Warnings ===\n" + "\n".join(warnings))
+    return {"ok": True, "target": target.name, "agents": agents, "me": me, "memory": memory,
+            "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
+
+
+def _search_levels(root: Path, ws: str | None) -> list[str]:
+    target = config.resolve_target(root, ws)
+    if target.type == "self":
+        return ["self", "me"] + [db.level_for(w) for w in config.load_workspaces(root)]
+    level = f"team:{target.name}" if target.type == "team" else target.name
+    return [level] + (["me"] if _reads_me(target) else [])
+
+
+def _rel(root: Path, p: str) -> str:
+    try:
+        return Path(p).relative_to(root).as_posix()
+    except ValueError:
+        return p.replace("\\", "/")
+
+
+def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: bool = False,
+           tag: str | None = None, category: str | None = None, limit: int = 50) -> dict:
+    root = config.get_root()
+    levels = _search_levels(root, ws)
+    conn = db.connect()
+    try:
+        db.ensure_fresh(conn, root)
+        raw_hits = db.query(conn, text, levels=levels, past=past, sensitive=sensitive,
+                            tag=tag, category=category, limit=limit)
+    finally:
+        conn.close()
+    hits = []
+    for h in raw_hits:
+        if db.recheck(h, root):
+            h["rel"] = _rel(root, h["file"])
+            hits.append(h)
+        else:
+            _reindex(root, Path(h["file"]))
+    lines = [f"{h['rel']}:{h['line_no']}: {h['raw']}" for h in hits]
+    return {"ok": True, "method": "sqlite", "hits": hits,
+            "message": "\n".join(lines) if lines else "No matches."}
