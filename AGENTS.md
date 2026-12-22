@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestone 1 in progress (files and SQLite index). Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestone 1 done (files and SQLite index). Working commands: `setup`, `add`, `status`, `load`, `search`, `remember`, `replace`, `forget`, `history`, `archive`. Next: `related`, `backlinks`, `tags`, ledger (`seen`, `record`), secrets and scan, nightly, MCP and skill, consolidate. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
