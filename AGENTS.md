@@ -30,7 +30,7 @@ Design phase. The repo currently holds only the spec ([docs/CONTEXT-ARCHITECTURE
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.2): `atlas_cli/` with `cli.py`, `config.py`, `files.py`, `index.py`, `links.py`, `search.py`, `ledger.py`, `secrets.py`, `scan.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `templates/`, `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Target layout (spec 13.1): `atlas_cli/` with `cli.py`, `config.py`, `files.py`, `index.py`, `links.py`, `search.py`, `ledger.py`, `secrets.py`, `scan.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `templates/`, `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
 
 ## Data model invariants
 
@@ -72,7 +72,7 @@ Consolidate guards (all must hold, else discard the run and leave files untouche
 
 ## Build order
 
-Each phase ships something usable with its own tests (spec 13.5).
+Each phase ships something usable with its own tests (spec 13.4).
 
 1. Core files: `setup`, `add`, `load`, `remember`, `replace`, `forget`, `history`, `status`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.

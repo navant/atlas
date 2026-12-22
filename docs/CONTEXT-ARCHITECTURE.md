@@ -641,21 +641,9 @@ type: history
 
 ## 13. How we build it
 
-Atlas is a new build. It is not a migration of any earlier tool and carries no old data or folder layout. A few proven skill patterns are borrowed from an earlier personal-knowledge skill, as inspiration only.
+Atlas is one Python CLI that does all the work, with a skill and an MCP server on top.
 
-### 13.1 Patterns borrowed as inspiration
-
-| Pattern | Why it works |
-|---|---|
-| First-run check: every trigger starts with `atlas status --json` | The skill knows at once whether setup is needed, and asks for one folder only |
-| Plain-language trigger phrases ("remember that", "what do we know about X") | Users never need to learn commands |
-| A command menu shown once after setup | Users see what they can say |
-| One CLI does all the work; the skill only calls it | Logic is testable and works without the AI |
-| A config file, plus `add` to register existing folders | Folders can live anywhere |
-
-Everything else (three levels, replace-and-archive memory, SQLite index, links and tags, ledger, secrets, nightly routine, MCP) is designed fresh in this document.
-
-### 13.2 Plugin layout
+### 13.1 Plugin layout
 
 ```
 atlas-plugin\
@@ -685,7 +673,7 @@ atlas-plugin\
 
 Build rules: cross-platform Python only (no shell scripts), started with `sys.executable`, no fixed system paths, no third-party packages (the `age` binary is optional for team secrets).
 
-### 13.3 How the skill works
+### 13.2 How the skill works
 
 ```yaml
 ---
@@ -710,7 +698,7 @@ allowed-tools: Bash(atlas *), Read
 
 The MCP server exposes the same operations as tools (`atlas_search`, `atlas_remember`, `atlas_related`, and so on), so tools without a skill system get the same behavior. The rules travel in `AGENTS.md`.
 
-### 13.4 How the skill works with the files and `atlas.db`
+### 13.3 How the skill works with the files and `atlas.db`
 
 **Three rules the skill follows**
 
@@ -749,7 +737,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Usage | Not in files | `hits` only (lost on rebuild, which is fine) |
 | Secrets | OS keychain or `.age` files | Never |
 
-### 13.5 Build order
+### 13.4 Build order
 
 Each phase ships something usable and has its own tests.
 
@@ -763,7 +751,7 @@ Each phase ships something usable and has its own tests.
 | 6. Skill and MCP | SKILL.md, references, MCP server, plugin manifest | The same flows work from Claude and from one other MCP tool |
 | 7. Consolidate | Optional AI step with all guards | Guard tests pass; a failed run leaves files untouched |
 
-### 13.6 Testing
+### 13.5 Testing
 
 - **Unit tests** per module, run against temporary folders.
 - **Fixture:** the sample records in section 11, used as a golden workspace.
