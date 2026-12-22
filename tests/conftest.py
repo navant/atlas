@@ -141,3 +141,14 @@ def sample(root):
     config.save_workspaces(root, [config.Workspace("alpha", "personal", root / "workspaces" / "alpha", "bot-alpha")])
     config.write_config({"root": str(root)})
     return root
+
+
+@pytest.fixture
+def memory_secrets(monkeypatch):
+    """Use the in-process secret backend and start with it empty."""
+    from atlas_cli import secrets
+
+    monkeypatch.setenv("ATLAS_SECRET_BACKEND", "memory")
+    secrets._MEMORY.clear()
+    yield secrets._MEMORY
+    secrets._MEMORY.clear()
