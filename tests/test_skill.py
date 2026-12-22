@@ -133,3 +133,51 @@ def test_no_shell_scripts_or_hardcoded_system_paths():
         text = read(p)
         for bad in ("/tmp", "/home/", "/usr/", "/mnt/"):
             assert bad not in text, (p, bad)
+
+
+# Task 3: plugin manifest, MCP config, README
+
+PLUGIN = REPO / ".claude-plugin" / "plugin.json"
+MCP_JSON = REPO / ".mcp.json"
+README = REPO / "README.md"
+
+
+def test_plugin_manifest_valid_json_with_required_fields():
+    import json
+    m = json.loads(read(PLUGIN))
+    assert m["name"] == "atlas"
+    assert m["description"] and "memory" in m["description"].lower()
+    assert m["skills"] == "./skills/"
+    assert m["mcpServers"] == "./.mcp.json"
+    assert (REPO / "skills" / "atlas" / "SKILL.md").exists()
+
+
+def test_mcp_json_points_at_atlas_mcp():
+    import json
+    cfg = json.loads(read(MCP_JSON))
+    assert cfg == {"mcpServers": {"atlas": {"command": "atlas", "args": ["mcp"]}}}
+
+
+def test_plugin_version_matches_package_version():
+    import json
+    from atlas_cli import __version__
+    assert json.loads(read(PLUGIN))["version"] == __version__
+
+
+def test_readme_mentions_install_setup_add_and_mcp():
+    text = read(README)
+    for fragment in ("pipx install atlas-context", "atlas setup", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
+                     "mcpServers", ".claude-plugin", "atlas.db", "keychain", "[sensitive]", "pytest"):
+        assert fragment in text, fragment
+
+
+def test_readme_has_no_banned_punctuation():
+    text = read(README)
+    assert "\u2014" not in text and "\u2013" not in text
+    assert " -- " not in text
+
+
+def test_manifest_files_have_no_banned_punctuation():
+    for p in (PLUGIN, MCP_JSON):
+        text = read(p)
+        assert "\u2014" not in text and "\u2013" not in text and " -- " not in text
