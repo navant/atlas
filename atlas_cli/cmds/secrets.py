@@ -41,6 +41,10 @@ def register(sub, common) -> None:
     ws_opt(s)
     s.set_defaults(run=lambda a: secrets.rm_secret(a.name, ws=a.ws))
 
+    s = ssub.add_parser("rekey", parents=[common], help="re-encrypt team secrets for the current members")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: secrets.rekey(ws=a.ws))
+
 
 def _strip(result: dict) -> dict:
     result.pop("value", None)

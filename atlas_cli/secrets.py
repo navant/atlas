@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import sys
 
+from pathlib import Path
+
 from atlas_cli import config
 from atlas_cli.errors import AtlasError
 
@@ -237,11 +239,93 @@ def _personal_backend():
     raise AtlasError("bad_backend", f"Unknown ATLAS_SECRET_BACKEND '{choice}'. Use memory or keychain.")
 
 
+class AgeBackend:
+    """Team secrets: <team>/.atlas/secrets/<name>.age, encrypted to every member's age_key.
+
+    The value goes to age on stdin, never as an argument. Decryption needs the caller's identity file
+    (env ATLAS_AGE_IDENTITY, else age_identity in config.json).
+    """
+
+    def __init__(self, team_dir: Path):
+        self.dir = Path(team_dir)
+        self.store = self.dir / ".atlas" / "secrets"
+
+    @staticmethod
+    def _age() -> str:
+        exe = shutil.which("age")
+        if not exe:
+            raise AtlasError("age_missing", "The 'age' tool is not installed. Team secrets need it: https://age-encryption.org")
+        return exe
+
+    def _recipients(self) -> list[str]:
+        try:
+            data = json.loads((self.dir / "workspace.json").read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            data = {}
+        keys = [m.get("age_key") for m in (data.get("members") or []) if isinstance(m, dict) and m.get("age_key")]
+        if not keys:
+            raise AtlasError("no_recipients", "No team member has an age_key in workspace.json. Add each member's age public key first.")
+        return keys
+
+    def _identity(self) -> str:
+        ident = os.environ.get("ATLAS_AGE_IDENTITY") or config.read_config().get("age_identity")
+        if not ident:
+            raise AtlasError("no_identity", "No age identity file. Set age_identity in config.json (or env ATLAS_AGE_IDENTITY).")
+        return str(ident)
+
+    def _file(self, name: str) -> Path:
+        return self.store / f"{name}.age"
+
+    def _encrypt(self, name: str, value: str, recipients: list[str]) -> None:
+        exe = self._age()
+        self.store.mkdir(parents=True, exist_ok=True)
+        out = self._file(name)
+        tmp = out.with_name(out.name + ".tmp")
+        args = [exe]
+        for k in recipients:
+            args += ["-r", k]
+        r = subprocess.run(args + ["-o", str(tmp)], input=value.encode("utf-8"), capture_output=True)
+        if r.returncode:
+            tmp.unlink(missing_ok=True)
+            raise AtlasError("age_error", "age could not encrypt the secret (check the age_key values in workspace.json).")
+        os.replace(tmp, out)
+
+    def put(self, scope, name, value):
+        self._encrypt(name, value, self._recipients())
+
+    def get(self, scope, name):
+        f = self._file(name)
+        if not f.exists():
+            return None
+        exe = self._age()
+        r = subprocess.run([exe, "-d", "-i", self._identity(), str(f)], capture_output=True)
+        if r.returncode:
+            raise AtlasError("age_error", "age could not decrypt the secret. Is your identity one of the recipients?")
+        return r.stdout.decode("utf-8")
+
+    def delete(self, scope, name):
+        f = self._file(name)
+        if not f.exists():
+            return False
+        f.unlink()
+        return True
+
+    def names(self, scope):
+        return sorted(f.name[:-4] for f in self.store.glob("*.age")) if self.store.exists() else []
+
+    def rekey(self) -> int:
+        recipients = self._recipients()
+        values = {n: self.get("", n) for n in self.names("")}  # decrypt everything before changing anything
+        for n, v in values.items():
+            self._encrypt(n, v, recipients)
+        return len(values)
+
+
 def _scope_and_backend(ws: str | None):
     root = config.get_root()
     target = config.resolve_target(root, ws)
     if target.type == "team":
-        raise AtlasError("team_not_supported", "Team secrets are not available yet.")
+        return target.name, AgeBackend(target.dir)
     return target.name, _personal_backend()
 
 
@@ -298,3 +382,12 @@ def store_auto(value: str, *, ws: str | None = None) -> str:
     name = f"auto-{max(nums, default=0) + 1:04d}"
     be.put(scope, name, value)
     return name
+
+
+def rekey(*, ws: str | None = None) -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    if target.type != "team":
+        raise AtlasError("not_team", "rekey applies to team workspaces only. Use --ws <team>.")
+    n = AgeBackend(target.dir).rekey()
+    return {"ok": True, "count": n, "message": f"Re-encrypted {n} secret(s) for the current members of {target.name}."}
