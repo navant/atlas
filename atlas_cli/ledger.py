@@ -64,3 +64,31 @@ def record(ref: str, summary: str, *, ws: str | None = None, modified: str | Non
     finally:
         conn.close()
     return {"ok": True, "message": f"Recorded {ref}.", "ref": ref, "path": str(path)}
+
+
+def _level(target: config.Target) -> str:
+    if target.type == "self":
+        return "self"
+    return f"team:{target.name}" if target.type == "team" else target.name
+
+
+def seen(ref: str, *, ws: str | None = None, modified: str | None = None, hash: str | None = None) -> dict:
+    _check_ref(ref)
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    conn = db.connect()
+    try:
+        db.reindex_ledgers(conn, root)
+        row = conn.execute(
+            "select * from ledger where ref=? and workspace=? order by read_at desc, rowid desc limit 1",
+            (ref, _level(target))).fetchone()
+    finally:
+        conn.close()
+    if row is None:
+        return {"ok": True, "message": "unread", "ref": ref, "status": "unread",
+                "summary": None, "read_at": None, "read_by": None}
+    changed = (modified is not None and row["modified"] is not None and modified != row["modified"]) or \
+              (hash is not None and row["hash"] is not None and hash != row["hash"])
+    status = "changed" if changed else "read"
+    return {"ok": True, "message": f"{status}: {row['summary']}", "ref": ref, "status": status,
+            "summary": row["summary"], "read_at": row["read_at"], "read_by": row["read_by"]}
