@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 import json
+import shutil
 import re
 from pathlib import Path
 
-from atlas_cli import config, db, files
+from atlas_cli import config, db, files, scan
 from atlas_cli.errors import AtlasError
 
 TEMPLATES = Path(__file__).parent / "templates"
@@ -172,3 +173,141 @@ def status() -> dict:
     return {"ok": True, "message": "\n".join(out), "root": str(root),
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
+
+
+# ---------------------------------------------------------------- memory writes
+
+def _target_path(root: Path, target: config.Target, file: str) -> Path:
+    base = target.dir.resolve()
+    p = (base / file.replace("\\", "/")).resolve()
+    if p != base and base not in p.parents:
+        raise AtlasError("path_outside_target", f"'{file}' is outside the {target.name} workspace.")
+    return p
+
+
+def _reindex(root: Path, *paths: Path | None) -> None:
+    conn = db.connect()
+    try:
+        for p in paths:
+            db.reindex(conn, root, only=p) if p else db.reindex(conn, root)
+    finally:
+        conn.close()
+
+
+def _as_bullet(text: str, src: str | None) -> str:
+    text = scan.check_write(text).strip()
+    if not text:
+        raise AtlasError("empty_text", "Nothing to write: the text is empty.")
+    raw = text if text.startswith("- ") else f"- {text}"
+    if src and "(src:" not in raw:
+        raw += f" (src: {src}, {files.today()})"
+    return raw
+
+
+def _history_file(target: config.Target) -> Path:
+    return target.dir / "Archive" / "history.md"
+
+
+def _match_line(path: Path, needle: str) -> files.Line:
+    needle = needle.strip()
+    hits = [ln for _, ln in files.bullet_lines(path) if needle and needle in ln.raw]
+    if not hits:
+        raise AtlasError("line_not_found", f"No line in {path.name} contains: {needle}")
+    if len(hits) > 1:
+        shown = "\n".join(f"  {h.raw}" for h in hits)
+        raise AtlasError("ambiguous_match", f"{len(hits)} lines in {path.name} contain '{needle}'. Be more specific:\n{shown}")
+    return hits[0]
+
+
+def _archive_old(target: config.Target, rel_file: str, old: files.Line, reason: str) -> None:
+    files.history_append(_history_file(target), started=old.date, ended=files.today(),
+                         file=rel_file, text=old.raw[2:], reason=reason)
+
+
+def remember(text: str, *, src: str | None = None, ws: str | None = None,
+             file: str = "memory.md", section: str | None = None) -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    path = _target_path(root, target, file)
+    raw = _as_bullet(text, src)
+    added = files.append_line(path, raw, section)
+    if added:
+        _reindex(root, path)
+    return {"ok": True, "status": "added" if added else "exists", "path": str(path), "line": raw,
+            "message": ("Remembered: " if added else "Already remembered: ") + raw}
+
+
+def replace(old: str, new: str, *, src: str | None = None, ws: str | None = None,
+            file: str = "memory.md") -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    path = _target_path(root, target, file)
+    match = _match_line(path, old)
+    new_raw = _as_bullet(new, src)
+    if new_raw == match.raw:
+        return {"ok": True, "status": "unchanged", "path": str(path), "old": match.raw, "new": new_raw,
+                "message": "Line is already up to date."}
+    rel = path.relative_to(target.dir.resolve()).as_posix()
+    _archive_old(target, rel, match, f"superseded_by {src}" if src else "replaced by user")
+    files.replace_line(path, match.raw, new_raw)
+    _reindex(root, path, _history_file(target))
+    return {"ok": True, "status": "replaced", "path": str(path), "old": match.raw, "new": new_raw,
+            "message": f"Replaced. Old line saved to Archive/history.md.\n  old: {match.raw}\n  new: {new_raw}"}
+
+
+def forget(text: str, *, ws: str | None = None, file: str = "memory.md") -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    path = _target_path(root, target, file)
+    match = _match_line(path, text)
+    rel = path.relative_to(target.dir.resolve()).as_posix()
+    _archive_old(target, rel, match, "forgotten by user")
+    files.replace_line(path, match.raw, None)
+    _reindex(root, path, _history_file(target))
+    return {"ok": True, "path": str(path), "line": match.raw,
+            "message": f"Forgot (moved to Archive/history.md): {match.raw}"}
+
+
+def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    rows = list(reversed(files.history_read(_history_file(target))))[: max(limit, 0)]
+    lines = [f"{(r['started'] + ' to ') if r['started'] else ''}{r['ended']} | {r['file']} | {r['text']}"
+             + (f" | {r['reason']}" if r["reason"] else "") for r in rows]
+    return {"ok": True, "entries": rows, "message": "\n".join(lines) or "No history yet."}
+
+
+def archive(path: str, *, ws: str | None = None) -> dict:
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    base = target.dir.resolve()
+    arch = base / "Archive"
+    try:
+        src = _target_path(root, target, path)
+    except AtlasError:
+        raise AtlasError("bad_archive_path", f"'{path}' is outside the {target.name} workspace.") from None
+
+    def bad(why: str):
+        return AtlasError("bad_archive_path", f"Cannot archive '{path}': {why}.")
+
+    if src == base:
+        raise bad("that is the whole workspace")
+    if src == arch or arch in src.parents:
+        raise bad("it is already in Archive")
+    if not src.exists():
+        raise bad("it does not exist")
+    if not src.is_dir():
+        raise bad("it is not a folder")
+    rel = src.relative_to(base)
+    if rel.parts[0] == ".atlas":
+        raise bad("it is internal")
+    dest = arch / rel
+    if dest.exists():
+        raise bad("the destination already exists in Archive")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(src), str(dest))
+    files.history_append(_history_file(target), started=None, ended=files.today(),
+                         file=rel.as_posix(), text="folder archived", reason="archived by user")
+    _reindex(root, None)
+    return {"ok": True, "from": str(src), "to": str(dest),
+            "message": f"Archived {rel.as_posix()} to Archive/{rel.as_posix()}."}

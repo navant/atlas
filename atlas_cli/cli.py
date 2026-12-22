@@ -31,6 +31,40 @@ def build_parser() -> argparse.ArgumentParser:
         a.name, a.type, a.bot, Path(a.path) if a.path else None,
         [m for m in a.members.split(",") if m] if a.members else None))
 
+    ws_opt = lambda sp: sp.add_argument("--ws", help="workspace name (default: ATLAS_WORKSPACE, else Self)")
+
+    s = sub.add_parser("remember", parents=[common], help="add a line to memory")
+    s.add_argument("text")
+    s.add_argument("--src", help="source ref, for example mail:M004")
+    ws_opt(s)
+    s.add_argument("--file", default="memory.md")
+    s.add_argument("--section")
+    s.set_defaults(run=lambda a: commands.remember(a.text, src=a.src, ws=a.ws, file=a.file, section=a.section))
+
+    s = sub.add_parser("replace", parents=[common], help="replace a line, old line goes to history")
+    s.add_argument("old", help="text that identifies exactly one line")
+    s.add_argument("new")
+    s.add_argument("--src")
+    ws_opt(s)
+    s.add_argument("--file", default="memory.md")
+    s.set_defaults(run=lambda a: commands.replace(a.old, a.new, src=a.src, ws=a.ws, file=a.file))
+
+    s = sub.add_parser("forget", parents=[common], help="move a line to history")
+    s.add_argument("text", help="text that identifies exactly one line")
+    ws_opt(s)
+    s.add_argument("--file", default="memory.md")
+    s.set_defaults(run=lambda a: commands.forget(a.text, ws=a.ws, file=a.file))
+
+    s = sub.add_parser("history", parents=[common], help="show replaced and removed lines, newest first")
+    ws_opt(s)
+    s.add_argument("--limit", type=int, default=20)
+    s.set_defaults(run=lambda a: commands.show_history(ws=a.ws, limit=a.limit))
+
+    s = sub.add_parser("archive", parents=[common], help="move a finished folder into Archive")
+    s.add_argument("path", help="folder relative to the workspace, for example Initiatives/initiative-one")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: commands.archive(a.path, ws=a.ws))
+
     s = sub.add_parser("status", parents=[common], help="show workspaces, sizes, and problems")
     s.set_defaults(run=lambda a: commands.status())
     return p
