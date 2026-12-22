@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Atlas: a context engine for your AI tools</title>
+<style>
+
+  :root{--ink:#1d2433;--mut:#5b6474;--line:#c9ced8;--bg:#f6f7f9;--card:#fff;--a:#2f5bd3;--b:#0f8a6c;--c:#b36b00;--d:#8a3ffc;--e:#c2334d;--f:#4b5563}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg)}
+  header{padding:18px 24px 8px}
+  h1{font-size:20px;margin:0 0 4px}
+  header p{margin:0;color:var(--mut);font-size:13px}
+  .tabs{display:flex;gap:6px;padding:10px 24px 0}
+  .tabs button{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:6px 6px 0 0;cursor:pointer;font-size:13px;color:var(--mut)}
+  .tabs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  main{display:grid;grid-template-columns:1fr 340px;gap:16px;padding:0 24px 24px}
+  .stage{background:var(--card);border:1px solid var(--line);border-radius:0 8px 8px 8px;padding:8px}
+  svg{width:100%;height:auto;display:block}
+  .node{cursor:pointer}
+  .node rect.box{fill:#fff;stroke-width:1.6}
+  .node:hover rect.box,.node.sel rect.box{filter:drop-shadow(0 2px 6px rgba(0,0,0,.18));stroke-width:2.6}
+  .t{font-size:14px;font-weight:700}
+  .s{font-size:11px;fill:var(--mut)}
+  .f{font-size:11px;font-family:ui-monospace,Consolas,monospace;fill:var(--ink)}
+  .k{font-size:10px;font-weight:700}
+  .edge{stroke:#8b93a3;stroke-width:1.5;fill:none}
+  .edge.dash{stroke-dasharray:5 4}
+  .lbl{font-size:10.5px;fill:var(--mut)}
+  .lblbg{fill:#fff}
+  aside{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:16px;font-size:13px;line-height:1.5;max-height:calc(100vh - 140px);overflow:auto;position:sticky;top:12px}
+  aside h2{font-size:15px;margin:0 0 6px}
+  aside h3{font-size:12px;text-transform:uppercase;letter-spacing:.04em;color:var(--mut);margin:14px 0 4px}
+  aside ul{margin:0;padding-left:18px}
+  aside code{background:#eef0f4;padding:1px 4px;border-radius:3px;font-size:12px}
+  aside .hint{color:var(--mut)}
+  .legend{display:flex;flex-wrap:wrap;gap:12px;font-size:12px;color:var(--mut);padding:6px 8px}
+  .legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+  .hide{display:none}
+  @media(max-width:1000px){main{grid-template-columns:1fr}aside{position:static;max-height:none}}
+
+body{background:#fff}
+.layout{display:grid;grid-template-columns:260px 1fr;min-height:100vh}
+nav{position:sticky;top:0;height:100vh;overflow:auto;background:var(--bg);border-right:1px solid var(--line);padding:20px 14px}
+nav .brand{font-weight:700;font-size:15px;margin:0 0 12px 6px}
+nav a{display:block;color:var(--ink);text-decoration:none;font-size:13px;padding:4px 6px;border-radius:4px}
+nav a.l3{padding-left:20px;color:var(--mut);font-size:12px}
+nav a:hover,nav a.on{background:#e4e8f0}
+.doc{max-width:1180px;padding:28px 40px 80px}
+.doc h1{font-size:26px;margin:0 0 6px}
+.doc h2{font-size:20px;margin:40px 0 10px;padding-top:12px;border-top:1px solid var(--line)}
+.doc h3{font-size:16px;margin:26px 0 8px}
+.doc h4{font-size:14px;margin:18px 0 6px}
+.doc p,.doc li{font-size:14px;line-height:1.6}
+.doc code{background:#eef0f4;padding:1px 4px;border-radius:3px;font-size:12.5px;font-family:ui-monospace,Consolas,monospace}
+.doc table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:13px}
+.doc th,.doc td{border:1px solid var(--line);padding:7px 9px;text-align:left;vertical-align:top}
+.doc th{background:var(--bg)}
+pre.code{background:#1d2433;color:#e8ecf3;padding:14px 16px;border-radius:8px;overflow:auto;font-size:12.5px;line-height:1.5}
+pre.code code{background:none;color:inherit;padding:0}
+.dia .tabs{padding:6px 0 0}
+.diawrap{display:grid;grid-template-columns:1fr 320px;gap:14px}
+.dia aside h2{border:0;margin:0 0 6px;padding:0;font-size:15px}
+.dia aside{position:sticky;top:12px;max-height:calc(100vh - 40px)}
+@media(max-width:1100px){.layout{grid-template-columns:1fr}nav{position:static;height:auto}.diawrap{grid-template-columns:1fr}.doc{padding:20px}}
+@media print{nav{display:none}.layout{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<div class="layout">
+<nav><div class="brand">Atlas: a context engine for your AI tools</div><a class="l2" href="#atlas-at-a-glance">Atlas at a glance</a><a class="l3" href="#what-makes-atlas-different">What makes Atlas different</a><a class="l3" href="#the-problem">The problem</a><a class="l3" href="#what-atlas-does">What Atlas does</a><a class="l3" href="#how-it-s-organized">How it&#x27;s organized</a><a class="l3" href="#what-you-get">What you get</a><a class="l3" href="#get-started-in-three-steps">Get started in three steps</a><a class="l2" href="#architecture">Architecture</a><a class="l2" href="#1-three-levels">1. Three levels</a><a class="l2" href="#diagrams">Diagrams</a><a class="l2" href="#2-folder-structure">2. Folder structure</a><a class="l2" href="#3-what-goes-where">3. What goes where</a><a class="l3" href="#3-1-capturing-decisions-corrections-and-frustrations">3.1 Capturing decisions, corrections and frustrations</a><a class="l3" href="#3-2-links-and-tags">3.2 Links and tags</a><a class="l2" href="#4-how-memory-stays-small">4. How memory stays small</a><a class="l2" href="#5-connector-first-and-the-ledger">5. Connector first, and the ledger</a><a class="l2" href="#6-secrets-and-sensitive-content">6. Secrets and sensitive content</a><a class="l3" href="#6-1-two-classes">6.1 Two classes</a><a class="l3" href="#6-2-where-secrets-are-stored">6.2 Where secrets are stored</a><a class="l3" href="#6-3-detection-atlas-scan">6.3 Detection: atlas scan</a><a class="l3" href="#6-4-what-sensitive-changes">6.4 What [sensitive] changes</a><a class="l3" href="#6-5-storage-protection">6.5 Storage protection</a><a class="l2" href="#7-sqlite-cache-atlas-db">7. SQLite cache (atlas.db)</a><a class="l2" href="#8-the-atlas-plugin">8. The atlas plugin</a><a class="l2" href="#9-nightly-routine">9. Nightly routine</a><a class="l3" href="#consolidate-step-optional-applied-directly">Consolidate step (optional, applied directly)</a><a class="l3" href="#scheduling">Scheduling</a><a class="l2" href="#10-setup-steps">10. Setup steps</a><a class="l2" href="#11-sample-records">11. Sample records</a><a class="l3" href="#self-workspaces-yaml">self\workspaces.yaml</a><a class="l3" href="#workspaces-alpha-workspace-yaml">workspaces\alpha\workspace.yaml</a><a class="l3" href="#teams-team-one-workspace-yaml">teams\team-one\workspace.yaml</a><a class="l3" href="#self-agents-md">self\AGENTS.md</a><a class="l3" href="#self-me-md">self\me.md</a><a class="l3" href="#workspaces-alpha-memory-md">workspaces\alpha\memory.md</a><a class="l3" href="#workspaces-alpha-initiatives-initiative-one-brief-md">workspaces\alpha\Initiatives\initiative-one\brief.md</a><a class="l3" href="#workspaces-alpha-skills-session-prep-skill-md">workspaces\alpha\Skills\session-prep\SKILL.md</a><a class="l3" href="#workspaces-alpha-archive-history-md">workspaces\alpha\Archive\history.md</a><a class="l3" href="#what-the-index-holds-for-these-files-from-atlas-db">What the index holds for these files (from atlas.db)</a><a class="l3" href="#workspaces-alpha-atlas-ledger-member-a-jsonl">workspaces\alpha\.atlas\ledger\member-a.jsonl</a><a class="l3" href="#logs-nightly-2026-12-22-log">logs\nightly-2026-12-22.log</a><a class="l2" href="#12-worked-example-one-day">12. Worked example: one day</a><a class="l2" href="#13-how-we-build-it">13. How we build it</a><a class="l3" href="#13-1-patterns-borrowed-as-inspiration">13.1 Patterns borrowed as inspiration</a><a class="l3" href="#13-2-plugin-layout">13.2 Plugin layout</a><a class="l3" href="#13-3-how-the-skill-works">13.3 How the skill works</a><a class="l3" href="#13-4-how-the-skill-works-with-the-files-and-atlas-db">13.4 How the skill works with the files and atlas.db</a><a class="l3" href="#13-5-build-order">13.5 Build order</a><a class="l3" href="#13-6-testing">13.6 Testing</a><a class="l2" href="#14-open-items">14. Open items</a></nav>
+<div class="doc">
+<h1>Atlas: a context engine for your AI tools</h1>
+<p><strong>Atlas gives all your AI tools one shared, long-term memory that stays small, current and safe on its own.</strong> All names, paths, people and IDs in this document are mock examples.</p>
+<h2 id="atlas-at-a-glance">Atlas at a glance</h2>
+<h3 id="what-makes-atlas-different">What makes Atlas different</h3>
+<p><strong>Your memory lives on your own computer, in plain Markdown files, with a local SQLite index for speed.</strong></p>
+<table><thead><tr><th>Atlas</th><th>Typical AI memory</th></tr></thead><tbody><tr><td>Plain Markdown files you can open, read and edit</td><td>Hidden in a vendor's cloud or a database you cannot read</td></tr><tr><td>Runs on your own computer, no server or cloud account needed</td><td>Needs a hosted service</td></tr><tr><td>Local SQLite index for fast search, rebuilt from the files at any time</td><td>Locked into one vendor's search</td></tr><tr><td>Works with any AI tool through a CLI and MCP</td><td>Tied to one tool</td></tr><tr><td>You own and move it: copy the folder and it goes with you</td><td>Hard to export</td></tr></tbody></table>
+<p>Sync the folder with any drive if you want it on more than one machine. The index always stays local.</p>
+<h3 id="the-problem">The problem</h3>
+<p>Every AI tool starts from zero. You explain the same background again and again. Each tool reads the same emails and files again, which wastes tokens. Notes pile up until nobody can find anything, and secrets end up in plain text.</p>
+<h3 id="what-atlas-does">What Atlas does</h3>
+<ul><li><strong>Remembers what matters.</strong> It keeps key facts, decisions and your preferences, and skips everything else.</li><li><strong>Shares memory across tools.</strong> Claude, a chat bot and a coding agent all read and write the same memory.</li><li><strong>Never reads twice.</strong> If one tool already read an email or file, the others reuse that summary.</li><li><strong>Trusts the source.</strong> Your connectors stay the truth. When a newer email changes a fact, the memory updates and the old version goes to Archive.</li><li><strong>Learns from corrections.</strong> Correct a bot once, and it becomes a rule every bot follows.</li><li><strong>Looks after itself.</strong> Every night it cleans, shortens and links your memory. Nothing is lost and there's nothing to approve.</li><li><strong>Keeps secrets safe.</strong> Secrets are stored encrypted and sensitive lines are flagged.</li></ul>
+<h3 id="how-it-s-organized">How it's organized</h3>
+<table><thead><tr><th>Level</th><th>For</th></tr></thead><tbody><tr><td><strong>Self</strong></td><td>You. Sees and links everything.</td></tr><tr><td><strong>Workspaces</strong></td><td>One per area of work. Each is given to one bot.</td></tr><tr><td><strong>Team workspaces</strong></td><td>Shared with your team.</td></tr></tbody></table>
+<p>Everything is plain Markdown on your own drive. You can open it in any editor, or in Obsidian if you like.</p>
+<h3 id="what-you-get">What you get</h3>
+<table><thead><tr><th>Part</th><th>Use</th></tr></thead><tbody><tr><td><strong>CLI (<code>atlas</code>)</strong></td><td>Search and manage from any terminal, fast. Search order: SQLite cache, then Obsidian CLI, then ripgrep, then a plain file walk.</td></tr><tr><td><strong>MCP server</strong></td><td>Any AI tool can use it</td></tr><tr><td><strong>Skill</strong></td><td>Just ask: "remember this", "what do we know about X"</td></tr><tr><td><strong>Nightly routine</strong></td><td>Automatic cleanup</td></tr></tbody></table>
+<h3 id="get-started-in-three-steps">Get started in three steps</h3>
+<pre class="code" data-lang="powershell"><code>pipx install atlas-context
+atlas setup
+atlas add my-workspace</code></pre>
+<p>Then work as usual. Search with <code>atlas search "..."</code> or ask your AI, and Atlas keeps the memory in shape every night.</p>
+<p><strong>Install once, set up in five minutes, and you never have to manage the memory yourself.</strong></p>
+<h2 id="architecture">Architecture</h2>
+<p>The rest of this document is the detailed design.</p>
+<p><strong>Principles</strong></p>
+<ol><li>Markdown files are the truth. The SQLite cache is local, rebuilt from the files, and never synced.</li><li>Connectors (mail, chat, meetings, files, tickets, calendar) are the source of truth for events. Memory only supplements them.</li><li>Remember only key facts and decisions. No daily capture, no page for every thing.</li><li>Nothing old is deleted. It moves to Archive, so no context is lost.</li><li>Upkeep runs on its own every night. No approval step.</li><li>Secrets are never stored in plain text. Sensitive content is flagged.</li><li>Obsidian is optional. Everything works without it.</li><li>Every file carries links and tags. Links are how a bot moves from one fact to the related ones without loading everything.</li></ol>
+<h2 id="1-three-levels">1. Three levels</h2>
+<table><thead><tr><th>Level</th><th>What it is</th><th>Who uses it</th><th>Sees</th></tr></thead><tbody><tr><td><strong>Self</strong></td><td>You, everything. Consolidates and links all levels.</td><td>You and your main assistant</td><td>Self plus every workspace</td></tr><tr><td><strong>Workspace</strong></td><td>One area of your work. Each is given to one bot. Add as many as you like.</td><td>That one bot</td><td>Itself, plus <code>self\me.md</code></td></tr><tr><td><strong>Team workspace</strong></td><td>Shared with others on a shared drive.</td><td>Everyone's bots on that team</td><td>Itself only</td></tr></tbody></table>
+<p>Visibility goes downward only. A workspace cannot read Self's <code>memory.md</code> or another workspace. Nothing from Self or a personal workspace is ever written into a team workspace.</p>
+<p>A workspace and a team workspace have the same layout. One setting, <code>type: personal</code> or <code>type: team</code>, is the only difference.</p>
+
+<section class="dia" id="diagrams">
+  <h2 id="diagrams-h">Diagrams</h2>
+  <p>Click any box for details. Switch tabs for the data model.</p>
+  <div class="tabs">
+    <button class="on" data-view="sol">Solution view</button>
+    <button data-view="erd">Data model (ERD)</button>
+  </div>
+  <div class="diawrap">
+    <div class="stage"><svg id="sol" viewBox="0 0 1100 700" role="img" aria-label="Solution diagram">
+      <defs>
+        <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#8b93a3"/></marker>
+      </defs>
+
+      <!-- edges -->
+      <path class="edge" d="M550,130 L550,190" marker-end="url(#ar)"/>
+      <rect class="lblbg" x="556" y="150" width="104" height="16"/><text class="lbl" x="560" y="162">CLI or MCP calls</text>
+      <path class="edge dash" d="M425,75 L270,75" marker-end="url(#ar)"/>
+      <rect class="lblbg" x="282" y="58" width="132" height="16"/><text class="lbl" x="286" y="70">read live, ledger first</text>
+      <path class="edge" d="M800,235 L860,235" marker-end="url(#ar)"/>
+      <text class="lbl" x="806" y="228">index</text>
+      <path class="edge" d="M740,190 L860,110" marker-end="url(#ar)"/>
+      <text class="lbl" x="770" y="142">secret refs</text>
+      <path class="edge" d="M300,250 L270,265" marker-end="url(#ar)"/>
+      <path class="edge" d="M380,280 L145,360" marker-end="url(#ar)"/>
+      <path class="edge" d="M480,280 L425,360" marker-end="url(#ar)"/>
+      <path class="edge" d="M640,280 L700,360" marker-end="url(#ar)"/>
+      <rect class="lblbg" x="430" y="304" width="172" height="16"/><text class="lbl" x="434" y="316">read, write, replace, forget</text>
+      <path class="edge" d="M270,440 L300,440" marker-end="url(#ar)"/>
+      <text class="lbl" x="258" y="432">sees</text>
+      <path class="edge" d="M145,550 L145,580" marker-end="url(#ar)"/>
+      <path class="edge" d="M425,550 L425,580" marker-end="url(#ar)"/>
+      <path class="edge" d="M700,550 L700,580" marker-end="url(#ar)"/>
+      <path class="edge dash" d="M860,560 L825,520" marker-end="url(#ar)"/>
+      <path class="edge dash" d="M970,470 L970,440" marker-end="url(#ar)"/>
+      <text class="lbl" x="976" y="460">rebuild</text>
+
+      <!-- connectors -->
+      <g class="node" data-id="connectors">
+        <rect class="box" x="20" y="20" width="250" height="150" rx="8" stroke="var(--c)"/>
+        <rect x="20" y="20" width="250" height="6" rx="3" fill="var(--c)"/>
+        <text class="t" x="34" y="48">Connectors</text>
+        <text class="s" x="34" y="66">Source of truth for events</text>
+        <text class="f" x="34" y="92">mail:&lt;id&gt;  chat:&lt;ch&gt;/&lt;ts&gt;</text>
+        <text class="f" x="34" y="110">meeting:&lt;id&gt;  file:&lt;id&gt;</text>
+        <text class="f" x="34" y="128">ticket:&lt;key&gt;  cal:&lt;id&gt;</text>
+        <text class="s" x="34" y="154">Each AI tool uses its own connectors</text>
+      </g>
+
+      <!-- ai tools -->
+      <g class="node" data-id="tools">
+        <rect class="box" x="425" y="20" width="250" height="110" rx="8" stroke="var(--f)"/>
+        <rect x="425" y="20" width="250" height="6" rx="3" fill="var(--f)"/>
+        <text class="t" x="439" y="48">AI tools and bots</text>
+        <text class="s" x="439" y="66">Any assistant, chat bot or coding agent</text>
+        <text class="f" x="439" y="92">bot-main  (Self)</text>
+        <text class="f" x="439" y="110">bot-alpha (workspace alpha)</text>
+      </g>
+
+      <!-- secrets -->
+      <g class="node" data-id="secrets">
+        <rect class="box" x="830" y="20" width="250" height="110" rx="8" stroke="var(--e)"/>
+        <rect x="830" y="20" width="250" height="6" rx="3" fill="var(--e)"/>
+        <text class="t" x="844" y="48">Secret store</text>
+        <text class="s" x="844" y="66">Encrypted, never in Markdown</text>
+        <text class="f" x="844" y="92">personal: OS keychain</text>
+        <text class="f" x="844" y="110">team: .atlas\secrets\*.age</text>
+      </g>
+
+      <!-- plugin -->
+      <g class="node" data-id="plugin">
+        <rect class="box" x="300" y="190" width="500" height="90" rx="8" stroke="var(--a)"/>
+        <rect x="300" y="190" width="500" height="6" rx="3" fill="var(--a)"/>
+        <text class="t" x="314" y="218">atlas plugin  (CLI + MCP, same operations)</text>
+        <text class="f" x="314" y="242">load  search  related  remember  replace  forget</text>
+        <text class="f" x="314" y="260">seen  record  archive  secret  scan  nightly</text>
+      </g>
+
+      <!-- search chain -->
+      <g class="node" data-id="search">
+        <rect class="box" x="20" y="210" width="250" height="120" rx="8" stroke="var(--a)"/>
+        <text class="t" x="34" y="236">Search order</text>
+        <text class="f" x="34" y="260">1 SQLite (atlas.db)</text>
+        <text class="f" x="34" y="278">2 Obsidian CLI, if installed</text>
+        <text class="f" x="34" y="296">3 ripgrep</text>
+        <text class="f" x="34" y="314">4 plain file walk</text>
+      </g>
+
+      <!-- levels -->
+      <g class="node" data-id="self">
+        <rect class="box" x="20" y="360" width="250" height="190" rx="8" stroke="var(--b)"/>
+        <rect x="20" y="360" width="250" height="6" rx="3" fill="var(--b)"/>
+        <text class="t" x="34" y="388">Self</text>
+        <text class="s" x="34" y="406">You, everything. Links all levels.</text>
+        <text class="f" x="34" y="430">workspaces.yaml</text>
+        <text class="f" x="34" y="448">AGENTS.md  me.md  memory.md</text>
+        <text class="f" x="34" y="466">Skills\  [free folders]</text>
+        <text class="f" x="34" y="484">Archive\history.md</text>
+        <text class="f" x="34" y="502">.atlas\ledger\  lock</text>
+        <text class="s" x="34" y="534">Sees: everything</text>
+      </g>
+      <g class="node" data-id="workspace">
+        <rect class="box" x="300" y="360" width="250" height="190" rx="8" stroke="var(--b)"/>
+        <rect x="300" y="360" width="250" height="6" rx="3" fill="var(--b)"/>
+        <text class="t" x="314" y="388">Workspace (many)</text>
+        <text class="s" x="314" y="406">type: personal. One bot each.</text>
+        <text class="f" x="314" y="430">workspace.yaml</text>
+        <text class="f" x="314" y="448">AGENTS.md  memory.md</text>
+        <text class="f" x="314" y="466">Skills\  Initiatives\*\brief.md</text>
+        <text class="f" x="314" y="484">Archive\history.md</text>
+        <text class="f" x="314" y="502">.atlas\ledger\  lock</text>
+        <text class="s" x="314" y="534">Sees: itself + self\me.md</text>
+      </g>
+      <g class="node" data-id="team">
+        <rect class="box" x="575" y="360" width="250" height="190" rx="8" stroke="var(--b)"/>
+        <rect x="575" y="360" width="250" height="6" rx="3" fill="var(--b)"/>
+        <text class="t" x="589" y="388">Team workspace</text>
+        <text class="s" x="589" y="406">type: team. Shared drive.</text>
+        <text class="f" x="589" y="430">workspace.yaml (members)</text>
+        <text class="f" x="589" y="448">AGENTS.md  memory.md</text>
+        <text class="f" x="589" y="466">Skills\  Initiatives\</text>
+        <text class="f" x="589" y="484">Archive\history.md</text>
+        <text class="f" x="589" y="502">.atlas\ledger\&lt;member&gt;.jsonl</text>
+        <text class="s" x="589" y="534">Sees: itself only</text>
+      </g>
+
+      <!-- archive -->
+      <g class="node" data-id="archive">
+        <rect class="box" x="20" y="580" width="805" height="60" rx="8" stroke="var(--f)"/>
+        <text class="t" x="34" y="606">Archive (in every level)</text>
+        <text class="s" x="34" y="626">Every replaced or removed line of me.md, AGENTS.md, memory.md, brief.md, with date, source and links. Finished folders moved whole. Searched with --past.</text>
+      </g>
+
+      <!-- db -->
+      <g class="node" data-id="db">
+        <rect class="box" x="860" y="190" width="220" height="250" rx="8" stroke="var(--d)"/>
+        <rect x="860" y="190" width="220" height="6" rx="3" fill="var(--d)"/>
+        <text class="t" x="874" y="218">atlas.db (local only)</text>
+        <text class="s" x="874" y="236">Rebuilt from files, never synced</text>
+        <text class="f" x="874" y="262">workspaces</text>
+        <text class="f" x="874" y="280">files</text>
+        <text class="f" x="874" y="298">lines</text>
+        <text class="f" x="874" y="316">tags</text>
+        <text class="f" x="874" y="334">links</text>
+        <text class="f" x="874" y="352">text_fts (FTS5)</text>
+        <text class="f" x="874" y="370">ledger</text>
+        <text class="f" x="874" y="388">hits</text>
+        <text class="s" x="874" y="420">No secrets, no sensitive text</text>
+      </g>
+
+      <!-- nightly -->
+      <g class="node" data-id="nightly">
+        <rect class="box" x="860" y="470" width="220" height="200" rx="8" stroke="var(--d)"/>
+        <rect x="860" y="470" width="220" height="6" rx="3" fill="var(--d)"/>
+        <text class="t" x="874" y="498">atlas nightly (02:00)</text>
+        <text class="f" x="874" y="522">1 lock</text>
+        <text class="f" x="874" y="540">2 index</text>
+        <text class="f" x="874" y="558">3 scan secrets</text>
+        <text class="f" x="874" y="576">4 clean + links/tags</text>
+        <text class="f" x="874" y="594">5 overflow</text>
+        <text class="f" x="874" y="612">6 stale mark</text>
+        <text class="f" x="874" y="630">7 consolidate (optional)</text>
+        <text class="f" x="874" y="648">8 log, unlock</text>
+      </g>
+    </svg><svg id="erd" class="hide" viewBox="0 0 1100 720" role="img" aria-label="Entity relationship diagram">
+      <defs>
+        <marker id="many" viewBox="0 0 12 12" refX="11" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M0,6 L11,0 M0,6 L11,6 M0,6 L11,12" stroke="#8b93a3" fill="none" stroke-width="1.3"/></marker>
+        <marker id="one" viewBox="0 0 12 12" refX="2" refY="6" markerWidth="12" markerHeight="12" orient="auto"><path d="M3,0 L3,12" stroke="#8b93a3" stroke-width="1.5"/></marker>
+      </defs>
+
+      <!-- edges -->
+      <path class="edge" d="M240,110 L330,110" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="250" y="102">holds</text>
+      <path class="edge" d="M560,110 L640,110" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="570" y="102">has lines</text>
+      <path class="edge" d="M445,215 L445,300" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="452" y="262">front matter tags</text>
+      <path class="edge" d="M760,250 L560,330" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="640" y="282">#tags</text>
+      <path class="edge" d="M800,250 L800,400" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="806" y="330">[[links]]</text>
+      <path class="edge dash" d="M680,470 L560,170" marker-end="url(#one)"/>
+      <text class="lbl" x="575" y="232">target (optional)</text>
+      <path class="edge" d="M890,250 L960,400" marker-end="url(#one)"/>
+      <text class="lbl" x="930" y="312">src</text>
+      <path class="edge" d="M1000,560 L1000,500" marker-start="url(#one)" marker-end="url(#one)"/>
+      <text class="lbl" x="1006" y="535">read once</text>
+      <path class="edge dash" d="M680,250 L320,450" marker-end="url(#many)"/>
+      <text class="lbl" x="440" y="372">replaced or removed</text>
+      <path class="edge dash" d="M680,250 L250,600" marker-end="url(#one)"/>
+      <text class="lbl" x="350" y="540">secret:&lt;name&gt;</text>
+      <path class="edge" d="M120,215 L120,450" marker-start="url(#one)" marker-end="url(#many)"/>
+      <text class="lbl" x="126" y="330">keeps</text>
+
+      <g class="node" data-id="e_ws">
+        <rect class="box" x="20" y="40" width="220" height="175" rx="6" stroke="var(--b)"/>
+        <rect x="20" y="40" width="220" height="28" rx="6" fill="var(--b)"/>
+        <text class="t" x="32" y="59" fill="#fff">WORKSPACE</text>
+        <text class="f" x="32" y="90"><tspan class="k" fill="var(--b)">PK </tspan>name</text>
+        <text class="f" x="32" y="110">type  (self|personal|team)</text>
+        <text class="f" x="32" y="130">path</text>
+        <text class="f" x="32" y="150">bot</text>
+        <text class="f" x="32" y="170">members, reads_self</text>
+        <text class="f" x="32" y="190">limits, stale_days</text>
+      </g>
+
+      <g class="node" data-id="e_file">
+        <rect class="box" x="330" y="40" width="230" height="175" rx="6" stroke="var(--a)"/>
+        <rect x="330" y="40" width="230" height="28" rx="6" fill="var(--a)"/>
+        <text class="t" x="342" y="59" fill="#fff">FILE  (.md)</text>
+        <text class="f" x="342" y="90"><tspan class="k" fill="var(--a)">PK </tspan>path</text>
+        <text class="f" x="342" y="110"><tspan class="k" fill="var(--a)">FK </tspan>workspace</text>
+        <text class="f" x="342" y="130">title, aliases</text>
+        <text class="f" x="342" y="150">type (memory|brief|skill|...)</text>
+        <text class="f" x="342" y="170">modified, size, hash</text>
+        <text class="f" x="342" y="190">archived, sensitive</text>
+      </g>
+
+      <g class="node" data-id="e_line">
+        <rect class="box" x="640" y="40" width="300" height="210" rx="6" stroke="var(--a)"/>
+        <rect x="640" y="40" width="300" height="28" rx="6" fill="var(--a)"/>
+        <text class="t" x="652" y="59" fill="#fff">LINE  (fact or decision)</text>
+        <text class="f" x="652" y="90"><tspan class="k" fill="var(--a)">PK </tspan>id</text>
+        <text class="f" x="652" y="110"><tspan class="k" fill="var(--a)">FK </tspan>file</text>
+        <text class="f" x="652" y="130">category [decision|fact|risk|...]</text>
+        <text class="f" x="652" y="150">text</text>
+        <text class="f" x="652" y="170">src  (connector ref), date</text>
+        <text class="f" x="652" y="190">state (current|past)</text>
+        <text class="f" x="652" y="210">sensitive, recheck</text>
+        <text class="s" x="652" y="236">- [decision] text #tag [[Link]] (src: ref, date)</text>
+      </g>
+
+      <g class="node" data-id="e_tag">
+        <rect class="box" x="330" y="300" width="230" height="110" rx="6" stroke="var(--d)"/>
+        <rect x="330" y="300" width="230" height="28" rx="6" fill="var(--d)"/>
+        <text class="t" x="342" y="319" fill="#fff">TAG</text>
+        <text class="f" x="342" y="350">tag</text>
+        <text class="f" x="342" y="370"><tspan class="k" fill="var(--d)">FK </tspan>file</text>
+        <text class="f" x="342" y="390"><tspan class="k" fill="var(--d)">FK </tspan>line (null = front matter)</text>
+      </g>
+
+      <g class="node" data-id="e_link">
+        <rect class="box" x="640" y="400" width="260" height="150" rx="6" stroke="var(--d)"/>
+        <rect x="640" y="400" width="260" height="28" rx="6" fill="var(--d)"/>
+        <text class="t" x="652" y="419" fill="#fff">LINK  (relation)</text>
+        <text class="f" x="652" y="450"><tspan class="k" fill="var(--d)">FK </tspan>from_file, from_line</text>
+        <text class="f" x="652" y="470">relation (part_of|depends_on|...)</text>
+        <text class="f" x="652" y="490">target_name</text>
+        <text class="f" x="652" y="510"><tspan class="k" fill="var(--d)">FK </tspan>target_file (null = no page)</text>
+        <text class="s" x="652" y="536">- depends_on [[Initiative two]]</text>
+      </g>
+
+      <g class="node" data-id="e_conn">
+        <rect class="box" x="930" y="400" width="150" height="100" rx="6" stroke="var(--c)"/>
+        <rect x="930" y="400" width="150" height="28" rx="6" fill="var(--c)"/>
+        <text class="t" x="942" y="419" fill="#fff">CONNECTOR ITEM</text>
+        <text class="f" x="942" y="450">ref</text>
+        <text class="s" x="942" y="470">external, not stored</text>
+        <text class="s" x="942" y="488">source of truth</text>
+      </g>
+
+      <g class="node" data-id="e_ledger">
+        <rect class="box" x="900" y="560" width="180" height="150" rx="6" stroke="var(--c)"/>
+        <rect x="900" y="560" width="180" height="28" rx="6" fill="var(--c)"/>
+        <text class="t" x="912" y="579" fill="#fff">LEDGER ENTRY</text>
+        <text class="f" x="912" y="610"><tspan class="k" fill="var(--c)">PK </tspan>ref</text>
+        <text class="f" x="912" y="630"><tspan class="k" fill="var(--c)">FK </tspan>workspace</text>
+        <text class="f" x="912" y="650">modified, hash</text>
+        <text class="f" x="912" y="670">read_at, read_by</text>
+        <text class="f" x="912" y="690">summary</text>
+      </g>
+
+      <g class="node" data-id="e_hist">
+        <rect class="box" x="20" y="450" width="300" height="130" rx="6" stroke="var(--f)"/>
+        <rect x="20" y="450" width="300" height="28" rx="6" fill="var(--f)"/>
+        <text class="t" x="32" y="469" fill="#fff">HISTORY LINE  (Archive)</text>
+        <text class="f" x="32" y="500">from_date, until_date</text>
+        <text class="f" x="32" y="520">source file, old text, tags, links</text>
+        <text class="f" x="32" y="540">src, superseded_by</text>
+        <text class="f" x="32" y="560">reason (replaced|clean|merge)</text>
+      </g>
+
+      <g class="node" data-id="e_secret">
+        <rect class="box" x="20" y="600" width="230" height="110" rx="6" stroke="var(--e)"/>
+        <rect x="20" y="600" width="230" height="28" rx="6" fill="var(--e)"/>
+        <text class="t" x="32" y="619" fill="#fff">SECRET REF</text>
+        <text class="f" x="32" y="650">name</text>
+        <text class="f" x="32" y="670">scope (personal|team)</text>
+        <text class="f" x="32" y="690">store (keychain|age)</text>
+      </g>
+    </svg><div class="legend">
+      <span><i style="background:var(--b)"></i>Levels</span>
+      <span><i style="background:var(--a)"></i>Plugin and files</span>
+      <span><i style="background:var(--d)"></i>Index, links, routine</span>
+      <span><i style="background:var(--c)"></i>Connectors and ledger</span>
+      <span><i style="background:var(--e)"></i>Secrets</span>
+      <span><i style="background:var(--f)"></i>Tools and archive</span>
+    </div></div>
+    <aside id="detail"></aside>
+  </div>
+</section>
+
+<h2 id="2-folder-structure">2. Folder structure</h2>
+
+<p>Legend: <strong>[FIXED]</strong> must exist. <strong>[NAMED]</strong> optional, but if used it has this name. <strong>[FREE]</strong> any layout you like, grows without limit.</p>
+<pre class="code" data-lang=""><code>&lt;root&gt;\                                       any synced folder
+|
++-- self\                                     LEVEL 1: SELF
+|   +-- workspaces.yaml          [FIXED]  list of all workspaces and where they live
+|   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
+|   +-- me.md                    [FIXED]  facts about you and your preferences
+|   +-- memory.md                [FIXED]  key facts and decisions across all work
+|   +-- Skills\                  [NAMED]  methods that apply everywhere
+|   |   +-- weekly-status\SKILL.md
+|   +-- Areas\ Resources\ ...    [FREE]
+|   +-- Archive\                 [FIXED]
+|   |   +-- history.md           [FIXED]  every replaced or removed line
+|   |   +-- &lt;finished things moved here whole&gt;
+|   +-- .atlas\                    [FIXED]
+|       +-- ledger\&lt;person&gt;.jsonl         connector items already read
+|       +-- secrets\                      encrypted shared secrets (if any)
+|       +-- lock                          present only while the nightly job runs
+|
++-- workspaces\
+|   +-- alpha\                                LEVEL 2: WORKSPACE (bot: bot-alpha)
+|   |   +-- workspace.yaml       [FIXED]  name, type, bot, settings
+|   |   +-- AGENTS.md            [FIXED]  rules for this bot
+|   |   +-- memory.md            [FIXED]  key facts and decisions here
+|   |   +-- Skills\              [NAMED]  methods this bot wrote
+|   |   +-- Initiatives\         [NAMED]
+|   |   |   +-- initiative-one\
+|   |   |   |   +-- brief.md     [NAMED]  goal, status, next (about 20 lines)
+|   |   |   |   +-- memory.md             overflow lines for this initiative only
+|   |   |   |   +-- &lt;any files&gt;  [FREE]
+|   |   +-- Areas\ Resources\    [FREE]
+|   |   +-- Archive\             [FIXED]
+|   |   |   +-- history.md       [FIXED]
+|   |   +-- .atlas\                [FIXED]  ledger\, secrets\, lock
+|   |
+|   +-- beta\ ...                             another workspace, same fixed elements
+|
++-- teams\
+    +-- team-one\                             LEVEL 3: TEAM WORKSPACE (shared drive)
+        +-- workspace.yaml       [FIXED]  type: team, members
+        +-- AGENTS.md            [FIXED]  rules for everyone&#x27;s bots
+        +-- memory.md            [FIXED]
+        +-- Skills\  Initiatives\  ...
+        +-- Archive\history.md   [FIXED]
+        +-- .atlas\                [FIXED]
+            +-- ledger\member-a.jsonl     one ledger file per member, no write conflicts
+            +-- ledger\member-b.jsonl
+
+&lt;local app data&gt;\atlas\                         LOCAL ONLY, never synced
++-- atlas.db                                    SQLite cache for all levels
++-- config.yaml                               machine settings (paths, optional AI command)
++-- logs\nightly-&lt;date&gt;.log                   what the nightly job did</code></pre>
+<p>Team workspaces can live on a different drive. <code>self\workspaces.yaml</code> records each path, so the levels stay linked wherever they are.</p>
+<p><strong>What is fixed in every workspace (5 items):</strong> <code>workspace.yaml</code>, <code>AGENTS.md</code>, <code>memory.md</code>, <code>Archive\history.md</code>, <code>.atlas\</code>. Everything else is free.</p>
+<h2 id="3-what-goes-where">3. What goes where</h2>
+<table><thead><tr><th>File</th><th>Holds</th><th>Test</th></tr></thead><tbody><tr><td><code>AGENTS.md</code></td><td>Rules the bot must follow</td><td>"Always" or "never"</td></tr><tr><td><code>me.md</code></td><td>Facts about you</td><td>True about you, not the work</td></tr><tr><td><code>memory.md</code></td><td>Key facts and decisions about the work</td><td>Matters in a month, and not quick to find in a connector</td></tr><tr><td><code>brief.md</code></td><td>One initiative: goal, status, next, links</td><td>Current state, replaced not appended</td></tr><tr><td><code>Skills\&lt;name&gt;\SKILL.md</code></td><td>Step-by-step method for a repeated task</td><td>"How to do X"</td></tr><tr><td><code>Archive\history.md</code></td><td>Every replaced or removed line, with date and source</td><td>Anything old</td></tr><tr><td>Connectors</td><td>Messages, chats, meetings, files</td><td>Everything else stays there</td></tr></tbody></table>
+<p><strong>Bar for writing a memory line:</strong> a decision was made, or a fact will matter in a month and cannot be found quickly in a connector, or you say "remember this". Otherwise nothing is written; the ledger just records that the item was read.</p>
+<p><strong>AGENTS.md layering:</strong> Self's rules apply everywhere, then the workspace's rules. If they conflict, the workspace rule wins in that workspace. Setup writes a one-line <code>CLAUDE.md</code> pointing to <code>AGENTS.md</code> for tools that look for that name.</p>
+<h3 id="3-1-capturing-decisions-corrections-and-frustrations">3.1 Capturing decisions, corrections and frustrations</h3>
+<table><thead><tr><th>What happened in a session</th><th>Where it goes</th><th>Format</th></tr></thead><tbody><tr><td>A decision was made</td><td><code>memory.md</code> (or the initiative's <code>memory.md</code>)</td><td><code>- [decision] ... (src: &lt;ref or session&gt;, &lt;date&gt;)</code></td></tr><tr><td>You corrected the bot, or were frustrated by the same mistake twice</td><td><code>AGENTS.md</code> of that level, as an always or never rule</td><td><code>- Never &lt;thing&gt;. (learned 2026-12-22)</code></td></tr><tr><td>You stated how you like things done</td><td><code>me.md</code></td><td><code>- [preference] ...</code></td></tr><tr><td>A method failed and was fixed</td><td>That skill's <code>SKILL.md</code>, under <code>## Gotchas</code></td><td><code>- &lt;what goes wrong&gt; -&gt; &lt;what to do&gt;</code></td></tr><tr><td>Anything else in the conversation</td><td>Not stored</td><td></td></tr></tbody></table>
+<p>The emotion itself is not stored. Its lesson becomes a rule, a preference, or a gotcha, so the bot does not repeat the mistake.</p>
+<p><strong>When capture happens:</strong> at session end (a <code>Stop</code> hook where the tool supports one, or an <code>AGENTS.md</code> rule otherwise), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls <code>atlas remember</code> with the right category and file. If no, nothing is written. A replaced rule or preference goes to <code>history.md</code> as usual.</p>
+<p>This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as <code>decision</code>, <code>bugfix</code>, <code>discovery</code>, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors plus the ledger cover everything else.</p>
+<h3 id="3-2-links-and-tags">3.2 Links and tags</h3>
+<p>Plain Markdown, readable by any tool and by Obsidian. The format follows the observation and relation style used by Basic Memory, with no dependency on it.</p>
+<p><strong>1. Front matter on every file</strong></p>
+<pre class="code" data-lang="yaml"><code>---
+title: Initiative one        # the link name; [[Initiative one]] resolves to this file
+type: brief                  # memory, brief, skill, me, agents, note, or anything
+tags: [training, q1]
+aliases: [init-one]          # other names that resolve to this file
+---</code></pre>
+<p><strong>2. Lines: category, text, tags, links, source</strong></p>
+<pre class="code" data-lang=""><code>- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)</code></pre>
+<table><thead><tr><th>Part</th><th>Format</th><th>Purpose</th></tr></thead><tbody><tr><td>Category</td><td><code>[decision]</code>, <code>[fact]</code>, <code>[risk]</code>, <code>[preference]</code>, <code>[status]</code>, or any word</td><td>Filter by kind ("all decisions in alpha")</td></tr><tr><td>Tag</td><td><code>#word</code></td><td>Group across files and levels</td></tr><tr><td>Link</td><td><code>[[Title]]</code> or <code>[[Title#Heading]]</code></td><td>Connect to another file, heading, or thing</td></tr><tr><td>Source</td><td><code>(src: &lt;ref&gt;, &lt;date&gt;)</code></td><td>Where the fact came from and when</td></tr></tbody></table>
+<p><strong>3. Relations section: typed links</strong></p>
+<pre class="code" data-lang="markdown"><code>## Relations
+- part_of [[Alpha]]
+- sponsored_by [[Person X]]
+- depends_on [[Initiative two]]
+- uses [[session-prep]]</code></pre>
+<p>Any relation word is allowed (<code>part_of</code>, <code>owned_by</code>, <code>depends_on</code>, <code>supersedes</code>, <code>uses</code>, <code>relates_to</code>). A plain <code>[[link]]</code> inside a line counts as <code>relates_to</code>.</p>
+<p><strong>4. Links without pages.</strong> A link does not need a file to exist. <code>[[Person X]]</code> used in five files is tracked in the index as one thing with five backlinks, and no <code>Person X.md</code> is ever created. This gives a graph of people, systems and topics without a page for every thing. A page is created only if you decide a thing needs its own notes.</p>
+<p><strong>5. Rules</strong></p>
+<ul><li>Links resolve by <code>title</code> or <code>aliases</code>, not by path. Moving a file or archiving it never breaks a link.</li><li>Links stay inside the level's visibility: a workspace may link to <code>[[me]]</code> in Self, never to another workspace. A team workspace links only inside itself.</li><li>A link to an archived file still resolves and is shown as archived.</li><li><code>history.md</code> keeps the links of the old line, so the past stays connected.</li></ul>
+<h2 id="4-how-memory-stays-small">4. How memory stays small</h2>
+<table><thead><tr><th>Event</th><th>What happens</th></tr></thead><tbody><tr><td>A fact changes</td><td>The line is replaced. The old line goes to <code>Archive\history.md</code> with its source and an "until" date.</td></tr><tr><td><code>memory.md</code> passes 150 lines</td><td>Nightly moves the largest subject's lines into that subject's folder (for example <code>Initiatives\initiative-one\memory.md</code>) and leaves one pointer line.</td></tr><tr><td>An initiative finishes</td><td><code>atlas archive</code> moves the folder whole into <code>Archive\</code>. Nightly also does this for initiatives marked done.</td></tr><tr><td><code>me.md</code> or <code>AGENTS.md</code> changes</td><td>Same rule. Old line to <code>history.md</code>.</td></tr><tr><td>A day happens</td><td>No daily file. Decisions go to <code>memory.md</code>, progress to the initiative's <code>brief.md</code> Status and Next lines, methods to <code>Skills\</code>.</td></tr></tbody></table>
+<p>Archive is never loaded at session start and is skipped by default search. It is searched when you ask about the past (<code>atlas search --past</code>).</p>
+<h2 id="5-connector-first-and-the-ledger">5. Connector first, and the ledger</h2>
+<ol><li>Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than its limit: <strong>7 days</strong> for dates and status, <strong>90 days</strong> for roles and people.</li><li>If the connector disagrees, the connector wins. The memory line is replaced and the old one goes to <code>history.md</code>.</li><li>Before reading a connector item, the bot runs <code>atlas seen &lt;ref&gt;</code>. If it was already read and unchanged, it uses the stored summary and does not read it again. This saves tokens across every tool.</li><li>After reading, the bot runs <code>atlas record &lt;ref&gt;</code> with a one-line summary.</li></ol>
+<p><strong>Source ref format:</strong> <code>&lt;connector&gt;:&lt;id&gt;</code>, for example <code>mail:&lt;id&gt;</code>, <code>chat:&lt;channel&gt;/&lt;ts&gt;</code>, <code>meeting:&lt;id&gt;</code>, <code>file:&lt;id&gt;</code>, <code>ticket:&lt;key&gt;</code>, <code>cal:&lt;id&gt;</code>. Each connector plugin picks its own prefix.</p>
+<p><strong>Superseding example:</strong> memory says "Review meeting on 14 Jan (src: mail:M001, 2026-12-10)". A new message moves it to 21 Jan. The bot reads it, replaces the line with "Review meeting moved to 21 Jan, room conflict (src: mail:M009, 2026-12-22)", and the old line goes to <code>history.md</code> with <code>until: 2026-12-22</code>.</p>
+<h2 id="6-secrets-and-sensitive-content">6. Secrets and sensitive content</h2>
+<h3 id="6-1-two-classes">6.1 Two classes</h3>
+<table><thead><tr><th>Class</th><th>Examples</th><th>Rule</th></tr></thead><tbody><tr><td><strong>Secret</strong></td><td>API keys, tokens, passwords, private keys, connection strings, card numbers, government IDs</td><td>Never written to any Markdown file, ledger, history or <code>atlas.db</code>. Stored encrypted. Markdown holds only a reference: <code>secret:&lt;name&gt;</code>.</td></tr><tr><td><strong>Sensitive</strong></td><td>Compensation, health, personal contact details, HR, legal, confidential figures</td><td>Allowed in Markdown, but tagged <code>[sensitive]</code>. Restricted as below.</td></tr></tbody></table>
+<h3 id="6-2-where-secrets-are-stored">6.2 Where secrets are stored</h3>
+<table><thead><tr><th>Scope</th><th>Store</th><th>Encryption</th></tr></thead><tbody><tr><td>Personal (Self and personal workspaces)</td><td>OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service</td><td>Done by the OS, tied to your login</td></tr><tr><td>Team workspace</td><td><code>.atlas\secrets\&lt;name&gt;.age</code> on the shared drive</td><td><code>age</code> encryption to each member's public key, listed in <code>workspace.yaml</code>. Removing a member means re-encrypting.</td></tr></tbody></table>
+<p>Commands: <code>atlas secret set &lt;name&gt;</code>, <code>atlas secret get &lt;name&gt;</code>, <code>atlas secret list</code>, <code>atlas secret rm &lt;name&gt;</code>. A bot that needs the value calls <code>atlas secret get</code> at run time; the value is never written into a file or a log.</p>
+<h3 id="6-3-detection-atlas-scan">6.3 Detection: <code>atlas scan</code></h3>
+<p>Runs on every write (<code>remember</code>, <code>replace</code>, <code>record</code>) and nightly over all files.</p>
+<table><thead><tr><th>Check</th><th>Detects</th></tr></thead><tbody><tr><td>Pattern rules</td><td>Common key and token prefixes, <code>-----BEGIN ... PRIVATE KEY-----</code> blocks, JWTs, <code>password=</code>, connection strings, card numbers that pass the Luhn check, national ID patterns</td></tr><tr><td>Entropy</td><td>Long random-looking strings (over 20 chars, high entropy)</td></tr><tr><td>Sensitive words</td><td>A list in <code>AGENTS.md</code> and <code>workspace.yaml</code> that you set</td></tr></tbody></table>
+<table><thead><tr><th>Found on</th><th>Secret</th><th>Sensitive</th></tr></thead><tbody><tr><td>Write</td><td><strong>Blocked.</strong> The write fails: store it with <code>atlas secret set</code>, then write <code>secret:&lt;name&gt;</code>.</td><td>Written, tag <code>[sensitive]</code> added automatically.</td></tr><tr><td>Nightly scan of existing files</td><td>Value moved into the keychain under a generated name (<code>secret:auto-0001</code>), line rewritten to use the reference. Never copied to <code>history.md</code>. Noted in the log.</td><td>Missing tag added.</td></tr></tbody></table>
+<h3 id="6-4-what-sensitive-changes">6.4 What <code>[sensitive]</code> changes</h3>
+<ul><li>Not indexed into <code>text_fts</code>. Found only by <code>atlas search --sensitive</code> on the local machine.</li><li>Not loaded at session start unless the workspace <code>AGENTS.md</code> says so.</li><li>Never copied into Self or into a team workspace.</li><li>Logged by line id only, never by text.</li><li>Kept in <code>history.md</code> with the tag, so it stays restricted after it is replaced.</li><li>A whole file can be marked with front matter <code>sensitive: true</code>.</li></ul>
+<h3 id="6-5-storage-protection">6.5 Storage protection</h3>
+<ul><li><code>atlas.db</code> lives in local app data, protected by your OS profile, never synced. It holds no secrets and no sensitive text.</li><li>Ledger summaries go through <code>atlas scan</code> before they are saved.</li><li>Optional: full-disk encryption (BitLocker or FileVault).</li></ul>
+<h2 id="7-sqlite-cache-atlas-db">7. SQLite cache (<code>atlas.db</code>)</h2>
+<p>One file per machine. Indexes Self plus every workspace in <code>self\workspaces.yaml</code>. Every row carries its level: <code>me</code>, the workspace name, or <code>team:&lt;name&gt;</code>.</p>
+<table><thead><tr><th>Table</th><th>Columns</th></tr></thead><tbody><tr><td><code>workspaces</code></td><td>name, type, path, bot, last_indexed</td></tr><tr><td><code>files</code></td><td>path, workspace, title, type, aliases, modified, size, hash, archived, sensitive</td></tr><tr><td><code>lines</code></td><td>file, workspace, category, text, date, src, state (<code>current</code> or <code>past</code>), sensitive</td></tr><tr><td><code>tags</code></td><td>tag, file, line_id (null for front matter tags)</td></tr><tr><td><code>links</code></td><td>from_file, from_line, relation, target_name, target_file (null if no page), workspace</td></tr><tr><td><code>text_fts</code></td><td>FTS5 over file text and current lines, excluding sensitive</td></tr><tr><td><code>ledger</code></td><td>ref, workspace, person, modified, hash, read_at, read_by, summary</td></tr><tr><td><code>hits</code></td><td>line_id, used_at (how often a line is used)</td></tr></tbody></table>
+<p><strong>Freshness:</strong> before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete <code>atlas.db</code> and it rebuilds on the next command.</p>
+<p><strong>Following links:</strong> <code>atlas related &lt;name&gt; --depth 2</code> walks <code>links</code> with a recursive SQL query and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.</p>
+<p><strong>Search order:</strong> SQLite, then Obsidian CLI if installed, then ripgrep, then a plain file walk. The result says which method answered. Synced folders must be kept available offline so search reads local files.</p>
+<h2 id="8-the-atlas-plugin">8. The <code>atlas</code> plugin</h2>
+<p>A Python package, standard library only (plus the optional <code>age</code> binary for team secrets). The CLI and the MCP server expose the same operations.</p>
+<table><thead><tr><th>Command</th><th>Does</th></tr></thead><tbody><tr><td><code>atlas setup --root &lt;dir&gt;</code></td><td>Creates Self, writes fixed files, creates <code>atlas.db</code>, registers the nightly job</td></tr><tr><td><code>atlas add &lt;name&gt; --type personal|team --bot &lt;bot&gt; --path &lt;dir&gt;</code></td><td>Creates a workspace with its fixed elements and adds it to <code>workspaces.yaml</code></td></tr><tr><td><code>atlas load [--ws &lt;name&gt;]</code></td><td>Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list</td></tr><tr><td><code>atlas search &lt;text&gt; [--ws] [--past] [--sensitive] [--tag &lt;t&gt;] [--category &lt;c&gt;]</code></td><td>Searches using the order above</td></tr><tr><td><code>atlas related &lt;name&gt; [--depth 2] [--relation &lt;r&gt;]</code></td><td>Lines and files linked to a thing, following links</td></tr><tr><td><code>atlas backlinks &lt;name&gt;</code></td><td>Everything that links to a thing</td></tr><tr><td><code>atlas tags [--ws]</code></td><td>Tags in use and their counts</td></tr><tr><td><code>atlas remember &lt;text&gt; --src &lt;ref&gt; [--ws &lt;name&gt;] [--file &lt;name&gt;]</code></td><td>Adds a line to memory.md, or to another file such as AGENTS.md or me.md (scan runs first)</td></tr><tr><td><code>atlas replace &lt;old&gt; &lt;new&gt; --src &lt;ref&gt;</code></td><td>Replaces a line, old line to <code>history.md</code></td></tr><tr><td><code>atlas forget &lt;text&gt;</code></td><td>Moves a line to <code>history.md</code></td></tr><tr><td><code>atlas seen &lt;ref&gt;</code> / <code>atlas record &lt;ref&gt; --summary</code></td><td>Ledger check and write</td></tr><tr><td><code>atlas archive &lt;path&gt;</code></td><td>Moves a finished folder to <code>Archive\</code></td></tr><tr><td><code>atlas secret set|get|list|rm &lt;name&gt;</code></td><td>Encrypted secret store</td></tr><tr><td><code>atlas scan</code></td><td>Finds and fixes secrets and sensitive content</td></tr><tr><td><code>atlas index</code></td><td>Reindexes changed files</td></tr><tr><td><code>atlas nightly [--no-dream]</code></td><td>Runs the whole routine (section 9)</td></tr><tr><td><code>atlas undo &lt;date&gt;</code></td><td>Restores lines a nightly run moved to <code>history.md</code> on that date</td></tr><tr><td><code>atlas status</code></td><td>Workspaces, sizes, last nightly run, flags</td></tr></tbody></table>
+<h2 id="9-nightly-routine">9. Nightly routine</h2>
+<p><code>atlas nightly</code> runs once a day per machine for Self and every workspace that machine can reach. Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to <code>Archive\history.md</code>, and <code>atlas undo &lt;date&gt;</code> brings it back.</p>
+<table><thead><tr><th>#</th><th>Step</th><th>Result</th></tr></thead><tbody><tr><td>1</td><td><strong>Lock</strong></td><td>Writes <code>.atlas\lock</code> (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead.</td></tr><tr><td>2</td><td><strong>Index</strong></td><td>Reindexes changed files into <code>atlas.db</code></td></tr><tr><td>3</td><td><strong>Scan</strong></td><td>Secrets moved to the keychain, sensitive tags added (section 6.3)</td></tr><tr><td>4</td><td><strong>Clean</strong></td><td>Removes exact duplicate lines, merges sync conflict copies (<code>memory (1).md</code>, <code>*-conflict-*.md</code>) into the main file, moves ledger rows older than 180 days to <code>Archive\ledger-&lt;year&gt;.jsonl</code></td></tr><tr><td>4b</td><td><strong>Links and tags</strong></td><td>Adds missing front matter, turns plain mentions of an existing title or alias into <code>[[links]]</code>, merges tag spellings (<code>#Budget</code>, <code>#budgets</code> to <code>#budget</code>), lists links that point across levels in the log and removes them</td></tr><tr><td>5</td><td><strong>Overflow</strong></td><td>A file over its limit (<code>memory.md</code> 150, <code>brief.md</code> 30, <code>me.md</code> 80) has its largest subject moved into that subject's folder, with a pointer line left behind</td></tr><tr><td>6</td><td><strong>Stale mark</strong></td><td>Lines past their limit (7 or 90 days) get a <code>[recheck]</code> tag, so the next bot that uses the line checks the connector first</td></tr><tr><td>7</td><td><strong>Consolidate</strong> (optional)</td><td>AI step, see below</td></tr><tr><td>8</td><td><strong>Log and unlock</strong></td><td>Writes <code>logs\nightly-&lt;date&gt;.log</code> and removes the lock</td></tr></tbody></table>
+<p>Steps 1 to 6 are plain scripts and need no AI.</p>
+<h3 id="consolidate-step-optional-applied-directly">Consolidate step (optional, applied directly)</h3>
+<p>The purpose is to keep memory short without losing context. It is off if no AI command is set in <code>config.yaml</code> (<code>ai_cmd</code>, any CLI model or a local model), or with <code>--no-dream</code>.</p>
+<p>Input: the current <code>memory.md</code> and <code>brief.md</code> files, today's ledger summaries, and <code>hits</code> counts.</p>
+<p>It may do only these things, and applies them directly:</p>
+<table><thead><tr><th>Action</th><th>Example</th></tr></thead><tbody><tr><td>Merge</td><td>Two lines that say the same thing become one, keeping both sources, tags and links</td></tr><tr><td>Link</td><td>Adds a missing <code>[[link]]</code> or relation where a line clearly refers to a known thing</td></tr><tr><td>Rewrite shorter</td><td>A long line becomes one clear line, same facts</td></tr><tr><td>Replace</td><td>A newer ledger summary contradicts a line; the newer source wins</td></tr><tr><td>Retire</td><td>A line not used in 90 days and marked done moves to <code>history.md</code></td></tr><tr><td>Update brief</td><td>Status and Next lines refreshed from today's ledger summaries</td></tr><tr><td>Archive</td><td>An initiative marked done with no change in 60 days moves to <code>Archive\</code></td></tr></tbody></table>
+<p><strong>Guards, so no context is lost:</strong></p>
+<ul><li>Every removed or rewritten line is written to <code>history.md</code> first.</li><li>It may not remove more than 25 percent of any file in one run.</li><li>It never adds new facts that are not in a file or a ledger summary.</li><li>It never touches <code>AGENTS.md</code>, <code>[sensitive]</code> lines, or <code>secret:</code> references.</li><li>It never copies anything across levels.</li><li>If the result fails a check (line count, scan, guards), the run is discarded and the files stay as they were.</li></ul>
+<h3 id="scheduling">Scheduling</h3>
+<p>Windows (Task Scheduler, 02:00 daily):</p>
+<pre class="code" data-lang="powershell"><code>schtasks /Create /TN &quot;atlas-nightly&quot; /SC DAILY /ST 02:00 /TR &quot;pythonw.exe -m atlas nightly&quot; /F</code></pre>
+<p>macOS or Linux (cron):</p>
+<pre class="code" data-lang=""><code>0 2 * * * python3 -m atlas nightly</code></pre>
+<p><code>atlas setup</code> registers this for you. A team workspace can set <code>nightly_runner</code> in its <code>workspace.yaml</code>; if it is empty, whichever member's machine gets the lock first runs it.</p>
+<h2 id="10-setup-steps">10. Setup steps</h2>
+<ol><li>Install the <code>atlas</code> package.</li><li><code>atlas setup --root &lt;dir&gt;</code>. Creates Self, <code>atlas.db</code>, and the nightly job.</li><li>Edit <code>self\me.md</code> and <code>self\AGENTS.md</code>.</li><li>Add a workspace: <code>atlas add alpha --type personal --bot bot-alpha</code>.</li><li>Add a team workspace: <code>atlas add team-one --type team --path &lt;shared dir&gt; --members member-a,member-b</code>.</li><li>Point each bot at its workspace: add the <code>atlas</code> MCP server with <code>ATLAS_WORKSPACE=alpha</code>.</li><li>Keep synced folders available offline.</li><li>Optional: open the root folder as an Obsidian vault.</li></ol>
+<h2 id="11-sample-records">11. Sample records</h2>
+<h3 id="self-workspaces-yaml">self\workspaces.yaml</h3>
+<pre class="code" data-lang="yaml"><code>root: &lt;root&gt;
+workspaces:
+  - name: alpha
+    type: personal
+    path: workspaces\alpha
+    bot: bot-alpha
+  - name: beta
+    type: personal
+    path: workspaces\beta
+    bot: bot-beta
+  - name: team-one
+    type: team
+    path: &lt;shared dir&gt;</code></pre>
+<h3 id="workspaces-alpha-workspace-yaml">workspaces\alpha\workspace.yaml</h3>
+<pre class="code" data-lang="yaml"><code>name: alpha
+type: personal
+bot: bot-alpha
+reads_self: [me.md]
+limits: { memory_lines: 150, brief_lines: 30 }
+stale_days: { status: 7, roles: 90 }
+sensitive_words: [pricing, margin, salary]</code></pre>
+<h3 id="teams-team-one-workspace-yaml">teams\team-one\workspace.yaml</h3>
+<pre class="code" data-lang="yaml"><code>name: team-one
+type: team
+members:
+  - { id: member-a, age_key: age1aaaa...0001 }
+  - { id: member-b, age_key: age1bbbb...0002 }
+nightly_runner: member-a</code></pre>
+<h3 id="self-agents-md">self\AGENTS.md</h3>
+<pre class="code" data-lang="markdown"><code># Rules for every bot
+
+- Check the connector before answering about any date or status older than 7 days, or any line tagged [recheck].
+- Run `atlas seen` before reading a connector item and `atlas record` after.
+- Write a memory line only for a decision, a fact that matters in a month, or &quot;remember this&quot;.
+- Never write secrets. Use `atlas secret set` and write `secret:&lt;name&gt;`.
+- Never copy anything from Self or a personal workspace into a team workspace.
+- Short answers.</code></pre>
+<h3 id="self-me-md">self\me.md</h3>
+<pre class="code" data-lang="markdown"><code>---
+title: me
+type: me
+tags: [profile]
+---
+# Me
+
+- [fact] Role: Manager. (src: user, 2026-12-01)
+- [preference] Short answers with tables. #style (src: user, 2026-12-01)
+- [preference] Working hours 08:00 to 18:00. (src: user, 2026-12-01)
+- [fact] Ticket system access: secret:ticket-token</code></pre>
+<h3 id="workspaces-alpha-memory-md">workspaces\alpha\memory.md</h3>
+<pre class="code" data-lang="markdown"><code>---
+title: Alpha
+type: memory
+tags: [alpha]
+---
+# Alpha memory
+
+## Decisions
+- [decision] Deliver two sessions, not four, budget cut. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)
+- [decision] Review meeting moved to 21 Jan, room conflict. #schedule [[Initiative one]] (src: mail:M009, 2026-12-22)
+
+## Facts
+- [fact] [[Person X]] is sponsor, Head of Operations. #people (src: meeting:K201, 2026-11-30)
+- [fact] Pricing agreed for next year. #pricing [sensitive] (src: file:F310, 2026-12-05)
+- [risk] Venue capacity may limit the second session. [[Initiative one]] [recheck] (src: chat:C01/17348, 2026-12-12)
+
+## Moved
+- Initiative one details: [[Initiative one#memory]]
+
+## Relations
+- owned_by [[me]]
+- has_initiative [[Initiative one]]
+- has_initiative [[Initiative two]]</code></pre>
+<h3 id="workspaces-alpha-initiatives-initiative-one-brief-md">workspaces\alpha\Initiatives\initiative-one\brief.md</h3>
+<pre class="code" data-lang="markdown"><code>---
+title: Initiative one
+type: brief
+tags: [training, q1]
+aliases: [init-one]
+---
+# Initiative one
+
+- [goal] Two hands-on sessions for 40 people.
+- [status] Content 80 percent done. (2026-12-22)
+- [next] Dry run with [[Person X]] on 14 Jan.
+
+## Links
+- deck file:F101, plan file:F102, tracker ticket:T-12
+
+## Relations
+- part_of [[Alpha]]
+- sponsored_by [[Person X]]
+- depends_on [[Initiative two]]
+- uses [[session-prep]]</code></pre>
+<h3 id="workspaces-alpha-skills-session-prep-skill-md">workspaces\alpha\Skills\session-prep\SKILL.md</h3>
+<pre class="code" data-lang="markdown"><code>---
+name: session-prep
+title: session-prep
+type: skill
+description: Prepare a session pack from the plan and recent feedback.
+tags: [sessions]
+written_by: bot-alpha
+updated: 2026-12-20
+---
+1. Run `atlas related &quot;&lt;initiative&gt;&quot; --depth 1` to load the brief and its linked lines.
+2. Open the plan file from the brief&#x27;s Links section.
+3. Check the ledger for feedback since the last session.
+4. Build agenda, exercises, and a one-page pre-read.
+
+## Relations
+- used_by [[Initiative one]]</code></pre>
+<h3 id="workspaces-alpha-archive-history-md">workspaces\alpha\Archive\history.md</h3>
+<pre class="code" data-lang="markdown"><code>---
+title: Alpha history
+type: history
+---
+# History
+
+- 2026-12-10 to 2026-12-22 | memory.md | [decision] Review meeting on 14 Jan. [[Initiative one]] (src: mail:M001) | superseded_by mail:M009
+- 2026-11-01 to 2026-12-18 | memory.md | [decision] Four sessions planned. [[Initiative one]] (src: meeting:K150) | superseded_by mail:M004
+- 2026-12-01 to 2026-12-15 | AGENTS.md | Always answer in bullet points. | replaced by user
+- 2026-12-21 | nightly clean | duplicate removed: [fact] [[Person X]] is sponsor.
+- 2026-12-21 | nightly consolidate | merged 2 lines on session format into 1 (src: mail:M004, meeting:K150)</code></pre>
+<h3 id="what-the-index-holds-for-these-files-from-atlas-db">What the index holds for these files (from <code>atlas.db</code>)</h3>
+<table><thead><tr><th>Table</th><th>Sample rows</th></tr></thead><tbody><tr><td><code>links</code></td><td>memory.md, line 2, <code>relates_to</code>, "Initiative one", brief.md</td></tr><tr><td></td><td>brief.md, Relations, <code>sponsored_by</code>, "Person X", null (no page)</td></tr><tr><td></td><td>brief.md, Relations, <code>depends_on</code>, "Initiative two", Initiatives\initiative-two\brief.md</td></tr><tr><td><code>tags</code></td><td><code>budget</code> memory.md line 1; <code>training</code> brief.md front matter</td></tr></tbody></table>
+<p><code>atlas backlinks "Person X"</code> returns the sponsor fact in memory.md, the <code>[next]</code> line and the relation in brief.md, and the old line in history.md if asked with <code>--past</code>, with no page for Person X anywhere.</p>
+<h3 id="workspaces-alpha-atlas-ledger-member-a-jsonl">workspaces\alpha\.atlas\ledger\member-a.jsonl</h3>
+<pre class="code" data-lang="json"><code>{&quot;ref&quot;:&quot;mail:M009&quot;,&quot;modified&quot;:&quot;2026-12-22T09:14:00Z&quot;,&quot;hash&quot;:&quot;b41c9e&quot;,&quot;read_at&quot;:&quot;2026-12-22T09:20:11Z&quot;,&quot;read_by&quot;:&quot;bot-alpha&quot;,&quot;summary&quot;:&quot;Person X moves review meeting to 21 Jan due to room conflict.&quot;}
+{&quot;ref&quot;:&quot;chat:C01/1734860000.1234&quot;,&quot;modified&quot;:&quot;2026-12-22T10:02:00Z&quot;,&quot;hash&quot;:&quot;77ad10&quot;,&quot;read_at&quot;:&quot;2026-12-22T10:05:40Z&quot;,&quot;read_by&quot;:&quot;bot-main&quot;,&quot;summary&quot;:&quot;Person Y shares an exercise idea, no decision.&quot;}</code></pre>
+<h3 id="logs-nightly-2026-12-22-log">logs\nightly-2026-12-22.log</h3>
+<pre class="code" data-lang=""><code>02:00:01 lock alpha, beta, self (team-one locked by another machine, skipped)
+02:00:03 index: 6 files changed
+02:00:04 scan: 1 secret moved to secret:auto-0001 (alpha\Resources\notes.md:14), 1 sensitive tag added
+02:00:05 clean: 2 duplicates, 1 conflict copy merged
+02:00:05 overflow: none
+02:00:06 stale: 3 lines tagged [recheck]
+02:00:20 consolidate alpha: 2 merged, 1 rewritten, brief.md status updated (removed 4 percent)
+02:00:21 done, unlocked</code></pre>
+<h2 id="12-worked-example-one-day">12. Worked example: one day</h2>
+<ol><li>09:20 bot-alpha starts: <code>atlas load --ws alpha</code> returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.</li><li>You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. <code>atlas seen mail:M009</code> says not read. It reads the message, finds the new date, runs <code>atlas replace</code> (old line to <code>history.md</code>), then <code>atlas record</code>.</li><li>10:05 another tool reads a chat thread. <code>atlas seen</code> says bot-alpha already read it with no decision. It uses the summary and skips the read.</li><li>11:00 you paste a token and say "remember this". <code>atlas remember</code> blocks it and the bot runs <code>atlas secret set ticket-token</code>. me.md gets <code>secret:ticket-token</code>.</li><li>02:00 <code>atlas nightly</code> indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.</li></ol>
+<h2 id="13-how-we-build-it">13. How we build it</h2>
+<p>Atlas is a new build. It is not a migration of any earlier tool and carries no old data or folder layout. A few proven skill patterns are borrowed from an earlier personal-knowledge skill, as inspiration only.</p>
+<h3 id="13-1-patterns-borrowed-as-inspiration">13.1 Patterns borrowed as inspiration</h3>
+<table><thead><tr><th>Pattern</th><th>Why it works</th></tr></thead><tbody><tr><td>First-run check: every trigger starts with <code>atlas status --json</code></td><td>The skill knows at once whether setup is needed, and asks for one folder only</td></tr><tr><td>Plain-language trigger phrases ("remember that", "what do we know about X")</td><td>Users never need to learn commands</td></tr><tr><td>A command menu shown once after setup</td><td>Users see what they can say</td></tr><tr><td>One CLI does all the work; the skill only calls it</td><td>Logic is testable and works without the AI</td></tr><tr><td>A config file, plus <code>add</code> to register existing folders</td><td>Folders can live anywhere</td></tr></tbody></table>
+<p>Everything else (three levels, replace-and-archive memory, SQLite index, links and tags, ledger, secrets, nightly routine, MCP) is designed fresh in this document.</p>
+<h3 id="13-2-plugin-layout">13.2 Plugin layout</h3>
+<pre class="code" data-lang=""><code>atlas-plugin\
++-- .claude-plugin\plugin.json        plugin manifest (name, version, skill, MCP)
++-- .mcp.json                         starts the MCP server: atlas mcp
++-- skills\atlas\
+|   +-- SKILL.md                      under 250 lines: first run, menu, flows, rules, gotchas
+|   +-- references\
+|       +-- formats.md                line, front matter, relation formats (loaded when writing)
+|       +-- commands.md               full CLI reference (loaded when needed)
++-- atlas_cli\                        Python package, standard library only
+|   +-- __main__.py  cli.py           argument parsing, JSON or text output
+|   +-- config.py                     workspaces.yaml, workspace.yaml, config.yaml
+|   +-- files.py                      front matter, lines, replace, history
+|   +-- index.py                      SQLite schema, freshness, FTS5
+|   +-- links.py                      [[links]], #tags, relations, related, backlinks
+|   +-- search.py                     the four-step search order
+|   +-- ledger.py                     seen, record
+|   +-- secrets.py  scan.py           keychain and age, pattern and entropy checks
+|   +-- nightly.py  consolidate.py    routine steps, guards, undo
+|   +-- schedule.py                   Task Scheduler, cron, launchd registration
+|   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
++-- templates\                        AGENTS.md, me.md, memory.md, workspace.yaml, brief.md
++-- tests\                            unit tests plus the sample workspace from section 11
++-- pyproject.toml                    console script: atlas = atlas_cli.cli:main</code></pre>
+<p>Build rules: cross-platform Python only (no shell scripts), started with <code>sys.executable</code>, no fixed system paths, no third-party packages (the <code>age</code> binary is optional for team secrets).</p>
+<h3 id="13-3-how-the-skill-works">13.3 How the skill works</h3>
+<pre class="code" data-lang="yaml"><code>---
+name: atlas
+description: &gt;
+  Context engine. Shared long-term memory for all AI tools, in local Markdown with a
+  SQLite index. Trigger on: &quot;set up my context&quot;, &quot;set up atlas&quot;, &quot;new workspace&quot;,
+  &quot;remember that&quot;, &quot;record decision&quot;, &quot;what do we know about&quot;, &quot;search atlas&quot;,
+  &quot;what is related to&quot;, &quot;atlas status&quot;, &quot;store this secret&quot;, &quot;undo last cleanup&quot;.
+allowed-tools: Bash(atlas *), Read
+---</code></pre>
+<table><thead><tr><th>SKILL.md section</th><th>Content</th></tr></thead><tbody><tr><td>First run</td><td>Run <code>atlas status --json</code>. Not set up: ask for one folder, run <code>atlas setup --root &lt;dir&gt;</code>, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue.</td></tr><tr><td>Session start</td><td><code>atlas load --ws &lt;name&gt;</code> and follow the AGENTS.md it returns</td></tr><tr><td>Flows</td><td>remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls</td></tr><tr><td>Session end</td><td>The capture question from section 3.1: decision, correction, preference, or nothing</td></tr><tr><td>Rules</td><td>The memory bar, connector first, <code>seen</code> before reading, never write secrets</td></tr><tr><td>Gotchas</td><td>Filled in as real use finds problems</td></tr></tbody></table>
+<p>The MCP server exposes the same operations as tools (<code>atlas_search</code>, <code>atlas_remember</code>, <code>atlas_related</code>, and so on), so tools without a skill system get the same behavior. The rules travel in <code>AGENTS.md</code>.</p>
+<h3 id="13-4-how-the-skill-works-with-the-files-and-atlas-db">13.4 How the skill works with the files and <code>atlas.db</code></h3>
+<p><strong>Three rules the skill follows</strong></p>
+<ol><li><strong>The skill never opens <code>atlas.db</code> or edits memory files by hand.</strong> Every read and write goes through the <code>atlas</code> CLI (or the same MCP tool). That keeps files, index, history and scan in step.</li><li><strong>Writes go to the files first, then to the index.</strong> The CLI writes the Markdown file, moves any old line to <code>history.md</code>, then updates the affected rows in <code>atlas.db</code> in the same call. If the index update fails, the file is still correct and the next command reindexes it.</li><li><strong>Reads go to the index first, then to the files.</strong> The CLI checks freshness, searches <code>atlas.db</code>, and rechecks each hit against its file before returning it. If <code>atlas.db</code> is missing, it falls back down the search order and rebuilds the index in the background.</li></ol>
+<p><strong>Each skill flow, end to end</strong></p>
+<table><thead><tr><th>Flow (user says)</th><th>Skill calls</th><th>Files</th><th><code>atlas.db</code></th></tr></thead><tbody><tr><td>First run: "set up my context"</td><td><code>atlas status --json</code>, then <code>atlas setup --root &lt;dir&gt;</code></td><td>Creates Self and fixed files</td><td>Creates the db and all tables, indexes Self</td></tr><tr><td>"New workspace alpha"</td><td><code>atlas add alpha --bot bot-alpha</code></td><td>Creates the 5 fixed items, adds to <code>workspaces.yaml</code></td><td>Adds a <code>workspaces</code> row, indexes the new files</td></tr><tr><td>Session start</td><td><code>atlas load --ws alpha --json</code></td><td>Reads AGENTS.md (Self, then alpha), me.md, memory.md</td><td>Freshness check first; logs a <code>hits</code> row for each line loaded</td></tr><tr><td>"What do we know about pricing"</td><td><code>atlas search "pricing" --ws alpha --json</code></td><td>Each hit rechecked against its file</td><td>FTS5 query on <code>text_fts</code>, ranked by match, recency and <code>hits</code>; sensitive lines left out</td></tr><tr><td>"What is related to Initiative one"</td><td><code>atlas related "Initiative one" --depth 1 --json</code></td><td>Returns the linked lines and file paths</td><td>Recursive query over <code>links</code>, joined to <code>lines</code></td></tr><tr><td>"Remember we chose option B"</td><td><code>atlas remember "[decision] ..." --src &lt;ref&gt; --ws alpha</code></td><td>Scan, then line added to <code>memory.md</code></td><td>New <code>lines</code> row, plus its <code>tags</code> and <code>links</code> rows</td></tr><tr><td>Newer source changes a fact</td><td><code>atlas replace "&lt;old&gt;" "&lt;new&gt;" --src &lt;ref&gt;</code></td><td>Old line to <code>history.md</code>, new line written</td><td>Old row set to <code>state = past</code>, new row added</td></tr><tr><td>Before reading a connector item</td><td><code>atlas seen &lt;ref&gt; --json</code></td><td>None</td><td>Lookup in <code>ledger</code>: unread, changed, or read with summary</td></tr><tr><td>After reading it</td><td><code>atlas record &lt;ref&gt; --summary "..."</code></td><td>Line appended to <code>.atlas\ledger\&lt;person&gt;.jsonl</code></td><td><code>ledger</code> row added or updated</td></tr><tr><td>User pastes a token</td><td><code>atlas secret set &lt;name&gt;</code></td><td>Only <code>secret:&lt;name&gt;</code> in the file</td><td>Nothing stored; the value goes to the keychain</td></tr><tr><td>Session end, correction found</td><td><code>atlas remember "Never ..." --file AGENTS.md</code></td><td>Rule added; any replaced rule to <code>history.md</code></td><td><code>lines</code> row with category <code>rule</code></td></tr><tr><td>"Atlas status"</td><td><code>atlas status --json</code></td><td>None</td><td>Reads <code>workspaces</code>, <code>files</code> and the last nightly run</td></tr><tr><td>"Undo last cleanup"</td><td><code>atlas undo &lt;date&gt;</code></td><td>Lines restored from <code>history.md</code></td><td>Affected rows reindexed</td></tr></tbody></table>
+<p><strong>Why the db makes the skill cheaper.</strong> The skill never loads whole folders. It loads AGENTS.md, me.md and memory.md (about 200 lines), then pulls only what a question needs with <code>search</code> or <code>related</code>. Every CLI answer comes as short JSON (file, line, text, source, date, links), so the AI reads a few lines instead of whole files.</p>
+<p><strong>What lives where</strong></p>
+<table><thead><tr><th>Data</th><th>Truth</th><th>In <code>atlas.db</code></th></tr></thead><tbody><tr><td>Facts, decisions, rules, preferences</td><td>Markdown files</td><td><code>lines</code>, <code>text_fts</code></td></tr><tr><td>Tags and links</td><td>Markdown files</td><td><code>tags</code>, <code>links</code></td></tr><tr><td>Old lines</td><td><code>Archive\history.md</code></td><td><code>lines</code> with <code>state = past</code></td></tr><tr><td>Connector reads</td><td><code>.atlas\ledger\&lt;person&gt;.jsonl</code></td><td><code>ledger</code></td></tr><tr><td>Usage</td><td>Not in files</td><td><code>hits</code> only (lost on rebuild, which is fine)</td></tr><tr><td>Secrets</td><td>OS keychain or <code>.age</code> files</td><td>Never</td></tr></tbody></table>
+<h3 id="13-5-build-order">13.5 Build order</h3>
+<p>Each phase ships something usable and has its own tests.</p>
+<table><thead><tr><th>Phase</th><th>Delivers</th><th>Done when</th></tr></thead><tbody><tr><td>1. Core files</td><td><code>setup</code>, <code>add</code>, <code>load</code>, <code>remember</code>, <code>replace</code>, <code>forget</code>, <code>history</code>, <code>status</code>, file walk search</td><td>A new user can set up and remember from the CLI</td></tr><tr><td>2. Index and links</td><td><code>atlas.db</code>, freshness checks, FTS5, tags, links, <code>related</code>, <code>backlinks</code>, full search order</td><td>Search under 100 ms on 5,000 files; deleting the db changes nothing but speed</td></tr><tr><td>3. Ledger</td><td><code>seen</code>, <code>record</code></td><td>Two tools share reads with no repeat</td></tr><tr><td>4. Secrets</td><td><code>secret</code>, <code>scan</code>, write blocking, sensitive tags</td><td>No test secret pattern ever reaches a file or the db</td></tr><tr><td>5. Nightly</td><td>Steps 1 to 6 and 8, scheduler registration, <code>undo</code></td><td>Runs on a schedule on Windows and macOS; undo restores exactly</td></tr><tr><td>6. Skill and MCP</td><td>SKILL.md, references, MCP server, plugin manifest</td><td>The same flows work from Claude and from one other MCP tool</td></tr><tr><td>7. Consolidate</td><td>Optional AI step with all guards</td><td>Guard tests pass; a failed run leaves files untouched</td></tr></tbody></table>
+<h3 id="13-6-testing">13.6 Testing</h3>
+<ul><li><strong>Unit tests</strong> per module, run against temporary folders.</li><li><strong>Fixture:</strong> the sample records in section 11, used as a golden workspace.</li><li><strong>Guard tests:</strong> consolidate can never remove more than 25 percent of a file, never touches sensitive lines, and never loses a line without writing it to history.</li><li><strong>Skill evals:</strong> trigger phrases fire the skill, unrelated requests do not, and the first-run flow asks for exactly one path.</li><li><strong>Cross-platform:</strong> CI runs on Windows, macOS and Linux.</li></ul>
+<h2 id="14-open-items">14. Open items</h2>
+<ul><li>Confirm that workspace bots read <code>self\me.md</code> (assumed yes, <code>me.md</code> only, controlled by <code>reads_self</code>).</li><li>Vectors later: a local embedding model only, added as a column in <code>atlas.db</code>, same files.</li><li>Relation words: start free, and add a suggested list to <code>AGENTS.md</code> if they drift.</li></ul>
+</div>
+</div>
+<script>
+const D = {
+  overview:{h:"How it fits together",b:`<p>Bots work through one plugin, <code>atlas</code>. Facts and decisions live in Markdown files across three levels. A local SQLite cache indexes the files, tags and links for fast search. Connectors remain the source of truth, and a ledger stops any tool from reading the same item twice.</p>
+<h3>Rules</h3><ul><li>Files are the truth. The cache can be deleted and rebuilt.</li><li>Only key facts and decisions are written.</li><li>Nothing is deleted. Old lines go to Archive.</li><li>Secrets never touch a file.</li><li>Upkeep runs nightly with no approval step.</li></ul><p class="hint">Click any box for details.</p>`},
+  connectors:{h:"Connectors",b:`<p>Mail, chat, meetings, files, tickets and calendar. Each AI tool uses its own connectors. There is no intake pipeline.</p><h3>Rules</h3><ul><li>The connector wins any conflict with memory.</li><li>A line older than 7 days (dates, status) or 90 days (roles) is rechecked live.</li><li>Run <code>atlas seen &lt;ref&gt;</code> before reading and <code>atlas record</code> after.</li></ul><h3>Ref format</h3><p><code>&lt;connector&gt;:&lt;id&gt;</code></p>`},
+  tools:{h:"AI tools and bots",b:`<p>Any assistant, chat bot or coding agent. Each personal workspace is given to one bot. The main assistant works from Self.</p><h3>At start</h3><p><code>atlas load --ws &lt;name&gt;</code> returns AGENTS.md (Self, then workspace), me.md, memory.md and the Skills list. Related lines are loaded on demand with <code>atlas related</code>.</p><h3>At session end</h3><ul><li>Decision: a <code>[decision]</code> line in memory.md</li><li>Correction or repeated frustration: an always or never rule in AGENTS.md</li><li>Stated preference: a <code>[preference]</code> line in me.md</li><li>Method fixed: under Gotchas in that skill's SKILL.md</li><li>Anything else: not stored</li></ul>`},
+  secrets:{h:"Secret store",b:`<ul><li>Personal: the OS keychain (Credential Manager, Keychain, Secret Service).</li><li>Team: <code>.atlas\\secrets\\&lt;name&gt;.age</code>, encrypted to each member's public key.</li></ul><p>Markdown holds only <code>secret:&lt;name&gt;</code>. A secret found on write is blocked. One found by the nightly scan is moved into the store, and the line is rewritten to use the reference.</p><h3>Sensitive</h3><p>Tagged <code>[sensitive]</code>. Kept out of the FTS index, never copied across levels, and logged by id only.</p>`},
+  plugin:{h:"atlas plugin",b:`<p>A Python package using only the standard library. The CLI and the MCP server expose the same operations.</p><ul><li><code>setup</code>, <code>add</code>, <code>load</code>, <code>status</code></li><li><code>search</code>, <code>related</code>, <code>backlinks</code>, <code>tags</code></li><li><code>remember</code>, <code>replace</code>, <code>forget</code>, <code>archive</code>, <code>undo</code></li><li><code>seen</code>, <code>record</code></li><li><code>secret</code>, <code>scan</code>, <code>index</code>, <code>nightly</code></li></ul><p>Every write passes through <code>scan</code> first.</p>`},
+  search:{h:"Search order",b:`<ol><li>SQLite: checks freshness (modified time and size), reindexes only changed files, and rechecks each hit against its file.</li><li>Obsidian CLI, if installed.</li><li>ripgrep.</li><li>Plain file walk.</li></ol><p>The result names the method that answered. Archive is skipped unless you pass <code>--past</code>.</p>`},
+  self:{h:"Self",b:`<p>You, everything. Self lists every workspace in <code>workspaces.yaml</code> and can see all of them.</p><h3>Fixed</h3><ul><li><code>workspaces.yaml</code>, <code>AGENTS.md</code>, <code>me.md</code>, <code>memory.md</code></li><li><code>Archive\\history.md</code>, <code>.atlas\\</code></li></ul><h3>Free</h3><p>Skills, Areas, Resources, or any other layout.</p>`},
+  workspace:{h:"Workspace",b:`<p><code>type: personal</code>. Each workspace is given to one bot. Add as many as you like. Its layout is free and grows without limit.</p><h3>Fixed (5)</h3><ul><li><code>workspace.yaml</code>, <code>AGENTS.md</code>, <code>memory.md</code></li><li><code>Archive\\history.md</code>, <code>.atlas\\</code></li></ul><h3>Named</h3><p><code>Skills\\&lt;name&gt;\\SKILL.md</code> and <code>Initiatives\\&lt;name&gt;\\brief.md</code></p><h3>Visibility</h3><p>Sees itself plus <code>self\\me.md</code>. Cannot see other workspaces.</p>`},
+  team:{h:"Team workspace",b:`<p><code>type: team</code>. It lives on a shared drive and has the same layout as a workspace.</p><ul><li>One ledger file per member, so writes never conflict.</li><li>Members and their age keys are listed in <code>workspace.yaml</code>.</li><li>Nothing from Self or a personal workspace is ever written here.</li><li>The nightly job is run by <code>nightly_runner</code>, or by whoever takes the lock first.</li></ul>`},
+  archive:{h:"Archive",b:`<p>Every level has one. Nothing is ever deleted.</p><ul><li><code>history.md</code> gets every replaced or removed line, with its from and until dates, source, superseded_by, tags and links.</li><li>Finished folders are moved here whole.</li><li>Links to archived files still resolve.</li><li>It is never loaded at start. Search it with <code>--past</code>.</li><li><code>atlas undo &lt;date&gt;</code> restores what a nightly run moved here.</li></ul>`},
+  db:{h:"atlas.db",b:`<p>One SQLite file per machine, kept in local app data and never synced. It indexes Self plus every listed workspace, and each row is tagged with its level.</p><ul><li><code>files</code>: title, type, aliases</li><li><code>lines</code>: category, text, source, state</li><li><code>tags</code>, <code>links</code>: the graph</li><li><code>text_fts</code>: FTS5 full-text search</li><li><code>ledger</code>, <code>hits</code></li></ul><p><code>atlas related</code> follows links with a recursive SQL query, so no graph database is needed.</p>`},
+  nightly:{h:"Nightly routine",b:`<p>Runs once a day from Task Scheduler or cron. Every step applies on its own, with no review step.</p><ol><li>Lock, so only one machine runs it per workspace</li><li>Index changed files</li><li>Scan for secrets and sensitive content</li><li>Clean: duplicates, conflict copies, old ledger rows. Then links and tags: add missing front matter, turn mentions into <code>[[links]]</code>, merge tag spellings.</li><li>Overflow: move a subject's lines into its folder</li><li>Stale lines tagged <code>[recheck]</code></li><li>Consolidate (optional AI step): merge, shorten, replace, retire, refresh briefs</li><li>Write the log and unlock</li></ol><h3>Guards</h3><p>Old lines are written to history first. At most 25 percent of a file is removed per run. No new facts are added, and AGENTS.md, sensitive lines and secrets are never touched. A run that fails a check is discarded.</p>`},
+  e_ws:{h:"WORKSPACE",b:`<p>One row for Self, one for each personal workspace and one for each team workspace. It comes from <code>workspaces.yaml</code> and each <code>workspace.yaml</code>.</p><p>A workspace holds many FILEs and keeps many HISTORY LINEs.</p>`},
+  e_file:{h:"FILE",b:`<p>Any Markdown file. Its front matter gives <code>title</code>, <code>type</code>, <code>tags</code> and <code>aliases</code>. Links resolve by title or alias, never by path, so moving a file never breaks a link.</p><pre><code>---
+title: Initiative one
+type: brief
+tags: [training, q1]
+aliases: [init-one]
+---</code></pre>`},
+  e_line:{h:"LINE",b:`<p>One fact or decision. It is the unit of memory.</p><p><code>- [decision] Deliver two sessions. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)</code></p><ul><li>Category in brackets</li><li>#tags</li><li>[[links]]</li><li>Source ref and date</li></ul><p>When a line is replaced, the old one becomes a HISTORY LINE.</p>`},
+  e_tag:{h:"TAG",b:`<p>Tags come from front matter (file level) or <code>#word</code> in a line. The nightly job merges spellings. <code>atlas search --tag budget</code> finds them across files.</p>`},
+  e_link:{h:"LINK",b:`<p>A typed relation from a file or line to a named thing.</p><pre><code>## Relations
+- part_of [[Alpha]]
+- sponsored_by [[Person X]]
+- depends_on [[Initiative two]]</code></pre><p>A plain <code>[[link]]</code> in a line is <code>relates_to</code>. <code>target_file</code> can be null: a person or topic gets backlinks without a page ever being created. Links stay inside the level's visibility.</p>`},
+  e_conn:{h:"CONNECTOR ITEM",b:`<p>A message, chat, meeting, file or ticket in the source system. It is not copied into the files. Lines point at it through <code>src</code>, and the ledger records that it was read.</p>`},
+  e_ledger:{h:"LEDGER ENTRY",b:`<p>One row per connector item read, in <code>.atlas\\ledger\\&lt;person&gt;.jsonl</code>.</p><pre><code>{"ref":"mail:M009","hash":"b41c9e",
+ "read_at":"2026-12-22T09:20:11Z",
+ "read_by":"bot-alpha",
+ "summary":"Review moved to 21 Jan."}</code></pre><p>If the hash is unchanged, the stored summary is reused and the item is not read again.</p>`},
+  e_hist:{h:"HISTORY LINE",b:`<p>A row in <code>Archive\\history.md</code>.</p><p><code>- 2026-12-10 to 2026-12-22 | memory.md | [decision] Review on 14 Jan. [[Initiative one]] (src: mail:M001) | superseded_by mail:M009</code></p><p>It keeps tags and links, so the past stays connected.</p>`},
+  e_secret:{h:"SECRET REF",b:`<p>A line holds <code>secret:&lt;name&gt;</code>, never the value. The value lives in the OS keychain (personal) or an age file (team). <code>atlas secret get</code> returns it at run time only.</p>`}
+};
+const det=document.getElementById('detail');
+function show(id){const d=D[id]||D.overview;det.innerHTML=`<h2>${d.h}</h2>${d.b}`;document.querySelectorAll('.node').forEach(n=>n.classList.toggle('sel',n.dataset.id===id));}
+document.querySelectorAll('.node').forEach(n=>n.addEventListener('click',()=>show(n.dataset.id)));
+document.querySelectorAll('.tabs button').forEach(b=>b.addEventListener('click',()=>{
+  document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));
+  document.getElementById('sol').classList.toggle('hide',b.dataset.view!=='sol');
+  document.getElementById('erd').classList.toggle('hide',b.dataset.view!=='erd');
+  show('overview');
+}));
+show('overview');
+const links=[...document.querySelectorAll('nav a')];
+const obs=new IntersectionObserver(es=>es.forEach(e=>{if(e.isIntersecting){links.forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+e.target.id));}}),{rootMargin:'0px 0px -75% 0px'});
+document.querySelectorAll('.doc h2[id],.doc h3[id],section[id]').forEach(h=>obs.observe(h));
+</script>
+</body>
+</html>

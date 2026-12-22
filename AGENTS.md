@@ -1,0 +1,108 @@
+# AGENTS.md
+
+Rules for any AI coding agent working in this repo. Source of truth for the design: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md). If this file and the spec disagree, the spec wins. Fix this file.
+
+## What Atlas is
+
+Atlas is a context engine: one shared, long-term memory for all AI tools. Memory is plain Markdown on the user's own disk, with a local SQLite index for speed. It ships as a Python CLI (`atlas`), an MCP server, a Claude skill, and a nightly routine.
+
+This is a standalone project. It has no dependency on, and no shared code or data format with, any other memory or skill system. Do not import from or stay compatible with one.
+
+## Repo status
+
+Design phase. The repo currently holds only the spec ([docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md), [docs/context-architecture.html](docs/context-architecture.html)). No code yet. Build in the phase order below. Update this file when the layout or commands become real.
+
+## Core principles (never violate)
+
+1. Markdown files are the truth. `atlas.db` is a local cache, rebuilt from files, never synced. Deleting it must change nothing but speed.
+2. Connectors (mail, chat, meetings, files, tickets, calendar) are the truth for events. Memory only supplements them.
+3. Remember only key facts and decisions. No daily capture, no page per thing.
+4. Nothing old is deleted. Replaced or removed lines go to `Archive\history.md` first.
+5. Upkeep is automatic and nightly. No approval step.
+6. Secrets are never written to Markdown, ledger, history or `atlas.db`. Markdown holds only `secret:<name>`. Sensitive content is tagged `[sensitive]`.
+7. Obsidian is optional. Everything works without it.
+8. Every file carries links and tags. Links resolve by `title` or `aliases`, never by path.
+
+## Build rules
+
+- Python, standard library only. The `age` binary is optional (team secrets).
+- Cross-platform: Windows, macOS, Linux. No shell scripts. Start subprocesses with `sys.executable`. No hardcoded system paths (`/tmp`, `/usr`, `C:\...`).
+- Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
+- CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
+- CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
+- Target layout (spec 13.2): `atlas_cli/` with `cli.py`, `config.py`, `files.py`, `index.py`, `links.py`, `search.py`, `ledger.py`, `secrets.py`, `scan.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `templates/`, `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+
+## Data model invariants
+
+Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
+
+- A workspace sees itself plus `self\me.md` (controlled by `reads_self`). It never sees Self's `memory.md` or another workspace.
+- A team workspace sees only itself. Nothing from Self or a personal workspace is ever written into a team workspace.
+- Cross-level links are removed by the nightly job and logged.
+
+Fixed items in every workspace (5): `workspace.yaml`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.yaml`. Everything else is free layout.
+
+Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Source ref: `<connector>:<id>` (`mail:`, `chat:`, `meeting:`, `file:`, `ticket:`, `cal:`).
+
+Front matter on every file: `title`, `type`, `tags`, `aliases`. Typed relations live under `## Relations` (`part_of [[X]]`). A plain `[[link]]` means `relates_to`. A link needs no target file.
+
+Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits: 7 days (dates, status), 90 days (roles, people), tagged `[recheck]`.
+
+## Write path rules
+
+1. Skill and agents never open `atlas.db` or hand-edit memory files. Everything goes through the CLI or MCP tool.
+2. Writes: file first, then index, in one call. If the index update fails, the file is still correct and the next command reindexes.
+3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
+4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
+5. `atlas scan` runs on every write (`remember`, `replace`, `record`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
+6. Replacing a line: old line to `history.md` with source and an `until` date, then write the new line, then mark the old db row `state = past`.
+7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
+
+## Nightly routine
+
+Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. `atlas undo <date>` must restore exactly what a run moved to `history.md`.
+
+Consolidate guards (all must hold, else discard the run and leave files untouched):
+
+- Every removed or rewritten line goes to `history.md` first.
+- Never remove more than 25 percent of any file in one run.
+- Never add facts that are not in a file or ledger summary.
+- Never touch `AGENTS.md`, `[sensitive]` lines, or `secret:` references.
+- Never copy across levels.
+
+## Build order
+
+Each phase ships something usable with its own tests (spec 13.5).
+
+1. Core files: `setup`, `add`, `load`, `remember`, `replace`, `forget`, `history`, `status`, file-walk search.
+2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
+3. Ledger: `seen`, `record`.
+4. Secrets: `secret`, `scan`, write blocking, sensitive tags. No test secret pattern may reach a file or the db.
+5. Nightly: steps 1 to 6 and 8, scheduler registration, `undo`.
+6. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
+7. Consolidate: optional AI step with all guards.
+
+Do not start a phase before the previous one passes its tests.
+
+## Testing
+
+- Unit tests per module against temporary folders.
+- Golden fixture: the sample records in spec section 11.
+- Guard tests: consolidate never exceeds 25 percent removal, never touches sensitive lines, never loses a line without a `history.md` entry.
+- Secret tests: known key, token, JWT, private key and Luhn-valid card patterns must be blocked or moved to the keychain.
+- Skill evals: trigger phrases fire the skill, unrelated requests do not, first run asks for exactly one path.
+- CI on Windows, macOS and Linux.
+
+## Conventions for work in this repo
+
+- Plain, short writing. No em dashes or en dashes as punctuation. Use commas, periods or parentheses.
+- Spec examples use mock names, paths and IDs. Do not replace them with real user data.
+- Keep the Markdown and HTML versions of the spec in sync when editing either.
+- Commit as the repo-local identity already configured. Do not change global git config.
+- Do not commit secrets, `atlas.db`, or anything from a local app data folder.
+
+## Open items (from spec section 14)
+
+- Confirm workspace bots read `self\me.md` (assumed yes, `me.md` only, via `reads_self`).
+- Vector search later: local embedding model only, extra column in `atlas.db`, same files.
+- Relation words start free. Add a suggested list to the template `AGENTS.md` if they drift.
