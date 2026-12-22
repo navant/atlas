@@ -10,7 +10,9 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Design phase. The repo currently holds only the spec ([docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md), [docs/context-architecture.html](docs/context-architecture.html)). No code yet. Build in the phase order below. Update this file when the layout or commands become real.
+Milestone 1 done (files and SQLite index). Working commands: `setup`, `add`, `status`, `load`, `search`, `remember`, `replace`, `forget`, `history`, `archive`. Next: `related`, `backlinks`, `tags`, ledger (`seen`, `record`), secrets and scan, nightly, MCP and skill, consolidate. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+
+Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
 ## Core principles (never violate)
 
@@ -30,14 +32,14 @@ Design phase. The repo currently holds only the spec ([docs/CONTEXT-ARCHITECTURE
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.1): `atlas_cli/` with `cli.py`, `config.py`, `files.py`, `index.py`, `links.py`, `search.py`, `ledger.py`, `secrets.py`, `scan.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `templates/`, `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `secrets.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
 
 ## Data model invariants
 
 Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 
 - A workspace sees itself plus `self\me.md` (controlled by `reads_self`). It never sees Self's `memory.md` or another workspace.
-- A team workspace sees only itself. Nothing from Self or a personal workspace is ever written into a team workspace.
+- A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by the nightly job and logged.
 
 Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`. Everything else is free layout.

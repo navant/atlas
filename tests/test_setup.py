@@ -1,0 +1,137 @@
+import json
+
+import pytest
+
+from atlas_cli import cli, commands, config, files
+from atlas_cli.errors import AtlasError
+
+WS_FIXED = ["workspace.json", "AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
+
+
+def test_setup_creates_self_layout_and_db(root, atlas_env):
+    res = commands.setup(root)
+    s = root / "self"
+    for rel in ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "CLAUDE.md",
+                "Archive/history.md", ".atlas/ledger", ".atlas/secrets"]:
+        assert (s / rel).exists(), rel
+    assert (atlas_env / "atlas.db").exists()
+    assert not list(root.rglob("atlas.db"))
+    assert res["ok"] and res["nightly"] == "not registered"
+    assert config.get_root() == root
+    assert (s / "CLAUDE.md").read_text(encoding="utf-8").strip() == "See AGENTS.md."
+
+
+def test_setup_with_workspaces_flag(root):
+    res = commands.setup(root, ["alpha", "beta"])
+    for name in ("alpha", "beta"):
+        for rel in WS_FIXED:
+            assert (root / "workspaces" / name / rel).exists(), (name, rel)
+    assert [w.name for w in config.load_workspaces(root)] == ["alpha", "beta"]
+    assert any(p.endswith("alpha/memory.md") for p in res["created"])
+
+
+def test_setup_twice_keeps_user_edits(root):
+    commands.setup(root, ["alpha"])
+    me = root / "self" / "me.md"
+    me.write_text("---\ntitle: me\n---\n- [fact] I edited this\n", encoding="utf-8")
+    res = commands.setup(root, ["alpha"])
+    assert "I edited this" in me.read_text(encoding="utf-8")
+    assert "self/me.md" in res["skipped"]
+    assert [w.name for w in config.load_workspaces(root)] == ["alpha"]
+
+
+def test_setup_indexes_everything(root):
+    commands.setup(root, ["alpha"])
+    st = commands.status()
+    assert st["db"]["exists"] and st["db"]["files"] >= 8
+
+
+def test_add_personal_creates_five_fixed_items(root):
+    commands.setup(root)
+    res = commands.add("alpha", bot="bot-alpha")
+    d = root / "workspaces" / "alpha"
+    for rel in WS_FIXED:
+        assert (d / rel).exists(), rel
+    cfg = json.loads((d / "workspace.json").read_text(encoding="utf-8"))
+    assert cfg["type"] == "personal" and cfg["bot"] == "bot-alpha" and cfg["reads_self"] == ["me.md"]
+    assert cfg["limits"] == {"memory_lines": 150, "brief_lines": 30}
+    assert cfg["stale_days"] == {"status": 7, "roles": 90}
+    assert res["path"] == str(d)
+
+
+def test_add_team_with_members_and_external_path(root, tmp_path):
+    commands.setup(root)
+    shared = tmp_path / "shared drive"
+    commands.add("team-one", type="team", path=shared, members=["member-a", "member-b"])
+    cfg = json.loads((shared / "workspace.json").read_text(encoding="utf-8"))
+    assert cfg["type"] == "team" and [m["id"] for m in cfg["members"]] == ["member-a", "member-b"]
+    assert cfg["nightly_runner"] == ""
+    [ws] = config.load_workspaces(root)
+    assert ws.path == shared and ws.type == "team"
+
+
+def test_add_registers_and_indexes(root):
+    from atlas_cli import db
+    commands.setup(root)
+    commands.add("alpha")
+    conn = db.connect()
+    assert conn.execute("select count(*) from workspaces where name='alpha'").fetchone()[0] == 1
+    assert conn.execute("select count(*) from files where workspace='alpha'").fetchone()[0] >= 2
+
+
+@pytest.mark.parametrize("bad", ["Alpha", "-x", "a b", "", "a/b"])
+def test_add_bad_name(root, bad):
+    commands.setup(root)
+    with pytest.raises(AtlasError) as e:
+        commands.add(bad)
+    assert e.value.code == "bad_name"
+
+
+def test_add_duplicate(root):
+    commands.setup(root)
+    commands.add("alpha")
+    with pytest.raises(AtlasError) as e:
+        commands.add("alpha")
+    assert e.value.code == "workspace_exists"
+
+
+def test_status_before_setup_not_set_up():
+    with pytest.raises(AtlasError) as e:
+        commands.status()
+    assert e.value.code == "not_set_up"
+
+
+def test_status_lists_workspaces_and_counts(root):
+    commands.setup(root, ["alpha"])
+    files.append_line(root / "workspaces" / "alpha" / "memory.md", "- [fact] one")
+    st = commands.status()
+    [alpha] = st["workspaces"]
+    assert alpha["name"] == "alpha" and alpha["memory_lines"] == 1 and alpha["missing"] == []
+    assert st["self"]["missing"] == []
+
+
+def test_status_reports_missing_fixed_file_without_crash(root):
+    commands.setup(root, ["alpha"])
+    (root / "workspaces" / "alpha" / "memory.md").unlink()
+    st = commands.status()
+    assert st["workspaces"][0]["missing"] == ["memory.md"]
+    assert st["workspaces"][0]["memory_lines"] == 0
+
+
+def test_status_reports_missing_workspace_folder(root):
+    import shutil
+    commands.setup(root, ["alpha"])
+    shutil.rmtree(root / "workspaces" / "alpha")
+    st = commands.status()
+    assert st["workspaces"][0]["missing"] == ["<workspace folder>"]
+
+
+def test_cli_setup_json_and_error_exit_codes(root, capsys):
+    assert cli.main(["setup", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and (root / "workspaces" / "alpha").exists()
+    assert cli.main(["add", "alpha", "--json"]) == 1
+    err = json.loads(capsys.readouterr().out)
+    assert err == {"ok": False, "error": "workspace_exists", "message": err["message"]}
+    assert cli.main(["status"]) == 0
+    assert "alpha" in capsys.readouterr().out
