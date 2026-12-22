@@ -16,3 +16,13 @@ def register(sub, common) -> None:
     s.add_argument("--past", action="store_true", help="include Archive and history")
     s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
     s.set_defaults(run=lambda a: graph.backlinks(a.name, ws=a.ws, past=a.past, sensitive=a.sensitive))
+
+    s = sub.add_parser("related", parents=[common], help="things connected to a name, and the lines that connect them")
+    s.add_argument("name")
+    s.add_argument("--depth", type=int, default=2, help="hops to walk, 1 to 5 (default 2)")
+    s.add_argument("--relation", help="only follow links with this relation word")
+    ws_opt(s)
+    s.add_argument("--past", action="store_true", help="include Archive and history")
+    s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
+    s.set_defaults(run=lambda a: graph.related(
+        a.name, depth=a.depth, relation=a.relation, ws=a.ws, past=a.past, sensitive=a.sensitive))

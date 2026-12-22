@@ -3,6 +3,7 @@ import json
 import pytest
 
 from atlas_cli import cli, commands, graph
+from atlas_cli.errors import AtlasError
 
 
 @pytest.fixture
@@ -108,3 +109,86 @@ def test_cli_tags_and_backlinks_json(sample, capsys):
     assert out["name"] == "Person X" and len(out["hits"]) == 3
     assert cli.main(["backlinks", "Person X", "--ws", "alpha"]) == 0
     assert "brief.md" in capsys.readouterr().out
+
+
+# ---------------------------------------------------------------- related
+
+def _write(sample, rel, text):
+    p = sample / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(text, encoding="utf-8")
+
+
+def _dist(res):
+    return {t["name"]: t["distance"] for t in res["things"]}
+
+
+def test_related_depth_1_returns_direct_links(sample):
+    res = graph.related("Initiative one", depth=1, ws="alpha")
+    d = _dist(res)
+    assert d["Initiative one"] == 0
+    assert d["Person X"] == d["Initiative two"] == d["session-prep"] == 1
+    assert res["depth"] == 1 and res["lines"]
+    assert all(t["distance"] <= 1 for t in res["things"])
+
+
+def test_related_depth_2_reaches_second_hop(sample):
+    _write(sample, "workspaces/alpha/People/person-x.md",
+           "---\ntitle: Person X\ntype: person\n---\n- [fact] Role is [[Head of Operations]].\n")
+    assert "Head of Operations" not in _dist(graph.related("Initiative one", depth=1, ws="alpha"))
+    res = graph.related("Initiative one", depth=2, ws="alpha")
+    assert _dist(res)["Head of Operations"] == 2
+    assert any(l["to_thing"] == "Head of Operations" for l in res["lines"])
+
+
+def test_related_cycle_terminates(sample):
+    _write(sample, "workspaces/alpha/a.md", "---\ntitle: Aaa\n---\n- links [[Bbb]]\n")
+    _write(sample, "workspaces/alpha/b.md", "---\ntitle: Bbb\n---\n- links [[Aaa]]\n")
+    res = graph.related("Aaa", depth=5, ws="alpha")
+    assert _dist(res) == {"Aaa": 0, "Bbb": 1}
+
+
+def test_related_relation_filter(sample):
+    res = graph.related("Initiative one", depth=1, relation="depends_on", ws="alpha")
+    assert set(_dist(res)) == {"Initiative one", "Initiative two"}
+    assert {l["relation"] for l in res["lines"]} == {"depends_on"}
+
+
+def test_related_alias_start(sample):
+    a = graph.related("init-one", depth=1, ws="alpha")
+    b = graph.related("INITIATIVE ONE", depth=1, ws="alpha")
+    assert _dist(a) == _dist(b) and a["things"][0] == {"name": "Initiative one", "distance": 0}
+
+
+def test_related_unknown_name_empty_ok(sample):
+    res = graph.related("Nobody", ws="alpha")
+    assert res["ok"] and res["things"] == [] and res["lines"] == []
+
+
+def test_related_bad_depth(sample):
+    for bad in (0, 6, -1):
+        with pytest.raises(AtlasError) as e:
+            graph.related("Initiative one", depth=bad, ws="alpha")
+        assert e.value.code == "bad_depth"
+
+
+def test_related_respects_visibility_and_sensitive_and_past(sample, team):
+    assert graph.related("Person X", ws="team-one")["things"] == []
+    p = sample / "workspaces" / "alpha" / "memory.md"
+    p.write_text(p.read_text(encoding="utf-8") + "- [fact] Deal with [[Person Y]] [sensitive]\n"
+                 "", encoding="utf-8")
+    assert "Person Y" not in _dist(graph.related("Alpha", depth=1, ws="alpha"))
+    assert "Person Y" in _dist(graph.related("Alpha", depth=1, ws="alpha", sensitive=True))
+    assert not any(l["state"] == "past" for l in graph.related("Initiative one", ws="alpha")["lines"])
+    assert any(l["state"] == "past" for l in graph.related("Initiative one", ws="alpha", past=True)["lines"])
+    # team sees only itself: no alpha line leaks through the shared name
+    for l in graph.related("Initiative one", ws="team-one", depth=3)["lines"]:
+        assert l["level"] == "team:team-one"
+
+
+def test_cli_related_json(sample, capsys):
+    assert cli.main(["related", "Initiative one", "--depth", "1", "--ws", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] and out["depth"] == 1 and out["things"][0]["distance"] == 0
+    assert cli.main(["related", "Initiative one", "--depth", "9", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "bad_depth"
