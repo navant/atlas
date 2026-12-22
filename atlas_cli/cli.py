@@ -92,6 +92,14 @@ def _out(args, result: dict) -> None:
         print(result.get("message", ""))
 
 
+def _fail(args, code: str, message: str) -> int:
+    if args.json:
+        print(json.dumps({"ok": False, "error": code, "message": message}, indent=2, ensure_ascii=False))
+    else:
+        print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -103,12 +111,9 @@ def main(argv: list[str] | None = None) -> int:
         _out(args, args.run(args))
         return 0
     except AtlasError as e:
-        result = {"ok": False, "error": e.code, "message": e.message}
-        if args.json:
-            print(json.dumps(result, indent=2, ensure_ascii=False))
-        else:
-            print(f"error: {e.message}", file=sys.stderr)
-        return 1
+        return _fail(args, e.code, e.message)
+    except Exception as e:  # last resort: callers always get a structured error
+        return _fail(args, "internal", f"{type(e).__name__}: {e}")
 
 
 if __name__ == "__main__":

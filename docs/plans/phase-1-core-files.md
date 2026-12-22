@@ -17,7 +17,7 @@
 - Nothing old is deleted. Replaced or removed lines go to `Archive\history.md` before the file changes.
 - Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`.
 - Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Front matter keys: `title`, `type`, `tags`, `aliases`.
-- A workspace reads itself plus `self\me.md` (when `reads_self` lists `me.md`), `self\AGENTS.md` and `self\Skills\`. A team workspace reads only itself.
+- A workspace reads itself plus `self\me.md` (when `reads_self` lists `me.md`), `self\AGENTS.md` and `self\Skills\`. A team workspace reads itself plus `self\AGENTS.md` and `self\Skills\`, never `me.md` or `memory.md`.
 - `atlas.db` lives in the local data dir, never in the synced root. Lines tagged `[sensitive]` and files with `sensitive: true` are never put in `text_fts`.
 - Every command returns a dict with `ok` and `message`. `--json` prints it. Exit codes: 0 ok, 1 domain error (`{"ok": false, "error": "<code>", "message": "..."}`), 2 usage.
 - No em dashes, en dashes, or `--` as punctuation in any text.

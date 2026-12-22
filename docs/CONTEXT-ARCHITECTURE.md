@@ -88,7 +88,7 @@ The rest of this document is the detailed design.
 |---|---|---|---|
 | **Self** | You, everything. Consolidates and links all levels. | You and your main assistant | Self plus every workspace |
 | **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md`, `self\AGENTS.md` and `self\Skills\` |
-| **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself only |
+| **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself, plus `self\AGENTS.md` and `self\Skills\` (rules and methods only, never `me.md` or `memory.md`) |
 
 Visibility goes downward only. A workspace cannot read Self's `memory.md` or another workspace. The only Self files it reads are `me.md`, `AGENTS.md` and `Skills\`. Nothing from Self or a personal workspace is ever written into a team workspace.
 
@@ -314,7 +314,7 @@ Runs on every write (`remember`, `replace`, `record`) and nightly over all files
 
 ### 6.5 Storage protection
 
-- `atlas.db` lives in local app data, protected by your OS profile, never synced. It holds no secrets and no sensitive text.
+- `atlas.db` lives in local app data, protected by your OS profile, never synced. It holds no secrets. Sensitive lines are kept in its `lines` table only, never in `text_fts`, so `--sensitive` search works on this machine.
 - Ledger summaries go through `atlas scan` before they are saved.
 - Optional: full-disk encryption (BitLocker or FileVault).
 

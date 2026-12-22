@@ -16,13 +16,20 @@ def today() -> str:
 
 # ---------------------------------------------------------------- IO
 
-def read_text(path: Path) -> tuple[str, str]:
-    """Return (text with LF newlines, original newline style)."""
+def read_text(path: Path, errors: str = "strict") -> tuple[str, str]:
+    """Return (text with LF newlines, original newline style).
+
+    Strict decoding raises AtlasError("bad_encoding") so a non-UTF-8 file is never rewritten.
+    The indexer passes errors="replace" so such a file is still searchable.
+    """
     try:
         raw = Path(path).read_bytes()
     except FileNotFoundError:
         raise AtlasError("file_missing", f"File not found: {path}") from None
-    s = raw.decode("utf-8-sig")
+    try:
+        s = raw.decode("utf-8-sig", errors=errors)
+    except UnicodeDecodeError:
+        raise AtlasError("bad_encoding", f"{Path(path).name} is not valid UTF-8. Convert it before editing.") from None
     newline = "\r\n" if "\r\n" in s else "\n"
     return s.replace("\r\n", "\n"), newline
 
@@ -46,8 +53,8 @@ def _fm_value(v: str):
     if v.startswith("[") and v.endswith("]"):
         inner = v[1:-1].strip()
         return [x.strip().strip("'\"") for x in inner.split(",") if x.strip()] if inner else []
-    if v in ("true", "false"):
-        return v == "true"
+    if v.lower() in ("true", "false"):
+        return v.lower() == "true"
     if len(v) >= 2 and v[0] == v[-1] and v[0] in "'\"":
         return v[1:-1]
     return v
@@ -128,6 +135,11 @@ def parse_line(raw: str) -> Line | None:
     links = [x.strip() for x in _LINK.findall(text)]
     tags = _TAG.findall(_LINK.sub("", text))
     return Line(raw.rstrip("\r\n"), category, text, tags, links, src, date, "[sensitive]" in raw)
+
+
+def strip_src(raw: str) -> str:
+    """The line without its trailing (src: ..., date) part, for duplicate checks."""
+    return _SRC.sub("", raw).rstrip()
 
 
 def bullet_lines(path: Path) -> list[tuple[int, Line]]:

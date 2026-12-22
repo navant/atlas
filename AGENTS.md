@@ -39,7 +39,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 
 - A workspace sees itself plus `self\me.md` (controlled by `reads_self`). It never sees Self's `memory.md` or another workspace.
-- A team workspace sees only itself. Nothing from Self or a personal workspace is ever written into a team workspace.
+- A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by the nightly job and logged.
 
 Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`. Everything else is free layout.

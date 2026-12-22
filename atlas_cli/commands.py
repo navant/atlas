@@ -11,6 +11,7 @@ from atlas_cli.errors import AtlasError
 
 TEMPLATES = Path(__file__).parent / "templates"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
+RESERVED_NAMES = {"self", "me"}
 WS_FIXED = ["workspace.json", "AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
 SELF_FIXED = ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
 
@@ -96,14 +97,14 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
 
 def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: Path | None,
                       members: list[str] | None, w: _Writer) -> Path:
-    if not NAME_RE.fullmatch(name or ""):
-        raise AtlasError("bad_name", f"Bad workspace name '{name}'. Use lowercase letters, digits and hyphens.")
+    if not NAME_RE.fullmatch(name or "") or name in RESERVED_NAMES:
+        raise AtlasError("bad_name", f"Bad workspace name '{name}'. Use lowercase letters, digits and hyphens. 'self' and 'me' are reserved.")
     if type_ not in ("personal", "team"):
         raise AtlasError("bad_type", f"Type must be personal or team, not '{type_}'.")
     items = config.load_workspaces(root)
     if any(x.name == name for x in items):
         raise AtlasError("workspace_exists", f"Workspace '{name}' already exists.")
-    d = Path(path) if path else root / ("teams" if type_ == "team" else "workspaces") / name
+    d = Path(path).resolve() if path else root / ("teams" if type_ == "team" else "workspaces") / name
     if type_ == "team":
         cfg = {"name": name, "type": "team",
                "members": [{"id": m} for m in (members or [])], "nightly_runner": ""}
@@ -185,13 +186,22 @@ def _target_path(root: Path, target: config.Target, file: str) -> Path:
     return p
 
 
-def _reindex(root: Path, *paths: Path | None) -> None:
+def _reindex(root: Path, *paths: Path | None, force: bool = False) -> None:
     conn = db.connect()
     try:
         for p in paths:
-            db.reindex(conn, root, only=p) if p else db.reindex(conn, root)
+            db.reindex(conn, root, only=p, force=force) if p else db.reindex(conn, root)
     finally:
         conn.close()
+
+
+def _target_file(root: Path, target: config.Target, file: str) -> Path:
+    """A writable memory file: Markdown only, never inside .atlas, never a folder."""
+    p = _target_path(root, target, file)
+    rel = p.relative_to(target.dir.resolve())
+    if p.suffix.lower() != ".md" or ".atlas" in rel.parts or p.is_dir():
+        raise AtlasError("bad_file", f"'{file}' is not a Markdown memory file. Only .md files can be written.")
+    return p
 
 
 def _as_bullet(text: str, src: str | None) -> str:
@@ -228,9 +238,11 @@ def remember(text: str, *, src: str | None = None, ws: str | None = None,
              file: str = "memory.md", section: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
-    path = _target_path(root, target, file)
+    path = _target_file(root, target, file)
     raw = _as_bullet(text, src)
-    added = files.append_line(path, raw, section)
+    known = path.exists() and any(files.strip_src(ln.raw) == files.strip_src(raw)
+                                  for _, ln in files.bullet_lines(path))
+    added = False if known else files.append_line(path, raw, section)
     if added:
         _reindex(root, path)
     return {"ok": True, "status": "added" if added else "exists", "path": str(path), "line": raw,
@@ -241,7 +253,7 @@ def replace(old: str, new: str, *, src: str | None = None, ws: str | None = None
             file: str = "memory.md") -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
-    path = _target_path(root, target, file)
+    path = _target_file(root, target, file)
     match = _match_line(path, old)
     new_raw = _as_bullet(new, src)
     if new_raw == match.raw:
@@ -258,7 +270,7 @@ def replace(old: str, new: str, *, src: str | None = None, ws: str | None = None
 def forget(text: str, *, ws: str | None = None, file: str = "memory.md") -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
-    path = _target_path(root, target, file)
+    path = _target_file(root, target, file)
     match = _match_line(path, text)
     rel = path.relative_to(target.dir.resolve()).as_posix()
     _archive_old(target, rel, match, "forgotten by user")
@@ -351,6 +363,14 @@ def _skills(base: Path, level: str) -> list[dict]:
     return out
 
 
+def _without_sensitive(text: str) -> str:
+    """Drop [sensitive] lines, and whole files marked sensitive, from session-start output."""
+    meta, _ = files.split_front_matter(text)
+    if str(meta.get("sensitive")).lower() in ("true", "yes", "on"):
+        return ""
+    return "\n".join(l for l in text.split("\n") if "[sensitive]" not in l)
+
+
 def load(ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
@@ -365,6 +385,11 @@ def load(ws: str | None = None) -> dict:
     if _reads_me(target):
         me = {"path": str(self_d / "me.md"), "text": _read_or_warn(self_d / "me.md", warnings)}
     memory = {"path": str(target.dir / "memory.md"), "text": _read_or_warn(target.dir / "memory.md", warnings)}
+    for a in agents:
+        a["text"] = _without_sensitive(a["text"])
+    if me:
+        me["text"] = _without_sensitive(me["text"])
+    memory["text"] = _without_sensitive(memory["text"])
     skills = {s["name"]: s for s in _skills(self_d, "self")}
     if target.type != "self":
         skills.update({s["name"]: s for s in _skills(target.dir, target.name)})
@@ -413,7 +438,7 @@ def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: b
             h["rel"] = _rel(root, h["file"])
             hits.append(h)
         else:
-            _reindex(root, Path(h["file"]))
+            _reindex(root, Path(h["file"]), force=True)
     lines = [f"{h['rel']}:{h['line_no']}: {h['raw']}" for h in hits]
     return {"ok": True, "method": "sqlite", "hits": hits,
             "message": "\n".join(lines) if lines else "No matches."}

@@ -1,6 +1,7 @@
 """SQLite cache: schema, incremental reindex, and queries. Files stay the truth."""
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 import os
@@ -35,6 +36,7 @@ CREATE TABLE IF NOT EXISTS hits (line_id INTEGER, used_at REAL);
 """
 
 SKIP_DIRS = {".atlas", ".git"}
+_NOT_PROSE = re.compile(r"^(\s*[-*_=`|:+]{2,}\s*|\s*#.*)$")
 
 
 def connect() -> sqlite3.Connection:
@@ -89,13 +91,13 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
     _drop_file(conn, sp)
     raw = path.read_bytes()
     st = path.stat()
-    text, _ = files.read_text(path)
+    text, _ = files.read_text(path, errors="replace")
     meta, _body = files.split_front_matter(text)
     rel = path.relative_to(unit_dir)
     archived = int(rel.parts[0] == "Archive")
     if level == "self" and rel.as_posix() == "me.md":
         level = "me"
-    file_sensitive = int(meta.get("sensitive") is True)
+    file_sensitive = int(str(meta.get("sensitive")).lower() in ("true", "yes", "on"))
     aliases = meta.get("aliases") or []
     if isinstance(aliases, str):
         aliases = [aliases]
@@ -117,7 +119,9 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
             continue
         ln = files.parse_line(row)
         if not ln:
-            continue
+            if not row.strip() or _NOT_PROSE.match(row):
+                continue
+            ln = dataclasses.replace(files.parse_line("- " + row.strip()), raw=row.rstrip(), category="text")
         sens = int(ln.sensitive or file_sensitive)
         category = ln.category or ("rule" if path.name == "AGENTS.md" else None)
         cur = conn.execute(
@@ -156,7 +160,7 @@ def _resolve_links(conn) -> None:
         conn.execute("update links set target_file=? where rowid=?", (target, r["rowid"]))
 
 
-def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None) -> dict:
+def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None, force: bool = False) -> dict:
     changed = removed = 0
     units = _units(root)
     with conn:
@@ -169,7 +173,7 @@ def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None) -> d
             for level, _n, _t, d, _b in units:
                 if _is_inside(only, d):
                     if only.exists():
-                        changed += _maybe_index(conn, only, level, d)
+                        changed += _maybe_index(conn, only, level, d, force)
                     else:
                         removed += _remove_if_known(conn, str(only))
                     break
@@ -188,10 +192,10 @@ def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None) -> d
     return {"files": changed, "removed": removed}
 
 
-def _maybe_index(conn, path: Path, level: str, unit_dir: Path) -> int:
+def _maybe_index(conn, path: Path, level: str, unit_dir: Path, force: bool = False) -> int:
     st = path.stat()
     row = conn.execute("select modified, size from files where path=?", (str(path),)).fetchone()
-    if row and row["modified"] == st.st_mtime_ns and row["size"] == st.st_size:
+    if not force and row and row["modified"] == st.st_mtime_ns and row["size"] == st.st_size:
         return 0
     _index_file(conn, path, level, unit_dir)
     return 1
@@ -255,7 +259,7 @@ def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
 
 def recheck(hit: dict, root: Path) -> bool:
     try:
-        text, _ = files.read_text(Path(hit["file"]))
+        text, _ = files.read_text(Path(hit["file"]), errors="replace")
     except Exception:
         return False
     lines = text.split("\n")
