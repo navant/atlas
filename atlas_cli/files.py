@@ -53,7 +53,7 @@ def _fm_value(v: str):
     return v
 
 
-def _fm_end(lines: list[str]) -> int:
+def fm_end(lines: list[str]) -> int:
     """Number of leading lines taken by front matter (0 if none)."""
     if not lines or lines[0].strip() != "---":
         return 0
@@ -65,7 +65,7 @@ def _fm_end(lines: list[str]) -> int:
 
 def split_front_matter(text: str) -> tuple[dict, str]:
     lines = text.split("\n")
-    n = _fm_end(lines)
+    n = fm_end(lines)
     if not n:
         return {}, text
     meta = {}
@@ -134,7 +134,7 @@ def bullet_lines(path: Path) -> list[tuple[int, Line]]:
     text, _ = read_text(path)
     lines = text.split("\n")
     out = []
-    for i in range(_fm_end(lines), len(lines)):
+    for i in range(fm_end(lines), len(lines)):
         ln = parse_line(lines[i])
         if ln:
             out.append((i + 1, ln))
