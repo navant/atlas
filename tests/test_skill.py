@@ -1,0 +1,135 @@
+import re
+from pathlib import Path
+
+from atlas_cli import cli, mcp_server
+
+REPO = Path(__file__).resolve().parents[1]
+SKILL_DIR = REPO / "skills" / "atlas"
+SKILL = SKILL_DIR / "SKILL.md"
+FORMATS = SKILL_DIR / "references" / "formats.md"
+COMMANDS = SKILL_DIR / "references" / "commands.md"
+
+TRIGGERS = ["set up my context", "set up atlas", "new workspace", "remember that", "record decision",
+            "what do we know about", "search atlas", "what is related to", "atlas status",
+            "store this secret", "undo last cleanup"]
+SECTIONS = ["First run", "Session start", "Flows", "Session end", "Rules", "Gotchas"]
+
+
+def read(p):
+    return p.read_text(encoding="utf-8")
+
+
+def front_matter(text):
+    m = re.match(r"---\n(.*?)\n---\n", text, re.S)
+    assert m, "missing front matter"
+    return m.group(1)
+
+
+def section(text, name):
+    parts = re.split(r"^## ", text, flags=re.M)
+    [body] = [p for p in parts if p.startswith(name)]
+    return body
+
+
+def skill_files():
+    return [p for p in SKILL_DIR.rglob("*") if p.is_file()]
+
+
+def leaf_paths(parser, prefix=()):
+    import argparse
+    for a in parser._actions:
+        if isinstance(a, argparse._SubParsersAction):
+            for name, child in a.choices.items():
+                has_sub = any(isinstance(x, argparse._SubParsersAction) for x in child._actions)
+                if has_sub:
+                    yield from leaf_paths(child, prefix + (name,))
+                else:
+                    yield prefix + (name,)
+
+
+def test_skill_is_under_250_lines():
+    assert len(read(SKILL).splitlines()) < 250
+
+
+def test_front_matter_has_all_trigger_phrases_and_allowed_tools():
+    fm = front_matter(read(SKILL))
+    assert re.search(r"^name: atlas$", fm, re.M)
+    for phrase in TRIGGERS:
+        assert f'"{phrase}"' in fm, phrase
+    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Read$", fm, re.M)
+
+
+def test_skill_sections_present_in_order():
+    headings = re.findall(r"^## (.+)$", read(SKILL), re.M)
+    assert headings == SECTIONS
+
+
+def test_first_run_asks_for_exactly_one_folder():
+    body = section(read(SKILL), "First run")
+    assert "atlas status --json" in body
+    assert "atlas setup --root" in body
+    assert "one folder" in body
+
+
+def test_session_start_and_end_follow_the_spec():
+    text = read(SKILL)
+    assert "atlas load --ws" in section(text, "Session start")
+    end = section(text, "Session end")
+    for fragment in ("Did this session produce a decision, a correction, or a preference",
+                     "- [decision]", "- Never", "(learned ", "- [preference]", "## Gotchas", "nothing"):
+        assert fragment in end, fragment
+
+
+def test_rules_cover_memory_bar_connector_first_and_ledger():
+    rules = section(read(SKILL), "Rules")
+    for fragment in ("7 days", "90 days", "atlas seen", "atlas record", "secret:<name>", "atlas.db"):
+        assert fragment in rules, fragment
+
+
+def test_skill_never_tells_agent_to_edit_files_or_db_by_hand():
+    text = read(SKILL)
+    assert re.search(r"Never open `atlas\.db`", text)
+    assert "by hand" in section(text, "Rules")
+    assert not re.search(r"(?i)sqlite3|edit (the )?(file|memory)\w* directly", text)
+
+
+def test_commands_md_documents_every_live_cli_command():
+    text = read(COMMANDS)
+    for path in leaf_paths(cli.build_parser()):
+        assert "atlas " + " ".join(path) in text, path
+
+
+def test_commands_md_mentions_mcp_tool_names():
+    text = read(COMMANDS)
+    for t in mcp_server.build_tools():
+        assert t["name"] in text, t["name"]
+
+
+def test_commands_md_lists_planned_commands_from_other_tracks():
+    text = read(COMMANDS)
+    for fragment in ("atlas seen", "atlas record", "atlas tags", "atlas backlinks", "atlas related",
+                     "atlas secret set", "atlas secret get", "atlas secret list", "atlas secret rm",
+                     "atlas secret rekey", "atlas scan", "atlas nightly", "atlas undo", "atlas index"):
+        assert fragment in text, fragment
+    assert text.count("(planned)") >= 3
+
+
+def test_formats_md_covers_formats():
+    text = read(FORMATS)
+    for fragment in ("(src: ", "[[", "## Relations", "aliases", "#budget", "mail:", "[sensitive]", "secret:"):
+        assert fragment in text, fragment
+
+
+def test_no_banned_punctuation():
+    for p in skill_files():
+        text = read(p)
+        assert "\u2014" not in text and "\u2013" not in text, p
+        assert " -- " not in text, p
+
+
+def test_no_shell_scripts_or_hardcoded_system_paths():
+    for p in skill_files():
+        assert p.suffix != ".sh", p
+        text = read(p)
+        for bad in ("/tmp", "/home/", "/usr/", "/mnt/"):
+            assert bad not in text, (p, bad)
