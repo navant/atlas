@@ -87,7 +87,7 @@ def test_remember_rejects_empty_text(ws):
 
 
 def test_remember_calls_scan_hook(ws, monkeypatch):
-    monkeypatch.setattr(scan, "check_write", lambda t: t.upper())
+    monkeypatch.setattr(scan, "check_write", lambda t, target_dir=None: t.upper())
     commands.remember("[fact] quiet", ws="alpha")
     assert "- [FACT] QUIET" in mem(ws).read_text(encoding="utf-8")
 

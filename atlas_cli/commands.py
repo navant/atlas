@@ -204,8 +204,8 @@ def _target_file(root: Path, target: config.Target, file: str) -> Path:
     return p
 
 
-def _as_bullet(text: str, src: str | None) -> str:
-    text = scan.check_write(text).strip()
+def _as_bullet(text: str, src: str | None, target_dir: Path | None = None) -> str:
+    text = scan.check_write(text, target_dir).strip()
     if not text:
         raise AtlasError("empty_text", "Nothing to write: the text is empty.")
     raw = text if text.startswith("- ") else f"- {text}"
@@ -239,7 +239,7 @@ def remember(text: str, *, src: str | None = None, ws: str | None = None,
     root = config.get_root()
     target = config.resolve_target(root, ws)
     path = _target_file(root, target, file)
-    raw = _as_bullet(text, src)
+    raw = _as_bullet(text, src, target.dir)
     known = path.exists() and any(files.strip_src(ln.raw) == files.strip_src(raw)
                                   for _, ln in files.bullet_lines(path))
     added = False if known else files.append_line(path, raw, section)
@@ -255,7 +255,7 @@ def replace(old: str, new: str, *, src: str | None = None, ws: str | None = None
     target = config.resolve_target(root, ws)
     path = _target_file(root, target, file)
     match = _match_line(path, old)
-    new_raw = _as_bullet(new, src)
+    new_raw = _as_bullet(new, src, target.dir)
     if new_raw == match.raw:
         return {"ok": True, "status": "unchanged", "path": str(path), "old": match.raw, "new": new_raw,
                 "message": "Line is already up to date."}
