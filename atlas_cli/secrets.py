@@ -391,3 +391,12 @@ def rekey(*, ws: str | None = None) -> dict:
         raise AtlasError("not_team", "rekey applies to team workspaces only. Use --ws <team>.")
     n = AgeBackend(target.dir).rekey()
     return {"ok": True, "count": n, "message": f"Re-encrypted {n} secret(s) for the current members of {target.name}."}
+
+
+def find_auto(value: str, *, ws: str | None = None) -> str | None:
+    """Name of an existing auto-NNNN secret in this scope that holds the same value, else None."""
+    scope, be = _scope_and_backend(ws)
+    for n in be.names(scope):
+        if _AUTO_RE.match(n) and be.get(scope, n) == value:
+            return n
+    return None
