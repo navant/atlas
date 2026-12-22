@@ -40,7 +40,7 @@ Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 - A team workspace sees only itself. Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by the nightly job and logged.
 
-Fixed items in every workspace (5): `workspace.yaml`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.yaml`. Everything else is free layout.
+Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`. Everything else is free layout.
 
 Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Source ref: `<connector>:<id>` (`mail:`, `chat:`, `meeting:`, `file:`, `ticket:`, `cal:`).
 

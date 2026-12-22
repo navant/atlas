@@ -87,10 +87,10 @@ The rest of this document is the detailed design.
 | Level | What it is | Who uses it | Sees |
 |---|---|---|---|
 | **Self** | You, everything. Consolidates and links all levels. | You and your main assistant | Self plus every workspace |
-| **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md` |
+| **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md`, `self\AGENTS.md` and `self\Skills\` |
 | **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself only |
 
-Visibility goes downward only. A workspace cannot read Self's `memory.md` or another workspace. Nothing from Self or a personal workspace is ever written into a team workspace.
+Visibility goes downward only. A workspace cannot read Self's `memory.md` or another workspace. The only Self files it reads are `me.md`, `AGENTS.md` and `Skills\`. Nothing from Self or a personal workspace is ever written into a team workspace.
 
 A workspace and a team workspace have the same layout. One setting, `type: personal` or `type: team`, is the only difference.
 
@@ -104,7 +104,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 <root>\                                       any synced folder
 |
 +-- self\                                     LEVEL 1: SELF
-|   +-- workspaces.yaml          [FIXED]  list of all workspaces and where they live
+|   +-- workspaces.json          [FIXED]  list of all workspaces and where they live
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
 |   +-- me.md                    [FIXED]  facts about you and your preferences
 |   +-- memory.md                [FIXED]  key facts and decisions across all work
@@ -121,7 +121,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |
 +-- workspaces\
 |   +-- alpha\                                LEVEL 2: WORKSPACE (bot: bot-alpha)
-|   |   +-- workspace.yaml       [FIXED]  name, type, bot, settings
+|   |   +-- workspace.json       [FIXED]  name, type, bot, settings
 |   |   +-- AGENTS.md            [FIXED]  rules for this bot
 |   |   +-- memory.md            [FIXED]  key facts and decisions here
 |   |   +-- Skills\              [NAMED]  methods this bot wrote
@@ -139,7 +139,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |
 +-- teams\
     +-- team-one\                             LEVEL 3: TEAM WORKSPACE (shared drive)
-        +-- workspace.yaml       [FIXED]  type: team, members
+        +-- workspace.json       [FIXED]  type: team, members
         +-- AGENTS.md            [FIXED]  rules for everyone's bots
         +-- memory.md            [FIXED]
         +-- Skills\  Initiatives\  ...
@@ -150,13 +150,13 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 
 <local app data>\atlas\                         LOCAL ONLY, never synced
 +-- atlas.db                                    SQLite cache for all levels
-+-- config.yaml                               machine settings (paths, optional AI command)
++-- config.json                               machine settings (paths, optional AI command)
 +-- logs\nightly-<date>.log                   what the nightly job did
 ```
 
-Team workspaces can live on a different drive. `self\workspaces.yaml` records each path, so the levels stay linked wherever they are.
+Team workspaces can live on a different drive. `self\workspaces.json` records each path, so the levels stay linked wherever they are.
 
-**What is fixed in every workspace (5 items):** `workspace.yaml`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Everything else is free.
+**What is fixed in every workspace (5 items):** `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Everything else is free.
 
 ---
 
@@ -284,7 +284,7 @@ Archive is never loaded at session start and is skipped by default search. It is
 | Scope | Store | Encryption |
 |---|---|---|
 | Personal (Self and personal workspaces) | OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service | Done by the OS, tied to your login |
-| Team workspace | `.atlas\secrets\<name>.age` on the shared drive | `age` encryption to each member's public key, listed in `workspace.yaml`. Removing a member means re-encrypting. |
+| Team workspace | `.atlas\secrets\<name>.age` on the shared drive | `age` encryption to each member's public key, listed in `workspace.json`. Removing a member means re-encrypting. |
 
 Commands: `atlas secret set <name>`, `atlas secret get <name>`, `atlas secret list`, `atlas secret rm <name>`. A bot that needs the value calls `atlas secret get` at run time; the value is never written into a file or a log.
 
@@ -296,7 +296,7 @@ Runs on every write (`remember`, `replace`, `record`) and nightly over all files
 |---|---|
 | Pattern rules | Common key and token prefixes, `-----BEGIN ... PRIVATE KEY-----` blocks, JWTs, `password=`, connection strings, card numbers that pass the Luhn check, national ID patterns |
 | Entropy | Long random-looking strings (over 20 chars, high entropy) |
-| Sensitive words | A list in `AGENTS.md` and `workspace.yaml` that you set |
+| Sensitive words | A list in `AGENTS.md` and `workspace.json` that you set |
 
 | Found on | Secret | Sensitive |
 |---|---|---|
@@ -322,7 +322,7 @@ Runs on every write (`remember`, `replace`, `record`) and nightly over all files
 
 ## 7. SQLite cache (`atlas.db`)
 
-One file per machine. Indexes Self plus every workspace in `self\workspaces.yaml`. Every row carries its level: `me`, the workspace name, or `team:<name>`.
+One file per machine. Indexes Self plus every workspace in `self\workspaces.json`. Every row carries its level: `me`, the workspace name, or `team:<name>`.
 
 | Table | Columns |
 |---|---|
@@ -350,7 +350,7 @@ A Python package, standard library only (plus the optional `age` binary for team
 | Command | Does |
 |---|---|
 | `atlas setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db`, registers the nightly job |
-| `atlas add <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.yaml` |
+| `atlas add <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
 | `atlas load [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
 | `atlas related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
@@ -390,7 +390,7 @@ Steps 1 to 6 are plain scripts and need no AI.
 
 ### Consolidate step (optional, applied directly)
 
-The purpose is to keep memory short without losing context. It is off if no AI command is set in `config.yaml` (`ai_cmd`, any CLI model or a local model), or with `--no-dream`.
+The purpose is to keep memory short without losing context. It is off if no AI command is set in `config.json` (`ai_cmd`, any CLI model or a local model), or with `--no-dream`.
 
 Input: the current `memory.md` and `brief.md` files, today's ledger summaries, and `hits` counts.
 
@@ -428,7 +428,7 @@ macOS or Linux (cron):
 0 2 * * * python3 -m atlas nightly
 ```
 
-`atlas setup` registers this for you. A team workspace can set `nightly_runner` in its `workspace.yaml`; if it is empty, whichever member's machine gets the lock first runs it.
+`atlas setup` registers this for you. A team workspace can set `nightly_runner` in its `workspace.json`; if it is empty, whichever member's machine gets the lock first runs it.
 
 ---
 
@@ -447,42 +447,42 @@ macOS or Linux (cron):
 
 ## 11. Sample records
 
-### self\workspaces.yaml
-```yaml
-root: <root>
-workspaces:
-  - name: alpha
-    type: personal
-    path: workspaces\alpha
-    bot: bot-alpha
-  - name: beta
-    type: personal
-    path: workspaces\beta
-    bot: bot-beta
-  - name: team-one
-    type: team
-    path: <shared dir>
+### self\workspaces.json
+```json
+{
+  "root": "<root>",
+  "workspaces": [
+    { "name": "alpha", "type": "personal", "path": "workspaces\\alpha", "bot": "bot-alpha" },
+    { "name": "beta", "type": "personal", "path": "workspaces\\beta", "bot": "bot-beta" },
+    { "name": "team-one", "type": "team", "path": "<shared dir>" }
+  ]
+}
 ```
 
-### workspaces\alpha\workspace.yaml
-```yaml
-name: alpha
-type: personal
-bot: bot-alpha
-reads_self: [me.md]
-limits: { memory_lines: 150, brief_lines: 30 }
-stale_days: { status: 7, roles: 90 }
-sensitive_words: [pricing, margin, salary]
+### workspaces\alpha\workspace.json
+```json
+{
+  "name": "alpha",
+  "type": "personal",
+  "bot": "bot-alpha",
+  "reads_self": ["me.md"],
+  "limits": { "memory_lines": 150, "brief_lines": 30 },
+  "stale_days": { "status": 7, "roles": 90 },
+  "sensitive_words": ["pricing", "margin", "salary"]
+}
 ```
 
-### teams\team-one\workspace.yaml
-```yaml
-name: team-one
-type: team
-members:
-  - { id: member-a, age_key: age1aaaa...0001 }
-  - { id: member-b, age_key: age1bbbb...0002 }
-nightly_runner: member-a
+### teams\team-one\workspace.json
+```json
+{
+  "name": "team-one",
+  "type": "team",
+  "members": [
+    { "id": "member-a", "age_key": "age1aaaa...0001" },
+    { "id": "member-b", "age_key": "age1bbbb...0002" }
+  ],
+  "nightly_runner": "member-a"
+}
 ```
 
 ### self\AGENTS.md
@@ -656,7 +656,7 @@ atlas-plugin\
 |       +-- commands.md               full CLI reference (loaded when needed)
 +-- atlas_cli\                        Python package, standard library only
 |   +-- __main__.py  cli.py           argument parsing, JSON or text output
-|   +-- config.py                     workspaces.yaml, workspace.yaml, config.yaml
+|   +-- config.py                     workspaces.json, workspace.json, config.json
 |   +-- files.py                      front matter, lines, replace, history
 |   +-- index.py                      SQLite schema, freshness, FTS5
 |   +-- links.py                      [[links]], #tags, relations, related, backlinks
@@ -666,7 +666,7 @@ atlas-plugin\
 |   +-- nightly.py  consolidate.py    routine steps, guards, undo
 |   +-- schedule.py                   Task Scheduler, cron, launchd registration
 |   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
-+-- templates\                        AGENTS.md, me.md, memory.md, workspace.yaml, brief.md
++-- templates\                        AGENTS.md, me.md, memory.md, workspace.json, brief.md
 +-- tests\                            unit tests plus the sample workspace from section 11
 +-- pyproject.toml                    console script: atlas = atlas_cli.cli:main
 ```
@@ -711,7 +711,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Flow (user says) | Skill calls | Files | `atlas.db` |
 |---|---|---|---|
 | First run: "set up my context" | `atlas status --json`, then `atlas setup --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
-| "New workspace alpha" | `atlas add alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.yaml` | Adds a `workspaces` row, indexes the new files |
+| "New workspace alpha" | `atlas add alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
 | Session start | `atlas load --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
 | "What is related to Initiative one" | `atlas related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
