@@ -4,7 +4,7 @@
 
 **Goal:** Secrets never reach a Markdown file, ledger, history or `atlas.db`. Writes that contain a secret are blocked, sensitive words add `[sensitive]`, `atlas secret set|get|list|rm` stores values in the OS keychain (personal) or `age` files (team), and `atlas scan` finds and fixes existing secrets and sensitive content (spec section 6).
 
-**Architecture:** `scan.py` detects (patterns, Luhn, entropy, sensitive words) and is called by every write path through the existing `scan.check_write` seam. `secrets.py` is a small backend layer (keychain, age, plus a test-only memory backend). `scan_tree` in `scan.py` is the function the nightly routine will call later. Commands live in `atlas_cli/cmds/secrets.py` and `atlas_cli/cmds/scan.py` (auto-discovered, do not edit `cli.py`).
+**Architecture:** `scan.py` detects (patterns, Luhn, entropy, sensitive words) and is called by every write path through the existing `scan.check_write` seam. `secrets.py` is a small backend layer (keychain, age, plus a test-only memory backend). `scan_tree` in `scan.py` is the function dreaming will call later. Commands live in `atlas_cli/cmds/secrets.py` and `atlas_cli/cmds/scan.py` (auto-discovered, do not edit `cli.py`).
 
 **Tech Stack:** Python 3.10+, stdlib only (`ctypes` for Windows Credential Manager, `subprocess` for `security`, `secret-tool`, `age`). Spec: [docs/CONTEXT-ARCHITECTURE.md](../CONTEXT-ARCHITECTURE.md) section 6, plus 3.1 and 12 step 4.
 

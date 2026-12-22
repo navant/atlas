@@ -142,7 +142,7 @@ def test_history_append_range_and_single_date(tmp_path):
     h = tmp_path / "alpha" / "Archive" / "history.md"
     files.history_append(h, started="2026-12-10", ended="2026-12-22", file="memory.md",
                          text="[decision] Review on 14 Jan.", reason="superseded_by mail:M009")
-    files.history_append(h, started=None, ended="2026-12-21", file="nightly clean",
+    files.history_append(h, started=None, ended="2026-12-21", file="dream clean",
                          text="duplicate removed", reason="")
     rows = files.history_read(h)
     assert rows[0] == {"started": "2026-12-10", "ended": "2026-12-22", "file": "memory.md",
@@ -165,7 +165,7 @@ def test_history_read_spec_sample(tmp_path):
         "---\ntitle: Alpha history\ntype: history\n---\n# History\n\n"
         "- 2026-12-10 to 2026-12-22 | memory.md | [decision] Review meeting on 14 Jan. [[Initiative one]] (src: mail:M001) | superseded_by mail:M009\n"
         "- 2026-12-01 to 2026-12-15 | AGENTS.md | Always answer in bullet points. | replaced by user\n"
-        "- 2026-12-21 | nightly clean | duplicate removed: [fact] [[Person X]] is sponsor.\n",
+        "- 2026-12-21 | dream clean | duplicate removed: [fact] [[Person X]] is sponsor.\n",
         encoding="utf-8",
     )
     rows = files.history_read(h)

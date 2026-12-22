@@ -4,13 +4,13 @@ Rules for any AI coding agent working in this repo. Source of truth for the desi
 
 ## What Atlas is
 
-Atlas is a context engine: one shared, long-term memory for all AI tools. Memory is plain Markdown on the user's own disk, with a local SQLite index for speed. It ships as a Python CLI (`atlas`), an MCP server, a Claude skill, and a nightly routine.
+Atlas is a context engine: one shared, long-term memory for all AI tools. Memory is plain Markdown on the user's own disk, with a local SQLite index for speed. It ships as a Python CLI (`atlas`), an MCP server, a Claude skill, and a dreaming.
 
 This is a standalone project. It has no dependency on, and no shared code or data format with, any other memory or skill system. Do not import from or stay compatible with one.
 
 ## Repo status
 
-Milestone 1 done (files and SQLite index). Working commands: `setup`, `add`, `status`, `load`, `search`, `remember`, `replace`, `forget`, `history`, `archive`. Next: `related`, `backlinks`, `tags`, ledger (`seen`, `record`), secrets and scan, nightly, MCP and skill, consolidate. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestone 1 done (files and SQLite index). Working commands: `setup`, `add`, `status`, `load`, `search`, `remember`, `replace`, `forget`, `history`, `archive`. Next: `related`, `backlinks`, `tags`, ledger (`seen`, `record`), secrets and scan, dreaming, MCP and skill, consolidate. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -20,7 +20,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 2. Connectors (mail, chat, meetings, files, tickets, calendar) are the truth for events. Memory only supplements them.
 3. Remember only key facts and decisions. No daily capture, no page per thing.
 4. Nothing old is deleted. Replaced or removed lines go to `Archive\history.md` first.
-5. Upkeep is automatic and nightly. No approval step.
+5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
 6. Secrets are never written to Markdown, ledger, history or `atlas.db`. Markdown holds only `secret:<name>`. Sensitive content is tagged `[sensitive]`.
 7. Obsidian is optional. Everything works without it.
 8. Every file carries links and tags. Links resolve by `title` or `aliases`, never by path.
@@ -32,7 +32,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `secrets.py`, `nightly.py`, `consolidate.py`, `schedule.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `secrets.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
 
 ## Data model invariants
 
@@ -40,7 +40,7 @@ Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 
 - A workspace sees itself plus `self\me.md` (controlled by `reads_self`). It never sees Self's `memory.md` or another workspace.
 - A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
-- Cross-level links are removed by the nightly job and logged.
+- Cross-level links are removed by dreaming and logged.
 
 Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`. Everything else is free layout.
 
@@ -60,9 +60,9 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits:
 6. Replacing a line: old line to `history.md` with source and an `until` date, then write the new line, then mark the old db row `state = past`.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
 
-## Nightly routine
+## Dreaming
 
-Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. `atlas undo <date>` must restore exactly what a run moved to `history.md`.
+Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas dream` or schedules it (for example with a Claude Code routine). `atlas undo <date>` must restore exactly what a run moved to `history.md`.
 
 Consolidate guards (all must hold, else discard the run and leave files untouched):
 
@@ -80,7 +80,7 @@ Each phase ships something usable with its own tests (spec 13.4).
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
 3. Ledger: `seen`, `record`.
 4. Secrets: `secret`, `scan`, write blocking, sensitive tags. No test secret pattern may reach a file or the db.
-5. Nightly: steps 1 to 6 and 8, scheduler registration, `undo`.
+5. Dreaming: steps 1 to 6 and 8, `undo`.
 6. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
 7. Consolidate: optional AI step with all guards.
 

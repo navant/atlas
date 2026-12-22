@@ -16,7 +16,7 @@ def test_setup_creates_self_layout_and_db(root, atlas_env):
         assert (s / rel).exists(), rel
     assert (atlas_env / "atlas.db").exists()
     assert not list(root.rglob("atlas.db"))
-    assert res["ok"] and res["nightly"] == "not registered"
+    assert res["ok"] and "nightly" not in res
     assert config.get_root() == root
     assert (s / "CLAUDE.md").read_text(encoding="utf-8").strip() == "See AGENTS.md."
 
@@ -65,7 +65,7 @@ def test_add_team_with_members_and_external_path(root, tmp_path):
     commands.add("team-one", type="team", path=shared, members=["member-a", "member-b"])
     cfg = json.loads((shared / "workspace.json").read_text(encoding="utf-8"))
     assert cfg["type"] == "team" and [m["id"] for m in cfg["members"]] == ["member-a", "member-b"]
-    assert cfg["nightly_runner"] == ""
+    assert cfg["dream_runner"] == ""
     [ws] = config.load_workspaces(root)
     assert ws.path == shared and ws.type == "team"
 

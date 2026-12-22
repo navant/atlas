@@ -89,9 +89,9 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     return {
         "ok": True,
         "message": f"Atlas set up at {root}. Created {len(w.created)} items, skipped {len(w.skipped)}. "
-                   f"Index: {config.local_dir() / 'atlas.db'}. Nightly job: not registered.",
+                   f"Index: {config.local_dir() / 'atlas.db'}.",
         "root": str(root), "db": str(config.local_dir() / "atlas.db"),
-        "created": w.created, "skipped": w.skipped, "nightly": "not registered",
+        "created": w.created, "skipped": w.skipped,
     }
 
 
@@ -107,7 +107,7 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
     d = Path(path).resolve() if path else root / ("teams" if type_ == "team" else "workspaces") / name
     if type_ == "team":
         cfg = {"name": name, "type": "team",
-               "members": [{"id": m} for m in (members or [])], "nightly_runner": ""}
+               "members": [{"id": m} for m in (members or [])], "dream_runner": ""}
     else:
         cfg = {"name": name, "type": "personal"}
         if bot:

@@ -58,8 +58,8 @@ Commands marked `(planned)` are in the spec but may not exist yet. Run `atlas --
 | Command | Does | MCP tool |
 |---|---|---|
 | `atlas index` (planned) | Reindexes changed files | `atlas_index` |
-| `atlas nightly [--no-dream]` (planned) | Runs the whole nightly routine | `atlas_nightly` |
-| `atlas undo <date>` (planned) | Restores lines a nightly run moved to history on that date | `atlas_undo` |
+| `atlas dream [--ws <name>] [--no-consolidate] [--dry-run]` (planned) | Runs every dreaming step | `atlas_dream` |
+| `atlas undo <date>` (planned) | Restores lines dreaming moved to history on that date | `atlas_undo` |
 
 ## Errors
 

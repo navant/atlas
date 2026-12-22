@@ -109,7 +109,7 @@ def test_commands_md_lists_planned_commands_from_other_tracks():
     text = read(COMMANDS)
     for fragment in ("atlas seen", "atlas record", "atlas tags", "atlas backlinks", "atlas related",
                      "atlas secret set", "atlas secret get", "atlas secret list", "atlas secret rm",
-                     "atlas secret rekey", "atlas scan", "atlas nightly", "atlas undo", "atlas index"):
+                     "atlas secret rekey", "atlas scan", "atlas dream", "atlas undo", "atlas index"):
         assert fragment in text, fragment
     assert text.count("(planned)") >= 3
 

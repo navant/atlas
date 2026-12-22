@@ -31,7 +31,7 @@
 | D3 | Templates | `atlas_cli/templates/` inside the package |
 | D4 | Test hooks | `ATLAS_HOME` sets the local data dir. `ATLAS_TODAY` sets today's date. `ATLAS_WORKSPACE` is the default `--ws` |
 | D5 | Workspace `load` Skills | Its own `Skills\` plus Self's `Skills\`. A workspace may read only `me.md`, `AGENTS.md` and `Skills\` from Self. Spec section 1 updated to say so |
-| D6 | Nightly job | `setup` reports it as not registered. Registration lands with the nightly milestone. `archive` is a standalone command now, and the nightly routine will call the same function later |
+| D6 | Dreaming | `setup` reports it as not registered. Registration lands with the dreaming milestone. `archive` is a standalone command now, and dreaming will call the same function later |
 
 Local data dir: `ATLAS_HOME`, else `%LOCALAPPDATA%\atlas`, `~/Library/Application Support/atlas`, or `$XDG_DATA_HOME/atlas` (default `~/.local/share/atlas`).
 
@@ -143,8 +143,8 @@ tests/           conftest.py, one test file per module, fixtures/sample_root/
 **Interfaces:**
 - Consumes: `config.*`, `files.*`, `db.*`.
 - Produces:
-  - `commands.setup(root: Path, workspaces: list[str] | None = None) -> dict`. One run creates: `self\` with `workspaces.json`, `AGENTS.md` (spec section 11 text), `me.md`, `memory.md`, `Archive\history.md`, `.atlas\ledger\`, `.atlas\secrets\`, `CLAUDE.md` (one line: `See AGENTS.md.`); writes `config.json` in the local data dir; creates `atlas.db`; creates each named personal workspace (same as `add`); indexes everything. Never overwrites an existing file. Safe to re-run. Returns `{ok, message, root, db, created: [...], skipped: [...], nightly: "not registered"}`.
-  - `commands.add(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None, members: list[str] | None = None) -> dict`. Creates the 5 fixed items plus `CLAUDE.md`. Default path `root\workspaces\<name>` or `root\teams\<name>`. Personal `workspace.json` has `reads_self`, `limits`, `stale_days` as in spec section 11. Team has `members` (ids) and `nightly_runner: ""`. Name must match `^[a-z0-9][a-z0-9-]*$` (`AtlasError("bad_name")`); duplicate raises `AtlasError("workspace_exists")`. Updates `workspaces.json`, indexes the new files.
+  - `commands.setup(root: Path, workspaces: list[str] | None = None) -> dict`. One run creates: `self\` with `workspaces.json`, `AGENTS.md` (spec section 11 text), `me.md`, `memory.md`, `Archive\history.md`, `.atlas\ledger\`, `.atlas\secrets\`, `CLAUDE.md` (one line: `See AGENTS.md.`); writes `config.json` in the local data dir; creates `atlas.db`; creates each named personal workspace (same as `add`); indexes everything. Never overwrites an existing file. Safe to re-run. Returns `{ok, message, root, db, created: [...], skipped: [...]}`.
+  - `commands.add(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None, members: list[str] | None = None) -> dict`. Creates the 5 fixed items plus `CLAUDE.md`. Default path `root\workspaces\<name>` or `root\teams\<name>`. Personal `workspace.json` has `reads_self`, `limits`, `stale_days` as in spec section 11. Team has `members` (ids) and `dream_runner: ""`. Name must match `^[a-z0-9][a-z0-9-]*$` (`AtlasError("bad_name")`); duplicate raises `AtlasError("workspace_exists")`. Updates `workspaces.json`, indexes the new files.
   - `commands.status() -> dict` returns `{ok, message, root, db: {path, exists, files, lines}, workspaces: [{name, type, path, memory_lines, missing: [...]}], self: {memory_lines, missing}}`. A registered path that is gone lists `missing: ["<workspace folder>"]`. Does not crash on missing fixed files (Review Focus 5).
   - CLI: `atlas setup --root DIR [--workspace NAME ...]`, `atlas add NAME [--type personal|team] [--bot B] [--path DIR] [--members a,b]`, `atlas status`, global `--json`.
 
@@ -213,6 +213,6 @@ tests/           conftest.py, one test file per module, fixtures/sample_root/
 ## Self-review
 
 - **Coverage:** `setup` (Self, workspaces, db, index) T4; `add` T4; `status` T4; `remember`, `replace`, `forget`, `history` T5; `load`, `search` T6; db schema and freshness T3; done-when "search under 100 ms" is not measured here (add a benchmark in the next milestone).
-- **Deferred on purpose:** `related`, `backlinks`, `tags` commands, `seen`, `record`, secrets and scan, `nightly`, `undo`, MCP and SKILL.md, consolidate. The tables for links, tags and ledger already exist.
+- **Deferred on purpose:** `related`, `backlinks`, `tags` commands, `seen`, `record`, secrets and scan, `dream`, `undo`, MCP and SKILL.md, consolidate. The tables for links, tags and ledger already exist.
 - **Types:** `Target`, `Workspace`, `Line`, `AtlasError`, `resolve_target`, `check_write` are defined once (Tasks 1 and 2) and reused with the same names.
 - **Open questions:** none.

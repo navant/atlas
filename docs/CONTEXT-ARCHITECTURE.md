@@ -29,7 +29,7 @@ Every AI tool starts from zero. You explain the same background again and again.
 - **Never reads twice.** If one tool already read an email or file, the others reuse that summary.
 - **Trusts the source.** Your connectors stay the truth. When a newer email changes a fact, the memory updates and the old version goes to Archive.
 - **Learns from corrections.** Correct a bot once, and it becomes a rule every bot follows.
-- **Looks after itself.** Every night it cleans, shortens and links your memory. Nothing is lost and there's nothing to approve.
+- **Looks after itself.** When it dreams, it cleans, shortens and links your memory. Nothing is lost and there's nothing to approve.
 - **Keeps secrets safe.** Secrets are stored encrypted and sensitive lines are flagged.
 
 ### How it's organized
@@ -49,7 +49,7 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 | **CLI (`atlas`)** | Search and manage from any terminal, fast. Search order: SQLite cache, then Obsidian CLI, then ripgrep, then a plain file walk. |
 | **MCP server** | Any AI tool can use it |
 | **Skill** | Just ask: "remember this", "what do we know about X" |
-| **Nightly routine** | Automatic cleanup |
+| **Dreaming** (`atlas dream`) | Automatic cleanup, whenever you run or schedule it |
 
 ### Get started in three steps
 
@@ -59,7 +59,7 @@ atlas setup
 atlas add my-workspace
 ```
 
-Then work as usual. Search with `atlas search "..."` or ask your AI, and Atlas keeps the memory in shape every night.
+Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas dream` (by hand or on a schedule) to keep the memory in shape.
 
 **Install once, set up in five minutes, and you never have to manage the memory yourself.**
 
@@ -75,7 +75,7 @@ The rest of this document is the detailed design.
 2. Connectors (mail, chat, meetings, files, tickets, calendar) are the source of truth for events. Memory only supplements them.
 3. Remember only key facts and decisions. No daily capture, no page for every thing.
 4. Nothing old is deleted. It moves to Archive, so no context is lost.
-5. Upkeep runs on its own every night. No approval step.
+5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
 6. Secrets are never stored in plain text. Sensitive content is flagged.
 7. Obsidian is optional. Everything works without it.
 8. Every file carries links and tags. Links are how a bot moves from one fact to the related ones without loading everything.
@@ -117,7 +117,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   +-- .atlas\                    [FIXED]
 |       +-- ledger\<person>.jsonl         connector items already read
 |       +-- secrets\                      encrypted shared secrets (if any)
-|       +-- lock                          present only while the nightly job runs
+|       +-- lock                          present only while dreaming runs
 |
 +-- workspaces\
 |   +-- alpha\                                LEVEL 2: WORKSPACE (bot: bot-alpha)
@@ -151,7 +151,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 <local app data>\atlas\                         LOCAL ONLY, never synced
 +-- atlas.db                                    SQLite cache for all levels
 +-- config.json                               machine settings (paths, optional AI command)
-+-- logs\nightly-<date>.log                   what the nightly job did
++-- logs\dream-<date>.log                     what dreaming did
 ```
 
 Team workspaces can live on a different drive. `self\workspaces.json` records each path, so the levels stay linked wherever they are.
@@ -248,8 +248,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 | Event | What happens |
 |---|---|
 | A fact changes | The line is replaced. The old line goes to `Archive\history.md` with its source and an "until" date. |
-| `memory.md` passes 150 lines | Nightly moves the largest subject's lines into that subject's folder (for example `Initiatives\initiative-one\memory.md`) and leaves one pointer line. |
-| An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. Nightly also does this for initiatives marked done. |
+| `memory.md` passes 150 lines | Dreaming moves the largest subject's lines into that subject's folder (for example `Initiatives\initiative-one\memory.md`) and leaves one pointer line. |
+| An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. Dreaming also does this for initiatives marked done. |
 | `me.md` or `AGENTS.md` changes | Same rule. Old line to `history.md`. |
 | A day happens | No daily file. Decisions go to `memory.md`, progress to the initiative's `brief.md` Status and Next lines, methods to `Skills\`. |
 
@@ -290,7 +290,7 @@ Commands: `atlas secret set <name>`, `atlas secret get <name>`, `atlas secret li
 
 ### 6.3 Detection: `atlas scan`
 
-Runs on every write (`remember`, `replace`, `record`) and nightly over all files.
+Runs on every write (`remember`, `replace`, `record`) and during dreaming over all files.
 
 | Check | Detects |
 |---|---|
@@ -301,7 +301,7 @@ Runs on every write (`remember`, `replace`, `record`) and nightly over all files
 | Found on | Secret | Sensitive |
 |---|---|---|
 | Write | **Blocked.** The write fails: store it with `atlas secret set`, then write `secret:<name>`. | Written, tag `[sensitive]` added automatically. |
-| Nightly scan of existing files | Value moved into the keychain under a generated name (`secret:auto-0001`), line rewritten to use the reference. Never copied to `history.md`. Noted in the log. | Missing tag added. |
+| Scan during dreaming | Value moved into the keychain under a generated name (`secret:auto-0001`), line rewritten to use the reference. Never copied to `history.md`. Noted in the log. | Missing tag added. |
 
 ### 6.4 What `[sensitive]` changes
 
@@ -349,7 +349,7 @@ A Python package, standard library only (plus the optional `age` binary for team
 
 | Command | Does |
 |---|---|
-| `atlas setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db`, registers the nightly job |
+| `atlas setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
 | `atlas add <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
 | `atlas load [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
@@ -364,15 +364,15 @@ A Python package, standard library only (plus the optional `age` binary for team
 | `atlas secret set\|get\|list\|rm <name>` | Encrypted secret store |
 | `atlas scan` | Finds and fixes secrets and sensitive content |
 | `atlas index` | Reindexes changed files |
-| `atlas nightly [--no-dream]` | Runs the whole routine (section 9) |
-| `atlas undo <date>` | Restores lines a nightly run moved to `history.md` on that date |
-| `atlas status` | Workspaces, sizes, last nightly run, flags |
+| `atlas dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step (section 9) |
+| `atlas undo <date>` | Restores lines dreaming moved to `history.md` on that date |
+| `atlas status` | Workspaces, sizes, last dreaming run, flags |
 
 ---
 
-## 9. Nightly routine
+## 9. Dreaming
 
-`atlas nightly` runs once a day per machine for Self and every workspace that machine can reach. Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas undo <date>` brings it back.
+`atlas dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas undo <date>` brings it back.
 
 | # | Step | Result |
 |---|---|---|
@@ -384,13 +384,13 @@ A Python package, standard library only (plus the optional `age` binary for team
 | 5 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
 | 6 | **Stale mark** | Lines past their limit (7 or 90 days) get a `[recheck]` tag, so the next bot that uses the line checks the connector first |
 | 7 | **Consolidate** (optional) | AI step, see below |
-| 8 | **Log and unlock** | Writes `logs\nightly-<date>.log` and removes the lock |
+| 8 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
 Steps 1 to 6 are plain scripts and need no AI.
 
 ### Consolidate step (optional, applied directly)
 
-The purpose is to keep memory short without losing context. It is off if no AI command is set in `config.json` (`ai_cmd`, any CLI model or a local model), or with `--no-dream`.
+The purpose is to keep memory short without losing context. It is off if no AI command is set in `config.json` (`ai_cmd`, any CLI model or a local model), or with `--no-consolidate`.
 
 Input: the current `memory.md` and `brief.md` files, today's ledger summaries, and `hits` counts.
 
@@ -414,28 +414,26 @@ It may do only these things, and applies them directly:
 - It never copies anything across levels.
 - If the result fails a check (line count, scan, guards), the run is discarded and the files stay as they were.
 
-### Scheduling
+### Running dreaming
 
-Windows (Task Scheduler, 02:00 daily):
+Atlas does not schedule itself. Run `atlas dream` whenever you like, or have something else trigger it, for example a Claude Code routine (a scheduled task), Windows Task Scheduler, or cron. Two optional examples:
 
 ```powershell
-schtasks /Create /TN "atlas-nightly" /SC DAILY /ST 02:00 /TR "pythonw.exe -m atlas nightly" /F
+schtasks /Create /TN "atlas-dream" /SC DAILY /ST 02:00 /TR "pythonw.exe -m atlas_cli dream" /F
 ```
 
-macOS or Linux (cron):
-
 ```
-0 2 * * * python3 -m atlas nightly
+0 2 * * * python3 -m atlas_cli dream
 ```
 
-`atlas setup` registers this for you. A team workspace can set `nightly_runner` in its `workspace.json`; if it is empty, whichever member's machine gets the lock first runs it.
+A team workspace can set `dream_runner` in its `workspace.json`. If it is set, only that member's machine dreams for the team. If it is empty, whichever machine gets the lock first runs it.
 
 ---
 
 ## 10. Setup steps
 
 1. Install the `atlas` package.
-2. `atlas setup --root <dir>`. Creates Self, `atlas.db`, and the nightly job.
+2. `atlas setup --root <dir>`. Creates Self and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
 4. Add a workspace: `atlas add alpha --type personal --bot bot-alpha`.
 5. Add a team workspace: `atlas add team-one --type team --path <shared dir> --members member-a,member-b`.
@@ -481,7 +479,7 @@ macOS or Linux (cron):
     { "id": "member-a", "age_key": "age1aaaa...0001" },
     { "id": "member-b", "age_key": "age1bbbb...0002" }
   ],
-  "nightly_runner": "member-a"
+  "dream_runner": "member-a"
 }
 ```
 
@@ -594,8 +592,8 @@ type: history
 - 2026-12-10 to 2026-12-22 | memory.md | [decision] Review meeting on 14 Jan. [[Initiative one]] (src: mail:M001) | superseded_by mail:M009
 - 2026-11-01 to 2026-12-18 | memory.md | [decision] Four sessions planned. [[Initiative one]] (src: meeting:K150) | superseded_by mail:M004
 - 2026-12-01 to 2026-12-15 | AGENTS.md | Always answer in bullet points. | replaced by user
-- 2026-12-21 | nightly clean | duplicate removed: [fact] [[Person X]] is sponsor.
-- 2026-12-21 | nightly consolidate | merged 2 lines on session format into 1 (src: mail:M004, meeting:K150)
+- 2026-12-21 | dream clean | duplicate removed: [fact] [[Person X]] is sponsor.
+- 2026-12-21 | dream consolidate | merged 2 lines on session format into 1 (src: mail:M004, meeting:K150)
 ```
 
 ### What the index holds for these files (from `atlas.db`)
@@ -615,7 +613,7 @@ type: history
 {"ref":"chat:C01/1734860000.1234","modified":"2026-12-22T10:02:00Z","hash":"77ad10","read_at":"2026-12-22T10:05:40Z","read_by":"bot-main","summary":"Person Y shares an exercise idea, no decision."}
 ```
 
-### logs\nightly-2026-12-22.log
+### logs\dream-2026-12-22.log
 ```
 02:00:01 lock alpha, beta, self (team-one locked by another machine, skipped)
 02:00:03 index: 6 files changed
@@ -635,7 +633,7 @@ type: history
 2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas seen mail:M009` says not read. It reads the message, finds the new date, runs `atlas replace` (old line to `history.md`), then `atlas record`.
 3. 10:05 another tool reads a chat thread. `atlas seen` says bot-alpha already read it with no decision. It uses the summary and skips the read.
 4. 11:00 you paste a token and say "remember this". `atlas remember` blocks it and the bot runs `atlas secret set ticket-token`. me.md gets `secret:ticket-token`.
-5. 02:00 `atlas nightly` indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
+5. Later, `atlas dream` runs (by hand or from your schedule). It indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
 
 ---
 
@@ -663,8 +661,7 @@ atlas-plugin\
 |   +-- search.py                     the four-step search order
 |   +-- ledger.py                     seen, record
 |   +-- secrets.py  scan.py           keychain and age, pattern and entropy checks
-|   +-- nightly.py  consolidate.py    routine steps, guards, undo
-|   +-- schedule.py                   Task Scheduler, cron, launchd registration
+|   +-- dream.py  consolidate.py      dreaming steps, guards, undo
 |   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
 +-- templates\                        AGENTS.md, me.md, memory.md, workspace.json, brief.md
 +-- tests\                            unit tests plus the sample workspace from section 11
@@ -721,7 +718,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | After reading it | `atlas record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
 | User pastes a token | `atlas secret set <name>` | Only `secret:<name>` in the file | Nothing stored; the value goes to the keychain |
 | Session end, correction found | `atlas remember "Never ..." --file AGENTS.md` | Rule added; any replaced rule to `history.md` | `lines` row with category `rule` |
-| "Atlas status" | `atlas status --json` | None | Reads `workspaces`, `files` and the last nightly run |
+| "Atlas status" | `atlas status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
 | "Undo last cleanup" | `atlas undo <date>` | Lines restored from `history.md` | Affected rows reindexed |
 
 **Why the db makes the skill cheaper.** The skill never loads whole folders. It loads AGENTS.md, me.md and memory.md (about 200 lines), then pulls only what a question needs with `search` or `related`. Every CLI answer comes as short JSON (file, line, text, source, date, links), so the AI reads a few lines instead of whole files.
@@ -747,7 +744,7 @@ Each phase ships something usable and has its own tests.
 | 2. Index and links | `atlas.db`, freshness checks, FTS5, tags, links, `related`, `backlinks`, full search order | Search under 100 ms on 5,000 files; deleting the db changes nothing but speed |
 | 3. Ledger | `seen`, `record` | Two tools share reads with no repeat |
 | 4. Secrets | `secret`, `scan`, write blocking, sensitive tags | No test secret pattern ever reaches a file or the db |
-| 5. Nightly | Steps 1 to 6 and 8, scheduler registration, `undo` | Runs on a schedule on Windows and macOS; undo restores exactly |
+| 5. Dreaming | Steps 1 to 6 and 8, `undo` | Runs from the CLI on Windows and macOS; undo restores exactly |
 | 6. Skill and MCP | SKILL.md, references, MCP server, plugin manifest | The same flows work from Claude and from one other MCP tool |
 | 7. Consolidate | Optional AI step with all guards | Guard tests pass; a failed run leaves files untouched |
 

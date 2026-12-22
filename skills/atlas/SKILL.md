@@ -56,7 +56,7 @@ Each flow is one or two CLI calls. Add `--ws <name>` when the work belongs to on
 | "Record decision X" | `atlas remember "[decision] X ..." --src <ref> --ws alpha` |
 | "Store this secret" | Ask for a short name, then `atlas secret set <name>`. Put only `secret:<name>` in memory. |
 | "Atlas status" | `atlas status --json` and report workspaces, sizes, problems |
-| "Undo last cleanup" | `atlas undo <date>` (the date of the nightly run to reverse) |
+| "Undo last cleanup" | `atlas undo <date>` (the date of the dreaming run to reverse) |
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
 | "What did we replace" | `atlas history --ws alpha` |
 
