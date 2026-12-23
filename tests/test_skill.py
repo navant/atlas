@@ -261,7 +261,8 @@ def test_readme_diagrams_match_their_script(tmp_path):
     spec.loader.exec_module(mod)
     for fresh in mod.build(tmp_path):
         committed = REPO / "docs" / "images" / fresh.name
-        assert committed.exists() and committed.read_bytes() == fresh.read_bytes(), (
+        lf = lambda b: b.replace(b"\r\n", b"\n")  # a Windows checkout may turn LF into CRLF
+        assert committed.exists() and lf(committed.read_bytes()) == fresh.read_bytes(), (
             f"docs/images/{fresh.name} is out of date. Run: python3 scripts/build_diagrams.py")
         assert f"docs/images/{fresh.name}" in read(README), fresh.name
 
