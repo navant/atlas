@@ -465,7 +465,8 @@ Every command is in [Commands](#commands). Add `--json` to any of them for scrip
 | `atlas search <text>` | Search (`--tag`, `--category`, `--past`, `--history`, `--backlinks`, `--related`) |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server |
-| `atlas admin ...` | Upkeep: `status`, `init`, `pair`, `ledger`, `index`, `dream`, `undo`, `scan` |
+| `atlas ai ...` | AI Toolkit: `discover`, `register`, `list`, `migrate`, `install` |
+| `atlas admin ...` | Upkeep: `status`, `init`, `pair`, `ledger`, `index`, `dream`, `undo`, `scan`, `move-skills` |
 
 Content comes from `--text` or standard input. `--ws <name>` picks a workspace. Upkeep commands (`atlas admin ...`) are in the [guide](docs/GUIDE.md#7-everyday-use-from-the-terminal). The full list is in [skills/atlas/references/commands.md](skills/atlas/references/commands.md).
 
