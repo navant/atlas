@@ -26,7 +26,7 @@ team folders on shared drives
 ```
 
 - **Files are the truth.** `atlas.db` is only a cache for speed. Delete it and Atlas rebuilds it from the files on the next search. It is never synced.
-- **The index keeps itself current.** Setup indexes everything. Every Atlas write reindexes that file. Every search first checks which files changed (modified time and size) and reindexes only those, so edits made in Obsidian or any editor are picked up. You never run an indexing step by hand.
+- **The index keeps itself current.** Setup indexes everything. Every Atlas write reindexes that file. Every search first checks which files changed (modified time and size) and reindexes only those, so edits made in Obsidian or any editor are picked up. You can also run `atlas admin index` yourself or on a schedule (see section 11). `admin` is only a group name for upkeep commands, not a permission.
 - **Every Markdown file is indexed**, with or without front matter, tags or links. Headings, bullet lines and plain prose are all searchable. Tags, links and categories just make search sharper.
 
 ### Three levels
@@ -48,10 +48,10 @@ You need Python 3.10 or newer. Atlas uses only the Python standard library.
 **As a command in your terminal.** From the repository folder:
 
 ```
-pipx install .
+pipx install git+https://github.com/navant/atlas
 ```
 
-This gives you the `atlas` command. It runs the same code as the plugin. Without installing, you can run any command as `python skills/atlas/scripts/atlas.py <command>`.
+This gives you the `atlas` command. It runs the same code as the plugin. To register Atlas in Claude Code, Cursor, VS Code, Windsurf, Codex or Gemini, follow the steps for your tool in the README. Without installing, you can run any command as `python skills/atlas/scripts/atlas.py <command>`.
 
 ## 4. First run
 
@@ -247,6 +247,8 @@ If you open your memory folder as an Obsidian vault, you get graph view, backlin
 Edits you make in Obsidian by hand are picked up on the next search.
 
 ## 11. Dreaming: keeping memory tidy
+
+To keep the index fresh on a schedule, run `atlas admin index` from a Claude Code routine, Windows Task Scheduler or cron. It only updates the index and never changes your files.
 
 Dreaming is Atlas's cleanup step. It never runs on its own. Run it yourself or schedule it (for example as a nightly Claude Code routine):
 
