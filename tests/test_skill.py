@@ -187,7 +187,10 @@ def test_readme_mentions_install_setup_add_and_mcp():
 def test_readme_has_no_banned_punctuation():
     text = read(README)
     assert "\u2014" not in text and "\u2013" not in text
-    assert " -- " not in text
+    # " -- " is banned as punctuation. In code it is a command's argument separator
+    # (`codex mcp add atlas -- atlas mcp`), so code blocks and code spans are left out.
+    prose = re.sub(r"`[^`\n]*`", "", re.sub(r"```.*?```", "", text, flags=re.S))
+    assert " -- " not in prose
 
 
 def test_manifest_files_have_no_banned_punctuation():
@@ -239,6 +242,15 @@ def test_dist_plugin_matches_the_source():
     expected = build.plugin_files()
     stale = sorted(set(shipped) ^ set(expected)) + sorted(n for n in expected if n in shipped and shipped[n] != expected[n])
     assert not stale, f"dist/atlas.plugin is out of date ({', '.join(stale[:5])}). Run: python3 scripts/build_plugin.py"
+
+
+def test_plugin_build_skips_editable_install_metadata(tmp_path):
+    """pip install -e . writes *.egg-info next to the code. It is not part of the plugin."""
+    build = _build_module()
+    (tmp_path / "skills" / "atlas" / "scripts" / "atlas_context.egg-info").mkdir(parents=True)
+    (tmp_path / "skills" / "atlas" / "scripts" / "atlas_context.egg-info" / "SOURCES.txt").write_text("x")
+    (tmp_path / "skills" / "atlas" / "SKILL.md").write_text("skill")
+    assert list(build.plugin_files(tmp_path)) == ["skills/atlas/SKILL.md"]
 
 
 def test_plugin_build_is_reproducible(tmp_path):
