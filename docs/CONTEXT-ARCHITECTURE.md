@@ -20,16 +20,17 @@ Sync the folder with any drive if you want it on more than one machine. The inde
 
 ### The problem
 
-Every AI tool starts from zero. You explain the same background again and again. Notes pile up until nobody can find anything, and secrets end up in plain text.
+Every AI tool starts from zero. You explain the same background again and again. Each tool reads the same emails and files again, which wastes tokens. Notes pile up until nobody can find anything, and secrets end up in plain text.
 
 ### What Atlas does
 
 - **Remembers what matters.** It keeps key facts, decisions and your preferences, and skips everything else.
 - **Shares memory across tools.** Claude, a chat bot and a coding agent all read and write the same memory.
+- **Never reads twice.** A small ledger records which emails and files a bot already read, so another bot sharing the workspace skips them.
 - **Trusts the source.** Your connectors stay the truth. When a newer email changes a fact, the memory updates and the old version goes to Archive.
 - **Learns from corrections.** Correct a bot once, and it becomes a rule every bot follows.
 - **Looks after itself.** When it dreams, it cleans, shortens and links your memory. Nothing is lost and there's nothing to approve.
-- **Keeps secrets safe.** Secrets are stored encrypted and sensitive lines are flagged.
+- **Keeps secrets out.** A write that holds a secret is blocked, sensitive lines are tagged, and personal details are kept out of team workspaces.
 
 ### How it's organized
 
@@ -45,18 +46,29 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 
 | Part | Use |
 |---|---|
-| **CLI (`atlas`)** | Search and manage from any terminal, fast. Search order: SQLite cache, then Obsidian CLI, then ripgrep, then a plain file walk. |
-| **MCP server** | Any AI tool can use it |
+| **CLI (`atlas`)** | Search and manage from any terminal, fast, on a local SQLite index |
+| **MCP server** | Any AI tool can use it: 15 `atlas_*` tools, the same operations as the CLI |
 | **Skill** | Just ask: "remember this", "what do we know about X" |
 | **Dreaming** (`atlas admin dream`) | Automatic cleanup, whenever you run or schedule it |
 
 ### Get started in three steps
 
+In Claude Code, install the plugin (skill and MCP server, nothing else to install):
+
+```
+/plugin marketplace add <your-org>/atlas
+/plugin install atlas@atlas
+```
+
+Then say "set up my context". For any other tool, install the command and register its MCP server:
+
 ```powershell
-pipx install atlas-context
+pipx install git+https://github.com/<your-org>/atlas
 atlas create --root <dir>
 atlas create my-workspace
 ```
+
+Needs Python 3.10 or newer. No other packages.
 
 Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas admin dream` (by hand or on a schedule) to keep the memory in shape.
 
@@ -75,7 +87,7 @@ The rest of this document is the detailed design.
 3. Remember only key facts and decisions. No daily capture, no page for every thing.
 4. Nothing old is deleted. It moves to Archive, so no context is lost.
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
-6. Secrets are never stored in plain text. Sensitive content is flagged.
+6. Secrets are never written. Sensitive content is flagged and kept out of team workspaces.
 7. Obsidian is optional. Everything works without it.
 8. Every file carries links and tags. Links are how a bot moves from one fact to the related ones without loading everything.
 
@@ -114,15 +126,20 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- weekly-status\SKILL.md
 |   +-- Projects\ Areas\ Resources\       from atlas.json folders
 |   +-- <any files>              [FREE]
+|   +-- CLAUDE.md                         one line: "See AGENTS.md."
 |   +-- Archive\                 [FIXED]
-|   |   +-- history.md           [FIXED]  every replaced or removed line
-|   |   +-- <finished things moved here whole>
-|   +-- .atlas\                    [FIXED]
+|   |   +-- history.md           [FIXED]  log of every update, delete, archive and dream change
+|   |   +-- versions\                     previous copy of each file you updated
+|   |   +-- deleted\                      files you deleted
+|   |   +-- <finished folders moved here whole>
+|   +-- .atlas\                  [FIXED]
+|       +-- ledger.md                     connector items already read
 |       +-- lock                          present only while dreaming runs
 |
 +-- workspaces\
 |   +-- alpha\                                LEVEL 2: WORKSPACE (bot: bot-alpha)
 |   |   +-- AGENTS.md            [FIXED]  rules for this bot
+|   |   +-- CLAUDE.md                     one line: "See AGENTS.md." 
 |   |   +-- memory.md            [FIXED]  key facts and decisions here
 |   |   +-- Skills\              [NAMED]  methods this bot wrote
 |   |   +-- Initiatives\         [NAMED]
@@ -131,9 +148,8 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   |   |   +-- memory.md             overflow lines for this initiative only
 |   |   |   |   +-- <any files>  [FREE]
 |   |   +-- Projects\ Areas\ Resources\   from atlas.json folders
-|   |   +-- Archive\             [FIXED]
-|   |   |   +-- history.md       [FIXED]
-|   |   +-- .atlas\                [FIXED]  lock
+|   |   +-- Archive\             [FIXED]  history.md, versions\, deleted\
+|   |   +-- .atlas\              [FIXED]  ledger.md, lock
 |   |
 |   +-- beta\ ...                             another workspace, same fixed elements
 |
@@ -144,15 +160,15 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
         +-- memory.md            [FIXED]
         +-- Projects\ Areas\ Resources\ Skills\  ...
         +-- Archive\history.md   [FIXED]
-        +-- .atlas\                [FIXED]  lock
+        +-- .atlas\              [FIXED]  ledger.md, lock
 
-<local app data>\atlas\                         LOCAL ONLY, never synced
-+-- atlas.db                                    SQLite cache for all levels
-+-- config.json                               machine settings (paths)
+<local data folder>\atlas\                     LOCAL ONLY, never synced
++-- atlas.db                                  SQLite index for all levels
++-- config.json                               this machine's settings (where the root is)
 +-- logs\dream-<date>.log                     what dreaming did
 ```
 
-Team workspaces can live on a different drive. `<root>\atlas.json` records each path, so the levels stay linked wherever they are.
+The local data folder is `%LOCALAPPDATA%\atlas` on Windows, `~/Library/Application Support/atlas` on macOS, and `~/.local/share/atlas` on Linux. Team workspaces can live on a different drive. `<root>\atlas.json` records each path, so the levels stay linked wherever they are.
 
 **What is fixed:** a personal workspace has 4 items: `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. A team workspace adds its own `workspace.json`, because other members need it. Self has `AGENTS.md`, `me.md`, `memory.md`, `Archive\history.md`, `.atlas\`. `atlas.json` and `templates\` sit at the root. Everything else is free.
 
@@ -186,7 +202,7 @@ Team workspaces can live on a different drive. `<root>\atlas.json` records each 
 
 The emotion itself is not stored. Its lesson becomes a rule, a preference, or a gotcha, so the bot does not repeat the mistake.
 
-**When capture happens:** at session end (a `Stop` hook where the tool supports one, or an `AGENTS.md` rule otherwise), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A replaced rule or preference goes to `history.md` as usual.
+**When capture happens:** at session end (the skill's session-end step; Atlas never writes on its own and no hook writes for you), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A rule that replaces an older one uses `atlas update`, so the previous copy is kept.
 
 This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors cover everything else.
 
@@ -245,10 +261,11 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 | Event | What happens |
 |---|---|
-| A fact changes | The line is replaced. The old line goes to `Archive\history.md` with its source and an "until" date. |
+| A fact changes | The bot fetches the file, edits it, and runs `atlas update`. The previous copy goes to `Archive\versions\`, and `history.md` logs the change. |
 | `memory.md` passes 150 lines | Dreaming moves the largest subject's lines into that subject's folder (for example `Initiatives\initiative-one\memory.md`) and leaves one pointer line. |
-| An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. Dreaming also does this for initiatives marked done. |
-| `me.md` or `AGENTS.md` changes | Same rule. Old line to `history.md`. |
+| An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. |
+| A file is no longer needed | `atlas delete` moves it to `Archive\deleted\`. Fixed files cannot be deleted. |
+| `me.md` or `AGENTS.md` changes | Same rule: `atlas update`, previous copy kept. |
 | A day happens | No daily file. Decisions go to `memory.md`, progress to the initiative's `brief.md` Status and Next lines, methods to `Skills\`. |
 
 Archive is never loaded at session start and is skipped by default search. It is searched when you ask about the past (`atlas search --past`).
@@ -258,13 +275,13 @@ Archive is never loaded at session start and is skipped by default search. It is
 ## 5. Connector first
 
 1. Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than **7 days** (dates and status) or **90 days** (roles and people).
-2. If the connector disagrees, the connector wins. The memory line is replaced and the old one goes to `history.md`.
-3. The bot reads connector items directly. Each workspace keeps a small ledger, `.atlas/ledger.md`, one line per item already read: `- mail:<id> <date> <bot>`. Before ingesting, a bot runs `atlas admin ledger <refs>` and processes only the new ones. After, it records what it read with `--record`. So two bots sharing a workspace (for example Grokbot and Claude) never read the same email twice.
+2. If the connector disagrees, the connector wins. The bot updates the file with the new fact and its source; the previous copy is kept in `Archive\versions\`.
+3. The bot reads connector items directly. Each workspace keeps a small ledger, `.atlas/ledger.md`, one line per item already read: `- mail:<id> <date> <bot>`. Before ingesting, a bot runs `atlas admin ledger <refs>` and processes only the new ones. After, it records what it read with `--record`. So two bots sharing a workspace (for example a chat bot and a coding agent) never read the same email twice.
 4. The skill that reads the connector decides when to write (after its own run). The Atlas skill decides what meets the bar, where it goes, and the format. Atlas never writes on its own.
 
 **Source ref format:** `<connector>:<id>`, for example `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`. Each connector plugin picks its own prefix.
 
-**Superseding example:** memory says "Review meeting on 14 Jan (src: mail:M001, 2026-12-10)". A new message moves it to 21 Jan. The bot reads it, replaces the line with "Review meeting moved to 21 Jan, room conflict (src: mail:M009, 2026-12-22)", and the old line goes to `history.md` with `until: 2026-12-22`.
+**Superseding example:** memory says "Review meeting on 14 Jan (src: mail:M001, 2026-12-10)". A new message moves it to 21 Jan. The bot reads it, updates memory.md so the line reads "Review meeting moved to 21 Jan, room conflict (src: mail:M009, 2026-12-22)". The previous copy of memory.md stays in `Archive\versions\` and `history.md` logs the update.
 
 ---
 
@@ -283,7 +300,7 @@ Atlas v1 does not store secrets. There is no keychain, no `age` encryption and n
 
 ### 6.3 Detection: `atlas admin scan`
 
-Runs on every write (`add`, `update`) and during dreaming over all files.
+Runs on every write (`create`, `add`, `update`) and during dreaming over all files. `atlas admin scan` runs it on demand.
 
 | Check | Detects |
 |---|---|
@@ -324,23 +341,23 @@ One file per machine. Indexes Self plus every workspace in `<root>\atlas.json`. 
 |---|---|
 | `workspaces` | name, type, path, bot, last_indexed |
 | `files` | path, workspace, title, type, aliases, modified, size, hash, archived, sensitive |
-| `lines` | file, workspace, category, text, date, src, state (`current` or `past`), sensitive |
+| `lines` | file, workspace, category, text, date, src, state (`current` or `past`), sensitive, line_no, raw |
 | `tags` | tag, file, line_id (null for front matter tags) |
 | `links` | from_file, from_line, relation, target_name, target_file (null if no page), workspace |
 | `text_fts` | FTS5 over file text and current lines, excluding sensitive |
-| `hits` | line_id, used_at (how often a line is used) |
+| `hits` | line_id, used_at (created for ranking by use; not filled yet) |
 
 **Freshness:** before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete `atlas.db` and it rebuilds on the next command.
 
 **Following links:** `atlas search --related <name> --depth 2` walks `links` with a recursive SQL query and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
 
-**Search order:** SQLite, then Obsidian CLI if installed, then ripgrep, then a plain file walk. The result says which method answered. Synced folders must be kept available offline so search reads local files.
+**Search:** `atlas search` always answers from `atlas.db`, and says so (`"method": "sqlite"`). SQLite is part of Python's standard library, so the index is always available; if `atlas.db` is missing it is built on the spot. When the Obsidian app is running and the root is one of its vaults, the skill can use the Obsidian CLI for reading, appending, text search and links instead (section 13.2). Synced folders must be kept available offline so the index reads local files.
 
 ---
 
 ## 8. The `atlas` plugin
 
-A Python package, standard library only . The CLI and the MCP server expose the same operations.
+A Python package, standard library only. The CLI and the MCP server expose the same operations. Every command takes `--json` for short structured output, and `--ws <name>` (default: `ATLAS_WORKSPACE`, else Self). `atlas mcp` starts the MCP server.
 
 | Command | Does |
 |---|---|
@@ -358,11 +375,13 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
-| `atlas admin scan` | Finds and fixes secrets and sensitive content |
-| `atlas admin index` | Reindexes changed files |
+| `atlas search --history [--ws]` | Recent updates, deletes and archives, newest first |
+| `atlas admin scan [--dry-run]` | Reports secrets, adds missing `[sensitive]` tags |
+| `atlas admin index [--force]` | Reindexes changed files (`--force`: every file) |
 | `atlas admin dream [--ws <name>] [--dry-run]` | Runs every dreaming step (section 9) |
-| `atlas admin undo <date>` | Restores lines dreaming moved to `history.md` on that date |
+| `atlas admin undo <date>` | Restores what a dreaming run on that date moved to `history.md` |
 | `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
+| `atlas admin ledger <ref>... [--record --by <bot>]` | Which connector items are new; `--record` marks them read |
 | `atlas admin pair <personal> <team>` | Links a personal workspace with its team workspace (`--clear` removes it) |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
 
@@ -442,8 +461,8 @@ Setup also writes one Markdown template per type to `<root>\templates\`: `memory
   "name": "team-one",
   "type": "team",
   "members": [
-    { "id": "member-a", "age_key": "age1aaaa...0001" },
-    { "id": "member-b", "age_key": "age1bbbb...0002" }
+    { "id": "member-a" },
+    { "id": "member-b" }
   ],
   "dream_runner": "member-a",
   "sensitive_words": ["pricing"]
@@ -473,7 +492,7 @@ tags: [profile]
 - [fact] Role: Manager. (src: user, 2026-12-01)
 - [preference] Short answers with tables. #style (src: user, 2026-12-01)
 - [preference] Working hours 08:00 to 18:00. (src: user, 2026-12-01)
-- [fact] Ticket system access: secret:ticket-token
+- [fact] Ticket system token: kept in the password manager.
 ```
 
 ### workspaces\alpha\memory.md
@@ -572,11 +591,17 @@ type: history
 
 `atlas search --backlinks "Person X"` returns the sponsor fact in memory.md, the `[next]` line and the relation in brief.md, and the old line in history.md if asked with `--past`, with no page for Person X anywhere.
 
+### workspaces\alpha\.atlas\ledger.md
+```markdown
+- mail:M009 2026-12-22 bot-alpha
+- chat:C01/1734860000.1234 2026-12-22 bot-main
+```
+
 ### logs\dream-2026-12-22.log
 ```
 02:00:01 lock alpha, beta, self (team-one locked by another machine, skipped)
 02:00:03 index: 6 files changed
-02:00:04 scan: 1 secret moved to secret:auto-0001 (alpha\Resources\notes.md:14), 1 sensitive tag added
+02:00:04 scan: 1 secret reported (alpha\Resources\notes.md:14, kind: token), 1 sensitive tag added
 02:00:05 clean: 2 duplicates, 1 conflict copy merged
 02:00:05 links and tags: 2 links added, 1 tag merged
 02:00:05 overflow: none
@@ -588,9 +613,10 @@ type: history
 ## 12. Worked example: one day
 
 1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
-2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. It reads the message, finds the new date, and runs `atlas update` (old line to `history.md`).
-3. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
-4. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, fixes links and tags, and moves overflow. Memory is shorter, nothing is lost, and nothing waits for you.
+2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas admin ledger mail:M009` says it is new, so the bot reads it, finds the new date, runs `atlas update` (previous copy kept), and records the read with `--record`.
+3. 10:05 another bot in the same workspace runs its mail ingest. The ledger marks `mail:M009` as seen, so it skips that message.
+4. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
+5. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, fixes links and tags, and moves overflow. Memory is shorter, nothing is lost, and nothing waits for you.
 
 ---
 
@@ -603,7 +629,7 @@ Atlas is one Python CLI that does all the work, with a skill and an MCP server o
 ```
 atlas\                                the repo is the plugin
 +-- .claude-plugin\plugin.json        plugin manifest (name, version, skills, MCP)
-+-- .mcp.json                         starts the MCP server: python skills\atlas\scripts\atlas.py mcp
++-- .mcp.json                         starts the MCP server: python3 skills/atlas/scripts/atlas.py mcp
 +-- skills\atlas\
 |   +-- SKILL.md                      under 250 lines: which tool, first run, flows, rules, gotchas
 |   +-- references\
@@ -633,24 +659,29 @@ Build rules: cross-platform Python only (no shell scripts), started with `sys.ex
 ---
 name: atlas
 description: >
-  Context engine. Shared long-term memory for all AI tools, in local Markdown with a
-  SQLite index. Trigger on: "set up my context", "set up atlas", "new workspace",
-  "remember that", "record decision", "what do we know about", "search atlas",
-  "what is related to", "atlas admin status", "store this secret", "undo last cleanup".
-allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
+  Context engine. Shared long-term memory for all AI tools, kept as plain Markdown files
+  with a local search index. Read and write memory files, search them, keep them tidy.
+  Trigger on: "set up my context", "set up atlas", "new workspace", "remember that",
+  "record decision", "what do we know about", "search atlas", "what is related to",
+  "atlas status", "undo last cleanup", "atlas remember", "atlas find", "atlas search",
+  "tell the team", "share with the team", or any request that starts with "atlas".
+allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
 ```
 
 | SKILL.md section | Content |
 |---|---|
-| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, fill Self (`atlas admin init`, draft `me.md` and `AGENTS.md`, save only after the user confirms), show the menu, then continue the request. A new workspace is filled the same way, after one question about its purpose. Folder missing: ask for the new location. Ready: continue. |
-| Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
-| Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
+| Which tool | Checks once per session whether the Obsidian app is running with the root as a vault. If yes, uses the Obsidian CLI only for read, new file, append, text search and links. Always uses `atlas` for update, delete, session start, `--past`, `--related`, archive, dream and undo, and runs `atlas admin scan` after any Obsidian write. |
+| First run | `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, then fill Self: `atlas admin init` reads what other AI tools already hold, the skill drafts `me.md` and `AGENTS.md`, and saves only after the user says yes. Show the menu once, then continue. A new workspace is filled the same way after one question about its purpose. |
+| Session start | `atlas fetch --ws <name>` with no path, then follow the AGENTS.md it returns |
+| Flows | A routing table (which file a line goes to: Self `me.md`, Self `AGENTS.md`, a personal workspace, Self `memory.md`, or the paired team only when the user says "team"), and one CLI call per request |
+| Short form | "atlas <word>" maps to one tool each, for example "atlas remember", "atlas find", "atlas related", "atlas clean up", "atlas undo". A test fails if any tool has no phrase. |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |
-| Rules | The memory bar, connector first, never write secrets |
-| Gotchas | Filled in as real use finds problems |
+| Reading connectors | Before ingesting, `atlas admin ledger <refs>`; process only `new`; after, `--record --by <bot>` |
+| Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
+| Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as tools (`atlas_search`, `atlas_remember`, `atlas_related`, and so on), so tools without a skill system get the same behavior. The rules travel in `AGENTS.md`.
+The MCP server exposes the same operations as 15 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_admin_status`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -658,7 +689,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 
 1. **The skill never opens `atlas.db` or edits memory files by hand.** Every read and write goes through the `atlas` CLI (or the same MCP tool). That keeps files, index, history and scan in step.
 2. **Writes go to the files first, then to the index.** The CLI writes the Markdown file, moves any old line to `history.md`, then updates the affected rows in `atlas.db` in the same call. If the index update fails, the file is still correct and the next command reindexes it.
-3. **Reads go to the index first, then to the files.** The CLI checks freshness, searches `atlas.db`, and rechecks each hit against its file before returning it. If `atlas.db` is missing, it falls back down the search order and rebuilds the index in the background.
+3. **Reads go to the index first, then to the files.** The CLI checks freshness, searches `atlas.db`, and rechecks each hit against its file before returning it. If `atlas.db` is missing, it is rebuilt from the files first.
 
 **Each skill flow, end to end**
 
@@ -666,11 +697,13 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 |---|---|---|---|
 | First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
 | "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 4 fixed items and the `atlas.json` folders, adds the workspace to `atlas.json` | Adds a `workspaces` row, indexes the new files |
-| Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
-| "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
+| Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md, Skills list, paired team | Freshness check first |
+| "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, limited to the levels this workspace can see; sensitive lines left out unless `--sensitive` |
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
 | "Remember we chose option B" | `atlas add memory.md --text "- [decision] ... (src: <ref>, <date>)" --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
-| Newer source changes a fact | `atlas fetch memory.md`, then `atlas update memory.md --text "<full new content>"` | Old version to `Archive\versions\`, new file written | Old row set to `state = past`, new row added |
+| Newer source changes a fact | `atlas fetch memory.md`, then `atlas update memory.md --text "<full new content>"` | Previous copy to `Archive\versions\`, change logged in `history.md` | File reindexed |
+| Before and after reading a connector | `atlas admin ledger <refs> --json`, then `--record --by <bot>` | `.atlas\ledger.md` gets one line per item read | None |
+| "Tell the team ..." | `atlas add memory.md --ws <paired team> --text "..."` | Written, or blocked with `team_sensitive` and kept in the personal workspace | New rows only if written |
 | User pastes a token | `atlas add` (blocked) | Nothing written | Nothing stored |
 | Session end, correction found | `atlas add AGENTS.md --text "- Never ..."` | Rule appended | `lines` row with category `rule` |
 | "Atlas status" | `atlas admin status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
@@ -684,34 +717,47 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 |---|---|---|
 | Facts, decisions, rules, preferences | Markdown files | `lines`, `text_fts` |
 | Tags and links | Markdown files | `tags`, `links` |
-| Old lines | `Archive\history.md` | `lines` with `state = past` |
-| Usage | Not in files | `hits` only (lost on rebuild, which is fine) |
+| Old versions and dream removals | `Archive\versions\`, `Archive\deleted\`, `Archive\history.md` | Searched only with `--past` |
+| Connector reads | `.atlas\ledger.md` | Not indexed |
+| Usage | Not in files | `hits` (reserved, not filled yet) |
 | Secrets | Not stored in v1 | Never |
 
-### 13.4 Build order
+### 13.4 What is built (v0.1.0)
 
-Each phase ships something usable and has its own tests.
+| Area | Status |
+|---|---|
+| Core files: `create`, `fetch`, `add`, `update`, `delete`, `archive`, templates, `atlas.json` | Built |
+| Index: `atlas.db`, freshness, FTS5, tags, links, `--related`, `--backlinks`, `--history` | Built |
+| Safety: secret block, `[sensitive]` tags, scan, team guard with `--share` | Built |
+| Ledger: `.atlas\ledger.md`, `admin ledger` | Built |
+| Dreaming: 7 steps, `--dry-run`, `undo` | Built |
+| Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
+| Pairing: `admin pair`, `create --pair` | Built |
+| Skill, MCP server (15 tools), plugin manifest and marketplace entry | Built |
+| Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
-| Phase | Delivers | Done when |
-|---|---|---|
-| 1. Core files | `setup`, `add`, `load`, `remember`, `replace`, `forget`, `history`, `status`, file walk search | A new user can set up and remember from the CLI |
-| 2. Index and links | `atlas.db`, freshness checks, FTS5, tags, links, `related`, `backlinks`, full search order | Search under 100 ms on 5,000 files; deleting the db changes nothing but speed |
-| 3. Secrets | `scan`, write blocking, sensitive tags | No test secret pattern ever reaches a file or the db |
-| 4. Dreaming | Steps 1 to 7, `undo` | Runs from the CLI on Windows and macOS; undo restores exactly |
-| 5. Skill and MCP | SKILL.md, references, MCP server, plugin manifest | The same flows work from Claude and from one other MCP tool |
+### 13.5 Not built yet
 
-### 13.5 Testing
+| Item | Note |
+|---|---|
+| Secret store | OS keychain for personal, `age` for teams, `secret:<name>` references |
+| Search fallback | ripgrep or file walk if SQLite cannot be used; SQLite ships with Python, so this is rarely needed |
+| Usage ranking | Fill `hits` and rank search by use |
+| Archive on done | Dreaming moving finished initiatives to Archive |
+| Vectors | A local embedding model only, added as a column in `atlas.db` |
+
+### 13.6 Testing
 
 - **Unit tests** per module, run against temporary folders.
 - **Fixture:** the sample records in section 11, used as a golden workspace.
 - **Guard tests:** dreaming never loses a line without writing it to history, and `undo` restores exactly what a run moved.
-- **Skill evals:** trigger phrases fire the skill, unrelated requests do not, and the first-run flow asks for exactly one path.
+- **Skill tests:** every CLI tool has an "atlas <word>" phrase in SKILL.md; trigger phrases fire the skill, and the first-run flow asks for exactly one path.
 - **Cross-platform:** CI runs on Windows, macOS and Linux.
+- **Files:** one test file per module (`test_cli`, `test_config`, `test_files`, `test_index`, `test_memory`, `test_scan`, `test_dream`, `test_skill`).
 
 ---
 
 ## 14. Open items
 
 - Confirm that workspace bots read `self\me.md` (assumed yes, `me.md` only, controlled by `reads_self`).
-- Vectors later: a local embedding model only, added as a column in `atlas.db`, same files.
 - Relation words: start free, and add a suggested list to `AGENTS.md` if they drift.
