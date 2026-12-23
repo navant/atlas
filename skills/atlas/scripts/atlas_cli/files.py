@@ -75,11 +75,20 @@ def split_front_matter(text: str) -> tuple[dict, str]:
     n = fm_end(lines)
     if not n:
         return {}, text
-    meta = {}
+    meta: dict = {}
+    key = None
     for ln in lines[1 : n - 1]:
-        if ":" in ln and not ln.lstrip().startswith("#"):
+        item = ln.strip()
+        if key and item.startswith("- ") and ln[:1] in (" ", "\t", "-"):
+            # YAML block list item under the last key (Obsidian writes tags this way)
+            if not isinstance(meta[key], list):
+                meta[key] = []
+            meta[key].append(str(_fm_value(item[2:])))
+            continue
+        if ":" in ln and not item.startswith("#") and ln[:1] not in (" ", "\t"):
             k, v = ln.split(":", 1)
-            meta[k.strip()] = _fm_value(v)
+            key = k.strip()
+            meta[key] = _fm_value(v)
     return meta, "\n".join(lines[n:])
 
 

@@ -52,6 +52,17 @@ def test_front_matter_roundtrip():
     assert files.split_front_matter(files.join_front_matter(meta, body)) == (meta, body)
 
 
+def test_front_matter_block_lists_like_obsidian_clippings():
+    text = ('---\ntitle: "How to price"\nsource: "https://example.com/x"\nauthor:\n  - "[[Jane Doe]]"\n'
+            'tags:\n  - clippings\n  - "pricing"\naliases:\n---\nBody\n')
+    meta, body = files.split_front_matter(text)
+    assert meta["tags"] == ["clippings", "pricing"]
+    assert meta["author"] == ["[[Jane Doe]]"]
+    assert meta["source"] == "https://example.com/x"
+    assert meta["aliases"] == ""
+    assert body == "Body\n"
+
+
 def test_no_front_matter():
     assert files.split_front_matter("# Just body\n") == ({}, "# Just body\n")
 
