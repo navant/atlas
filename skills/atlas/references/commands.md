@@ -30,6 +30,20 @@ Every write is scanned first. A secret blocks it (nothing is written). A line wi
 
 Team guard: `create`, `add` and `update` into a team workspace check every new line for content that belongs to one person: pay, health, HR, legal, money (amounts, fees, budgets, pricing, margins), contact details, a `[sensitive]` tag, or a word in Self's `sensitive_words`. A hit blocks the write with `team_sensitive` and names the paired personal workspace. `--share` writes it anyway and tags those lines `[sensitive]`. Lines already in the file are not checked again.
 
+## AI Toolkit (`atlas ai ...`)
+
+Skills, rules, hooks and evals shared between AI tools. Each item lives in `<level>/AI-Toolkit/<kind>/<name>/` with one subfolder per tool convention and a `toolkit.json`. Atlas only reads and writes inside the memory folder: the AI converts an item and writes it into its own tool, after the user says yes.
+
+| Command | What it does | MCP tool |
+|---|---|---|
+| `atlas ai discover [--tool <id>] [--from <project>] [--ws <name>]` | Reads, never writes. Lists this machine's skills, rules, hooks and evals for each known tool, with an `id` and a status: `new`, `registered` or `changed` | `atlas_ai_discover` |
+| `atlas ai register [<path or id>] --kind <kind> [--name] [--tool <id>] [--convention <id>] [--description] [--with <file>]... [--from <project>] [--text] [--update] [--share] [--ws <name>]` | Copies one item into `AI-Toolkit/<kind>/<name>/<convention>/`. Every file is checked first: Markdown and text get the full secret check, code and data only known key formats, binary files are refused. The same convention again needs `--update` (the old copy goes to `Archive/versions/`). A team workspace goes through the team guard | `atlas_ai_register` |
+| `atlas ai list [--kind <kind>] [--ws <name>]` | What is in the toolkit, at Self and the workspace (the workspace copy wins) | `atlas_ai_list` |
+| `atlas ai migrate [<name>] --to <id> [--from <id>] [--kind] [--ws <name>]` | Reads, never writes. Returns the item's files and both tools' conventions so the AI can convert it; with no name, every item without a `--to` version. Save the result with the returned `save_with` command | `atlas_ai_migrate` |
+| `atlas ai install <name> --tool <id> [--kind] [--ws <name>]` | Reads, never writes. Returns the item's files for that tool, and where the tool keeps them. A hook's message starts with `Runs: <command>`. No version for that tool: status `missing_convention` and a pointer to `migrate` | `atlas_ai_install` |
+
+Tool ids: `claude-code`, `codex`, `gemini-cli`, `grok`, `cursor`, `windsurf`, `copilot`, `opencode`, `generic`. Kinds: `skills`, `rules`, `hooks`, `evals`, `other`.
+
 ## Upkeep and plumbing (`atlas admin ...`)
 
 | Command | Does | MCP tool |

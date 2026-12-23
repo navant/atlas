@@ -6,7 +6,8 @@ description: >
   Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
-  "atlas find", "atlas search", "tell the team", "share with the team", or any
+  "atlas find", "atlas search", "tell the team", "share with the team",
+  "register my skills", "AI toolkit", "install from my toolkit", or any
   request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
@@ -136,6 +137,10 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas undo <date>" | `atlas admin undo` (`atlas_admin_undo`) |
 | "atlas reindex" | `atlas admin index` (`atlas_admin_index`); `--force` if search looks wrong |
 | "atlas scan" | `atlas admin scan` (`atlas_admin_scan`) |
+| "atlas register my skills" / "share my setup" | `atlas ai discover` (`atlas_ai_discover`), then `atlas ai register` (`atlas_ai_register`) for each item the user says yes to |
+| "atlas what's in my AI toolkit" | `atlas ai list` (`atlas_ai_list`) |
+| "atlas migrate <item> to <tool>" | `atlas ai migrate` (`atlas_ai_migrate`), then register the converted version |
+| "atlas install <item>" | `atlas ai install` (`atlas_ai_install`), then write it into your own tool after a yes |
 
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
 
