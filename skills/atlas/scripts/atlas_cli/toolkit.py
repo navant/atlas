@@ -13,6 +13,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 
 from atlas_cli import config, files, scan
 from atlas_cli.config import AtlasError
@@ -24,6 +25,8 @@ FOLDER = "AI-Toolkit"
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _CONVENTIONS = Path(__file__).parent / "templates" / "toolkit_conventions.json"
 TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
+# Settings and data files hold values, not code: they get the full secret check too.
+CONFIG_SUFFIXES = {".env", ".ini", ".cfg", ".conf", ".toml", ".yaml", ".yml", ".json", ".properties"}
 MAX_ITEM_BYTES = 1024 * 1024
 MAX_ITEM_FILES = 50
 _SKIP_DIRS = {".git", ".atlas"}
@@ -107,8 +110,9 @@ def found_hash(found: dict[str, bytes]) -> str:
 def collect(src: Path) -> dict[str, bytes]:
     """The files of one item: relative posix path -> bytes. Symlinks are skipped, never followed."""
     src = Path(src)
-    if src.is_symlink() or not src.exists():
-        raise AtlasError("bad_path", f"{src} does not exist or is a link.")
+    if not src.exists():
+        raise AtlasError("bad_path", f"{src} does not exist.")
+    src = src.resolve()
     out: dict[str, bytes] = {}
     total = 0
 
@@ -146,7 +150,10 @@ def check_files(found: dict[str, bytes]) -> None:
             text = data.decode("utf-8")
         except UnicodeDecodeError:
             raise AtlasError("binary_file", f"{rel} is a binary file. The toolkit takes text files only.")
-        full = Path(rel).suffix.lower() in TEXT_SUFFIXES
+        name = Path(rel).name.lower()
+        suffix = Path(rel).suffix.lower()
+        full = (suffix in TEXT_SUFFIXES or suffix in CONFIG_SUFFIXES or not suffix
+                or name.startswith(".env") or name.startswith("credentials"))
         hits = scan.find_secrets(text) if full else scan.find_known_keys(text)
         if hits:
             f = hits[0]
@@ -300,8 +307,8 @@ def _hook_candidates(conv: dict, warnings: list[str]) -> list[dict]:
         for i, g in enumerate(groups):
             if not isinstance(g, dict):
                 continue
-            commands = [h.get("command", "") for h in (g.get("hooks") or [])
-                        if isinstance(h, dict) and h.get("command")]
+            commands = [h["command"] for h in (g.get("hooks") or [])
+                        if isinstance(h, dict) and isinstance(h.get("command"), str) and h["command"].strip()]
             if not commands:
                 continue
             name = _hook_name(event, commands)
@@ -326,7 +333,7 @@ def _candidates(tool: str | None, from_path: str | None, warnings: list[str]) ->
             for pattern in spec.get("paths") or []:
                 for p in _expand(pattern, from_path):
                     item = p.parent if kind == "skills" else p
-                    name = default_name(p) or "item"
+                    name = default_name(item if kind == "skills" else p) or "item"
                     cid, n = f"{conv['id']}:{kind}:{name}", 1
                     while cid in ids:
                         n += 1
@@ -342,6 +349,9 @@ def _status(levels: list[tuple[str, Path]], c: dict, warnings: list[str]) -> str
         found = c["found"] if "found" in c else collect(c["source"])
     except AtlasError as e:
         warnings.append(f"{c['path']}: {e.message}")
+        return "skipped"
+    except OSError as e:
+        warnings.append(f"{c['path']}: could not read {e.filename or 'a file'} ({e.strerror or e}).")
         return "skipped"
     for _, d in levels:
         m = read_manifest(toolkit_dir(d) / c["kind"] / c["name"])
@@ -445,8 +455,10 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
         raise AtlasError("too_big", f"{name} is over 1 MB or {MAX_ITEM_FILES} files. Register a smaller item.")
     check_files(found)
     if target.type == "team":
-        found = {rel: memory.team_guard(root, target, data.decode("utf-8"), share).encode("utf-8")
-                 for rel, data in found.items()}
+        for rel, data in list(found.items()):
+            checked = memory.team_guard(root, target, data.decode("utf-8"), share)
+            if Path(rel).suffix.lower() in TEXT_SUFFIXES:  # code and data stay byte for byte
+                found[rel] = checked.encode("utf-8")
 
     item = item_dir(target.dir, kind, name)
     sub = item / conv
@@ -457,19 +469,35 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
         if not update:
             raise AtlasError("item_exists", f"{kind}/{name} already has a {conv} version. "
                                             "Pass --update to replace it (the old one is kept in Archive).")
-        keep = memory._unique(target.dir / "Archive" / "versions" / FOLDER / kind / name / f"{conv}-{files.today()}")
-        keep.parent.mkdir(parents=True, exist_ok=True)
-        if sub.exists():
+        status = "updated"
+    stage = item / f".{conv}.staging"
+    try:
+        if stage.exists():
+            shutil.rmtree(stage)
+        for rel, data in found.items():
+            dest = stage / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            dest.write_bytes(data)
+        if status == "updated" and sub.exists():
+            keep = memory._unique(target.dir / "Archive" / "versions" / FOLDER / kind / name
+                                  / f"{conv}-{files.today()}")
+            keep.parent.mkdir(parents=True, exist_ok=True)
             sub.rename(keep)
+        stage.rename(sub)
+    except BaseException:
+        shutil.rmtree(stage, ignore_errors=True)
+        if read_manifest(item) is None:
+            try:
+                item.rmdir()
+            except OSError:
+                pass
+        raise
+    if status == "updated":
         files.history_append(memory._history_file(target), started=None, ended=files.today(),
                              file=f"{FOLDER}/{kind}/{name}/{conv}",
-                             text=f"toolkit item updated, old version in {keep.relative_to(target.dir).as_posix()}",
+                             text=f"toolkit item updated, old version in {keep.relative_to(target.dir).as_posix()}"
+                             if "keep" in locals() else "toolkit item updated",
                              reason="updated by user")
-        status = "updated"
-    for rel, data in found.items():
-        dest = sub / rel
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(data)
     entry: dict = {}
     if source_path is not None:
         entry["source_path"] = _shown_path(source_path)
@@ -559,7 +587,9 @@ def install(name: str, tool: str, *, kind: str | None = None, ws: str | None = N
         lines.append(f"Runs: {convs[tool]['command']}")
     lines.append(f"{k}/{name} ({tool}): {len(convs[tool].get('files') or [])} files. "
                  f"Goes to: {', '.join(where) or 'see the convention text'}. "
-                 "Show the user each file and where it goes, and write it only after a yes.")
+                 "Show the user each file and where it goes, and write it only after a yes. "
+                 "Add to an existing file (such as CLAUDE.md or AGENTS.md), never replace it, "
+                 f"and put '{name}' where a path has *.")
     return {"ok": True, "status": "ready", "name": name, "kind": k, "convention": tool,
             "files": _texts(item / tool), "toolkit": m, "where": where,
             "convention_text": spec.get("convention", ""), "message": "\n".join(lines)}
@@ -612,11 +642,19 @@ def _undo_moves(levels: list[tuple[str, Path]]) -> dict:
             if (item / "generic").is_dir() and not back.exists():
                 back.parent.mkdir(parents=True, exist_ok=True)
                 (item / "generic").rename(back)
-                _manifest_path(item).unlink(missing_ok=True)
-                try:
-                    item.rmdir()
-                except OSError:
-                    pass
+                m = read_manifest(item) or {}
+                others = {k: v for k, v in (m.get("conventions") or {}).items() if k != "generic"}
+                if others:  # versions added after the move stay in the toolkit
+                    m["conventions"] = others
+                    if m.get("origin") == "generic":
+                        m["origin"] = sorted(others)[0]
+                    _write_manifest(item, m)
+                else:
+                    _manifest_path(item).unlink(missing_ok=True)
+                    try:
+                        item.rmdir()
+                    except OSError:
+                        pass
                 restored.append({"level": level, "name": name})
         if rec.get("folders_changed"):
             _swap_folder("AI-Toolkit", "Skills")

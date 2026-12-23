@@ -41,7 +41,7 @@ _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----)?", re.S)
 _JWT = re.compile(_B + r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _KEYWORD = r"[\w.-]*(?:secret|token|passw(?:or)?d|passcode|pwd|api[_-]?key|access[_-]?key|credential)s?[\w.-]*"
-_PASSWORD = re.compile(r"(?i)(?<![\w.-])(" + _KEYWORD + r")(\s*[=:]\s*)[\"']?([^\s\"']{4,})")
+_PASSWORD = re.compile(r"(?i)(?<![\w.-])(" + _KEYWORD + r")([\"']?\s*[=:]\s*)[\"']?([^\s\"']{4,})")
 _PASSWORD_PROSE = re.compile(r"(?i)\b(?:password|passcode|passphrase)\s+(?:is|was)\s+([^\s]{6,})")
 _BEARER = re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})")
 _SLACK_HOOK = re.compile(r"hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]{16,}")

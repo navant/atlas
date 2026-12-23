@@ -534,3 +534,113 @@ def test_move_skills_cli(root, capsys):
     _legacy(root / "self", "weekly")
     assert cli.main(["admin", "move-skills", "--apply"]) == 0
     assert (root / "self/AI-Toolkit/skills/weekly/generic/SKILL.md").exists()
+
+
+# ---------------------------------------------------------------- final review fixes
+
+def test_discover_survives_odd_hooks_and_unreadable_files(root, home):
+    import os
+    _fake_claude(home)
+    (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"Stop": [
+        {"hooks": [{"command": 5}, {"command": ["a", "b"]}]}]}}))
+    locked = home / ".claude/skills/pdf-report/secret.txt"
+    locked.write_text("x\n")
+    os.chmod(locked, 0)
+    memory.setup(root)
+    try:
+        r = toolkit.discover(tool="claude-code")
+    finally:
+        os.chmod(locked, 0o600)
+    assert "claude-code:hooks:Stop:0" not in {c["id"] for c in r["candidates"]}
+    assert any("secret.txt" in w or "pdf-report" in w for w in r["warnings"])
+
+
+def test_symlinked_skill_folder_is_discovered_and_registered(root, home, tmp_path):
+    real = _skill_src(tmp_path / "store", folder="linked")
+    (home / ".claude/skills").mkdir(parents=True)
+    (home / ".claude/skills/linked").symlink_to(real, target_is_directory=True)
+    memory.setup(root)
+    ids = {c["id"] for c in toolkit.discover(tool="claude-code")["candidates"]}
+    assert "claude-code:skills:linked" in ids
+    toolkit.register("claude-code:skills:linked", "skills")
+    assert (root / "self/AI-Toolkit/skills/linked/claude-code/SKILL.md").exists()
+
+
+def test_failed_update_keeps_the_old_version(root, tmp_path, monkeypatch):
+    memory.setup(root)
+    src = _skill_src(tmp_path)
+    toolkit.register(str(src), "skills", tool="claude-code")
+    (src / "b.md").write_text("new\n")
+    real = Path.write_bytes
+
+    def boom(self, data):
+        if self.name == "b.md":
+            raise OSError("disk full")
+        return real(self, data)
+
+    monkeypatch.setattr(Path, "write_bytes", boom)
+    with pytest.raises(OSError):
+        toolkit.register(str(src), "skills", tool="claude-code", update=True)
+    monkeypatch.setattr(Path, "write_bytes", real)
+    assert toolkit.install("pdf-report", "claude-code")["status"] == "ready"
+    assert not (root / "self/Archive/versions/AI-Toolkit").exists()
+    other = _skill_src(tmp_path / "o", folder="other")
+    (other / "b.md").write_text("x\n")
+    monkeypatch.setattr(Path, "write_bytes", boom)
+    with pytest.raises(OSError):
+        toolkit.register(str(other), "skills", tool="claude-code")
+    monkeypatch.setattr(Path, "write_bytes", real)
+    toolkit.register(str(other), "skills", tool="claude-code")  # a plain retry works
+
+
+def test_undo_keeps_other_conventions(root):
+    memory.setup(root)
+    _legacy(root / "self", "weekly")
+    toolkit.move_skills(apply=True)
+    toolkit.register(None, "skills", name="weekly", tool="codex", text="codex version\n")
+    toolkit.move_skills(undo=True)
+    assert (root / "self/Skills/weekly/SKILL.md").exists()
+    items = toolkit.list_items()["items"]
+    assert [(i["name"], i["conventions"]) for i in items] == [("weekly", ["codex"])]
+
+
+def test_share_into_team_keeps_code_and_data_bytes(root, tmp_path):
+    memory.setup(root)
+    memory.create("acme-team", "team", path=tmp_path / "shared")
+    src = tmp_path / "s" / "owners"
+    src.mkdir(parents=True)
+    (src / "SKILL.md").write_text("Owners list.\n")
+    (src / "list.yaml").write_text("- owner: ana@example.com\n")
+    toolkit.register(str(src), "skills", tool="claude-code", ws="acme-team", share=True)
+    stored = tmp_path / "shared/AI-Toolkit/skills/owners/claude-code/list.yaml"
+    assert stored.read_text() == "- owner: ana@example.com\n"
+
+
+@pytest.mark.parametrize("fname,body", [
+    (".env", "DB_PASSWORD=hunter2hunter2Xy\n"),
+    ("config.json", '{"password": "Sup3rS3cretPass!"}\n'),
+    ("notes", "password = Hunter2pass99\n"),
+])
+def test_secrets_in_config_files_are_refused(fname, body):
+    with pytest.raises(AtlasError) as e:
+        toolkit.check_files({fname: body.encode()})
+    assert e.value.code == "secret_detected"
+
+
+def test_gemini_extensions_are_named_after_their_folder(root, home):
+    for n in ("alpha", "beta"):
+        d = home / ".gemini/extensions" / n
+        d.mkdir(parents=True)
+        (d / "gemini-extension.json").write_text('{"name": "%s"}\n' % n)
+    memory.setup(root)
+    names = {c["name"] for c in toolkit.discover(tool="gemini-cli")["candidates"] if c["kind"] == "skills"}
+    assert names == {"alpha", "beta"}
+
+
+def test_install_tells_the_ai_not_to_replace_existing_files(root):
+    memory.setup(root)
+    toolkit.register(None, "rules", name="tabs", tool="claude-code", text="- Use tabs.\n")
+    r = toolkit.install("tabs", "claude-code")
+    assert "Add to an existing file" in r["message"]
+    skill = (Path(__file__).parents[1] / "skills/atlas/SKILL.md").read_text()
+    assert "add to it, never replace it" in skill
