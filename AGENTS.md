@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create`, `add`, `update`, `delete`, `search`, `fetch`, `archive`. Everything else lives under `atlas admin`. Next: consolidate (optional AI step). Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands work on whole files and are seven: `fetch`, `create`, `add` (append), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Next: consolidate (optional AI step). Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -19,7 +19,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 1. Markdown files are the truth. `atlas.db` is a local cache, rebuilt from files, never synced. Deleting it must change nothing but speed.
 2. Connectors (mail, chat, meetings, files, tickets, calendar) are the truth for events. Memory only supplements them.
 3. Remember only key facts and decisions. No daily capture, no page per thing.
-4. Nothing old is deleted. Replaced or removed lines go to `Archive\history.md` first.
+4. Nothing old is deleted. `update` keeps the old file in `Archive\versions\`, `delete` moves the file to `Archive\deleted\`, and lines that dreaming removes go to `Archive\history.md` first.
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
 6. Secrets are never written to Markdown, ledger, history or `atlas.db`. v1 has no secret store: Atlas blocks a write that holds one and `atlas admin scan` only reports. Keys live in the user's password manager. Sensitive content is tagged `[sensitive]`.
 7. Obsidian is optional. Everything works without it.
@@ -30,7 +30,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - Python, standard library only.
 - Cross-platform: Windows, macOS, Linux. No shell scripts. Start subprocesses with `sys.executable`. No hardcoded system paths (`/tmp`, `/usr`, `C:\...`).
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
-- The CLI has seven everyday verbs (`create`, `add`, `update`, `delete`, `search`, `fetch`, `archive`). Do not add more top-level commands: new operations become flags or go under `atlas admin`.
+- The CLI has seven everyday verbs, all file-level (`fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`). Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
 - Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
@@ -58,7 +58,7 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits:
 3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
 4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
 5. The secret scan runs on every write (`add`, `update`, `record`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
-6. Replacing a line: old line to `history.md` with source and an `until` date, then write the new line, then mark the old db row `state = past`.
+6. Updating a file: copy the old file to `Archive\versions\`, add a row to `history.md`, write the new file, then reindex. Deleting a file: move it to `Archive\deleted\`, add a `history.md` row, reindex.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
 
 ## Dreaming
@@ -77,7 +77,7 @@ Consolidate guards (all must hold, else discard the run and leave files untouche
 
 Each phase ships something usable with its own tests (spec 13.4).
 
-1. Core files: `create`, `add`, `update`, `delete`, `fetch`, `search`, `archive`, file-walk search.
+1. Core files: `fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
 3. Ledger: `seen`, `record`.
 4. Secrets: `scan` (report only), write blocking, sensitive tags. No test secret pattern may reach a file or the db. No keychain, no `age`, no secret store in v1.

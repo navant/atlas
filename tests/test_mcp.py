@@ -75,27 +75,27 @@ def test_search_schema_has_optional_text_and_boolean_flags_and_integer_limit():
     assert s["properties"]["ws"]["type"] == "string"
     assert "json" not in s["properties"] and "help" not in s["properties"]
     r = tool("atlas_add")["inputSchema"]
-    assert r["required"] == ["text"]
+    assert r["required"] == ["path"]
 
 
 def test_setup_schema_workspace_is_array():
-    s = tool("atlas_create")["inputSchema"]
+    s = tool("atlas_admin_setup")["inputSchema"]
     assert s["properties"]["workspace"] == {"type": "array", "items": {"type": "string"},
                                             "description": s["properties"]["workspace"]["description"]}
-    assert s["required"] == []  # root or name, checked at run time
-    assert tool("atlas_create")["inputSchema"]["properties"]["type"]["enum"] == ["personal", "team"]
+    assert s["required"] == ["root"]
+    assert tool("atlas_admin_workspace")["inputSchema"]["properties"]["type"]["enum"] == ["personal", "team"]
 
 
 def test_build_argv_maps_types_and_repeats():
     assert mcp_server.build_argv(tool("atlas_search"), {
         "text": "option B", "past": True, "sensitive": False, "limit": 5, "ws": "alpha"}) == [
         "search", "option B", "--ws=alpha", "--past", "--limit=5"]
-    assert mcp_server.build_argv(tool("atlas_create"), {"root": "/x y", "workspace": ["a", "b"]}) == [
-        "create", "--root=/x y", "--workspace=a", "--workspace=b"]
+    assert mcp_server.build_argv(tool("atlas_admin_setup"), {"root": "/x y", "workspace": ["a", "b"]}) == [
+        "admin", "setup", "--root=/x y", "--workspace=a", "--workspace=b"]
     assert mcp_server.build_argv(tool("atlas_admin_status"), {}) == ["admin", "status"]
     # a positional that looks like a flag must not be parsed as one
-    argv = mcp_server.build_argv(tool("atlas_add"), {"text": "--src oops", "ws": "alpha"})
-    assert argv == ["add", "--ws=alpha", "--", "--src oops"]
+    argv = mcp_server.build_argv(tool("atlas_add"), {"path": "a.md", "text": "--src oops", "ws": "alpha"})
+    assert argv[:2] == ["add", "a.md"] and set(argv[2:]) == {"--ws=alpha", "--text=--src oops"}
 
 
 def test_build_argv_rejects_unknown_and_missing_arguments():
@@ -112,19 +112,19 @@ def test_build_argv_rejects_unknown_and_missing_arguments():
 
 
 def test_call_tool_remember_then_search_roundtrip(sample):
-    res, body = call("atlas_add", {"text": "[decision] Pick vendor Q", "src": "mail:M100", "ws": "alpha"})
-    assert res["isError"] is False and body["status"] == "added"
+    res, body = call("atlas_add", {"path": "memory.md", "text": "- [decision] Pick vendor Q", "ws": "alpha"})
+    assert res["isError"] is False and body["status"] == "appended"
     res, body = call("atlas_search", {"text": "vendor Q", "ws": "alpha"})
     assert res["isError"] is False
     [hit] = body["hits"]
-    assert hit["category"] == "decision" and hit["src"] == "mail:M100"
+    assert hit["category"] == "decision"
     assert res["content"][0]["type"] == "text"
 
 
 def test_call_tool_domain_error_is_iserror_and_server_continues(sample):
     out = io.StringIO()
     lines = [
-        rpc("tools/call", {"name": "atlas_add", "arguments": {"text": "x", "ws": "nope"}}, id=1),
+        rpc("tools/call", {"name": "atlas_add", "arguments": {"path": "x.md", "text": "x", "ws": "nope"}}, id=1),
         rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}}, id=2),
     ]
     mcp_server.serve(io.StringIO("\n".join(json.dumps(m) for m in lines) + "\n"), out)
@@ -138,7 +138,7 @@ def test_call_tool_domain_error_is_iserror_and_server_continues(sample):
 def test_call_tool_bad_arguments(sample):
     res, body = call("atlas_search", {"bogus": 1})
     assert res["isError"] is True and body["error"] == "bad_arguments"
-    res, body = call("atlas_create", {"name": "x", "type": "galaxy"})
+    res, body = call("atlas_admin_workspace", {"name": "x", "type": "galaxy"})
     assert res["isError"] is True and body["error"] == "bad_arguments"
     res, body = call("atlas_nonexistent", {})
     assert res["isError"] is True and body["error"] == "unknown_tool"

@@ -211,6 +211,24 @@ def check_write(text: str, target_dir: Path | None = None) -> str:
     return text
 
 
+def check_file_text(text: str, target_dir: Path | None = None) -> str:
+    """For a whole file: block if it holds a secret, else tag every sensitive bullet line."""
+    from atlas_cli import files
+
+    if find_secrets(text):
+        check_write(text, target_dir)  # raises secret_detected with the standard message
+    words = sensitive_words(target_dir)
+    meta, _ = files.split_front_matter(text)
+    if not words or str(meta.get("sensitive")).lower() in ("true", "yes", "on"):
+        return text
+    lines = text.split("\n")
+    for i in range(files.fm_end(lines), len(lines)):
+        ln = lines[i]
+        if ln.startswith("- ") and "[sensitive]" not in ln and find_sensitive(ln, words):
+            lines[i] = add_sensitive_tag(ln)
+    return "\n".join(lines)
+
+
 # ---------------------------------------------------------------- whole-tree scan
 
 MAX_FILE_BYTES = 5 * 1024 * 1024

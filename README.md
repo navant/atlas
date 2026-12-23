@@ -2,34 +2,33 @@
 
 Atlas gives all your AI tools one shared, long-term memory. It keeps the memory as plain Markdown files on your own disk, with a small local index so search is fast.
 
-You decide what is worth remembering. Atlas keeps it tidy, and nothing old is ever deleted: replaced lines move to a history file.
+You decide what is worth remembering. Atlas keeps it tidy, and nothing old is ever deleted: an updated file keeps its old version and a deleted file moves to the archive.
 
 ## Get started in three steps
 
 ```
 pipx install atlas-context
-atlas create --root <dir>
-atlas create my-workspace
+atlas admin setup --root <dir>
+atlas admin workspace my-workspace
 ```
 
-`atlas create --root` asks for one folder (any synced folder works) and creates your personal area. `atlas create <name>` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
+`atlas admin setup` asks for one folder (any synced folder works) and creates your personal area. `atlas admin workspace <name>` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `atlas create --root <dir>` | First-time setup |
-| `atlas create <name>` | Create a workspace |
-| `atlas fetch` | What an AI reads at the start of a session |
-| `atlas search <text>` | Search memory (`--past` includes old lines; `--tags`, `--history`, `--backlinks`, `--related` for the rest) |
-| `atlas add <text>` | Add a line to memory |
-| `atlas update <old> <new>` | Replace a line, the old one goes to history |
-| `atlas delete <text>` | Move a line to history |
+| `atlas fetch [<file>]` | Read a file. With no file: what an AI reads at the start of a session |
+| `atlas create <file>` | Write a new file |
+| `atlas add <file>` | Append to a file |
+| `atlas update <file>` | Replace a file, the old version is kept |
+| `atlas delete <file>` | Move a file to the archive |
+| `atlas search <text>` | Search memory (`--past` includes old files; `--tags`, `--history`, `--backlinks`, `--related` for the rest) |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server for other AI tools |
-| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
+| `atlas admin ...` | Upkeep and plumbing: `setup`, `workspace`, `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
 
-Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
+File content comes from `--text` or stdin. If the Obsidian CLI is installed, the skill uses it for reading and writing notes and falls back to `atlas` when it is not. Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
 
 ## Connect another AI tool (MCP)
 

@@ -43,7 +43,7 @@ def write_config(cfg: dict) -> None:
 def get_root() -> Path:
     root = read_config().get("root")
     if not root:
-        raise AtlasError("not_set_up", "Atlas is not set up. Run: atlas create --root <dir>")
+        raise AtlasError("not_set_up", "Atlas is not set up. Run: atlas admin setup --root <dir>")
     return Path(root)
 
 

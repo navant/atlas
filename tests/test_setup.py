@@ -127,10 +127,10 @@ def test_status_reports_missing_workspace_folder(root):
 
 
 def test_cli_setup_json_and_error_exit_codes(root, capsys):
-    assert cli.main(["create", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
+    assert cli.main(["admin", "setup", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True and (root / "workspaces" / "alpha").exists()
-    assert cli.main(["create", "alpha", "--json"]) == 1
+    assert cli.main(["admin", "workspace", "alpha", "--json"]) == 1
     err = json.loads(capsys.readouterr().out)
     assert err == {"ok": False, "error": "workspace_exists", "message": err["message"]}
     assert cli.main(["admin", "status"]) == 0

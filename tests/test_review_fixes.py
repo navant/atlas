@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from atlas_cli import cli, commands, config, files
+from atlas_cli import cli, commands, config, files, fileops
 from atlas_cli.errors import AtlasError
 
 
@@ -37,15 +37,15 @@ def test_non_utf8_file_does_not_break_other_commands(sample):
     assert len(commands.search("legacyterm", ws="beta")["hits"]) == 1
     before = old.read_bytes()
     with pytest.raises(AtlasError) as e:
-        commands.remember("x", ws="beta", file="Resources/old.md")
+        fileops.add("Resources/old.md", "x", ws="beta")
     assert e.value.code == "bad_encoding" and old.read_bytes() == before
 
 
-@pytest.mark.parametrize("bad", ["workspace.json", ".atlas/ledger/a.jsonl", "Archive", "notes.txt"])
+@pytest.mark.parametrize("bad", ["workspace.json", ".atlas/ledger/a.jsonl", "Archive", "notes.txt", ".atlas/x.md"])
 def test_file_option_only_allows_markdown_outside_atlas_dir(sample, bad):
     before = (sample / "workspaces" / "alpha" / "workspace.json").read_bytes()
     with pytest.raises(AtlasError) as e:
-        commands.remember("x", ws="alpha", file=bad)
+        fileops.add(bad, "x", ws="alpha")
     assert e.value.code == "bad_file"
     assert (sample / "workspaces" / "alpha" / "workspace.json").read_bytes() == before
 
@@ -53,7 +53,7 @@ def test_file_option_only_allows_markdown_outside_atlas_dir(sample, bad):
 def test_file_option_blocks_registry_on_self(sample):
     before = (sample / "self" / "workspaces.json").read_bytes()
     with pytest.raises(AtlasError) as e:
-        commands.remember("x", file="workspaces.json")
+        fileops.add("workspaces.json", "x")
     assert e.value.code == "bad_file" and (sample / "self" / "workspaces.json").read_bytes() == before
 
 
@@ -67,7 +67,7 @@ def test_unexpected_exception_still_returns_json_error(sample, monkeypatch, caps
 
 
 def test_load_hides_sensitive_lines_and_files(sample):
-    commands.remember("[fact] Salary is 100k [sensitive]", ws="alpha")
+    fileops.add("memory.md", "- [fact] Salary is 100k [sensitive]", ws="alpha")
     hr = sample / "workspaces" / "alpha" / "hr.md"
     hr.write_text("---\ntitle: HR\nsensitive: true\n---\n- [fact] bonus walrus\n", encoding="utf-8")
     res = commands.load("alpha")
@@ -96,15 +96,6 @@ def test_prose_in_archive_is_past_and_headings_are_not_indexed(sample):
     assert commands.search("marimba", ws="alpha")["hits"] == []
     assert [h["state"] for h in commands.search("marimba", ws="alpha", past=True)["hits"]] == ["past"]
     assert commands.search("xylophone", ws="alpha", past=True)["hits"] == []
-
-
-def test_remember_with_src_is_idempotent_across_days(sample, monkeypatch):
-    commands.remember("Vendor is Acme", src="mail:M1", ws="alpha")
-    monkeypatch.setenv("ATLAS_TODAY", "2026-12-23")
-    res = commands.remember("Vendor is Acme", src="mail:M1", ws="alpha")
-    assert res["status"] == "exists"
-    text = (sample / "workspaces" / "alpha" / "memory.md").read_text(encoding="utf-8")
-    assert text.count("Vendor is Acme") == 1
 
 
 def test_add_resolves_relative_path_against_cwd(sample, tmp_path, monkeypatch):

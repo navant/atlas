@@ -27,26 +27,6 @@ def read(p):
 
 # ---------------------------------------------------------------- critical 1: src and section
 
-def test_src_with_password_is_blocked_and_not_written(alpha):
-    with pytest.raises(AtlasError) as e:
-        commands.remember("Budget doc", src=f"url:https://admin:{PW}@x.example.com", ws="alpha")
-    assert e.value.code == "secret_detected" and PW not in e.value.message
-    assert PW not in read(alpha / "memory.md")
-
-
-def test_section_with_secret_or_newline_is_blocked(alpha):
-    with pytest.raises(AtlasError):
-        commands.remember("note", ws="alpha", section=f"password={PW}")
-    with pytest.raises(AtlasError) as e:
-        commands.remember("note", ws="alpha", section="Facts\n- injected line")
-    assert e.value.code == "bad_section"
-    assert "injected" not in read(alpha / "memory.md")
-
-
-def test_connector_ref_with_long_id_is_a_valid_src(alpha):
-    r = commands.remember("Budget approved", src=f"mail:{GRAPH_ID}", ws="alpha")
-    assert r["status"] == "added" and GRAPH_ID in read(alpha / "memory.md")
-
 
 # ---------------------------------------------------------------- critical 2: ledger fields
 
@@ -70,24 +50,6 @@ def test_ledger_accepts_long_graph_ref(alpha):
 
 
 # ---------------------------------------------------------------- important 3: forget and update
-
-def test_delete_and_update_refuse_a_line_that_holds_a_secret(alpha):
-    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-        f.write(f"- db password={PW}Legacy\n")
-    for call in (lambda: commands.forget("db password", ws="alpha"),
-                 lambda: commands.replace("db password", "- db password: rotated", ws="alpha")):
-        with pytest.raises(AtlasError) as e:
-            call()
-        assert e.value.code == "secret_in_file" and PW not in e.value.message
-    assert PW not in read(alpha / "Archive" / "history.md")
-
-
-def test_ambiguous_match_message_redacts_secrets(alpha):
-    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-        f.write(f"- dupe key password={PW}One\n- dupe key two\n")
-    with pytest.raises(AtlasError) as e:
-        commands.forget("dupe key", ws="alpha")
-    assert PW not in e.value.message
 
 
 # ---------------------------------------------------------------- important 4 and 5: detector
@@ -120,24 +82,13 @@ def test_keyed_secret_still_found_inside_src_tail():
 # ---------------------------------------------------------------- important 6: spans keep the label
 
 
-
-
 # ---------------------------------------------------------------- important 7: concurrent edit
-
-
 
 
 # ---------------------------------------------------------------- important 8: store_auto never overwrites
 
 
-
-
 # ---------------------------------------------------------------- important 11 and 12: MCP
-
-
-
-
-
 
 
 # ---------------------------------------------------------------- important 9: Windows blob size

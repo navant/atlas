@@ -12,7 +12,7 @@ COMMANDS = SKILL_DIR / "references" / "commands.md"
 TRIGGERS = ["set up my context", "set up atlas", "new workspace", "remember that", "record decision",
             "what do we know about", "search atlas", "what is related to", "atlas status",
             "undo last cleanup"]
-SECTIONS = ["First run", "Session start", "Flows", "Session end", "Rules", "Gotchas"]
+SECTIONS = ["Which tool", "First run", "Session start", "Flows", "Session end", "Rules", "Gotchas"]
 
 
 def read(p):
@@ -56,7 +56,7 @@ def test_front_matter_has_all_trigger_phrases_and_allowed_tools():
     assert re.search(r"^name: atlas$", fm, re.M)
     for phrase in TRIGGERS:
         assert f'"{phrase}"' in fm, phrase
-    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Read$", fm, re.M)
+    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Bash\(obsidian \*\), Read$", fm, re.M)
 
 
 def test_skill_sections_present_in_order():
@@ -67,7 +67,7 @@ def test_skill_sections_present_in_order():
 def test_first_run_asks_for_exactly_one_folder():
     body = section(read(SKILL), "First run")
     assert "atlas admin status --json" in body
-    assert "atlas create --root" in body
+    assert "atlas admin setup --root" in body
     assert "one folder" in body
 
 
@@ -91,6 +91,13 @@ def test_skill_never_tells_agent_to_edit_files_or_db_by_hand():
     assert re.search(r"Never open `atlas\.db`", text)
     assert "by hand" in section(text, "Rules")
     assert not re.search(r"(?i)sqlite3|edit (the )?(file|memory)\w* directly", text)
+
+
+def test_skill_prefers_obsidian_cli_when_present_and_falls_back_to_atlas():
+    body = section(read(SKILL), "Which tool")
+    assert "obsidian --version" in body
+    assert "not installed" in body and "use `atlas` for everything" in body
+    assert "atlas admin scan" in body
 
 
 def test_commands_md_documents_every_live_cli_command():

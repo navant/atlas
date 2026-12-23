@@ -18,22 +18,22 @@ def test_new_user_flow(tmp_path):
         assert (p.returncode == 0) == ok, p.stdout + p.stderr
         return json.loads(p.stdout)
 
-    assert atlas("create", "--root", str(root), "--workspace", "alpha")["ok"]
+    assert atlas("admin", "setup", "--root", str(root), "--workspace", "alpha")["ok"]
     assert (home / "atlas.db").exists() and not list(root.rglob("atlas.db"))
 
-    assert atlas("add", "[decision] Pick option B", "--src", "mail:M001", "--ws", "alpha")["status"] == "added"
+    assert atlas("create", "Notes/plan.md", "--text", "- [decision] Pick option B", "--ws", "alpha")["status"] == "created"
     [hit] = atlas("search", "option B", "--ws", "alpha")["hits"]
-    assert hit["category"] == "decision" and hit["src"] == "mail:M001"
+    assert hit["category"] == "decision"
 
-    atlas("update", "option B", "[decision] Pick option C", "--src", "mail:M002", "--ws", "alpha")
+    assert atlas("update", "Notes/plan.md", "--text", "- [decision] Pick option C", "--ws", "alpha")["status"] == "updated"
     assert atlas("search", "option B", "--ws", "alpha")["hits"] == []
+    assert "Pick option C" in atlas("fetch", "Notes/plan.md", "--ws", "alpha")["text"]
     [row] = atlas("search", "--history", "--ws", "alpha")["entries"]
-    assert "Pick option B" in row["text"] and row["reason"] == "superseded_by mail:M002"
+    assert row["file"] == "Notes/plan.md" and row["reason"] == "updated by user"
 
     loaded = atlas("fetch", "--ws", "alpha")
-    assert "Pick option C" in loaded["memory"]["text"]
     assert [a["level"] for a in loaded["agents"]] == ["self", "alpha"]
 
     assert atlas("admin", "status")["workspaces"][0]["name"] == "alpha"
-    err = atlas("add", "x", "--ws", "nope", ok=False)
+    err = atlas("add", "x.md", "--text", "x", "--ws", "nope", ok=False)
     assert err["error"] == "workspace_not_found"

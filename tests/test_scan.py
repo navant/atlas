@@ -4,7 +4,7 @@ import json
 import pytest
 
 import conftest
-from atlas_cli import commands, scan
+from atlas_cli import commands, scan, fileops
 from atlas_cli.errors import AtlasError
 
 # ---------------------------------------------------------------- fake values
@@ -193,29 +193,19 @@ def ws(root):
     return root
 
 
-def test_remember_blocks_secret_and_writes_nothing(ws):
+def test_add_blocks_secret_and_writes_nothing(ws):
     mem = ws / "workspaces" / "alpha" / "memory.md"
     before = mem.read_bytes()
     with pytest.raises(AtlasError) as e:
-        commands.remember("[fact] token=" + "hunter2x", ws="alpha")
+        fileops.add("memory.md", "- [fact] token=" + "hunter2x", ws="alpha")
     assert e.value.code == "secret_detected"
     assert mem.read_bytes() == before
 
 
-def test_remember_tags_sensitive_word_line(ws):
-    r = commands.remember("[fact] Pricing agreed", ws="alpha", src="mail:M1")
-    assert "[sensitive]" in r["line"] and r["line"].count("[sensitive]") == 1
-
-
-def test_replace_blocks_secret_in_new_line(ws):
-    commands.remember("[fact] old thing", ws="alpha")
-    mem = ws / "workspaces" / "alpha" / "memory.md"
-    hist = ws / "workspaces" / "alpha" / "Archive" / "history.md"
-    before, hbefore = mem.read_bytes(), hist.read_bytes()
-    with pytest.raises(AtlasError) as e:
-        commands.replace("old thing", "[fact] password=" + "hunter2x", ws="alpha")
-    assert e.value.code == "secret_detected"
-    assert mem.read_bytes() == before and hist.read_bytes() == hbefore
+def test_add_tags_sensitive_word_line(ws):
+    fileops.add("memory.md", "- [fact] Pricing agreed", ws="alpha")
+    text = (ws / "workspaces" / "alpha" / "memory.md").read_text(encoding="utf-8")
+    assert "Pricing agreed [sensitive]" in text and text.count("[sensitive]") == 1
 
 
 # ---------------------------------------------------------------- scan_tree

@@ -25,18 +25,6 @@ def test_search_past_finds_four_sessions_decision(sample):
     assert hit["state"] == "past" and hit["file"].endswith("history.md")
 
 
-def test_replace_review_meeting_matches_spec_history_row(sample, monkeypatch):
-    monkeypatch.setenv("ATLAS_TODAY", "2026-12-10")
-    commands.remember("[decision] Review meeting on 14 Jan. [[Initiative one]]", src="mail:M001", ws="alpha")
-    monkeypatch.setenv("ATLAS_TODAY", "2026-12-22")
-    commands.replace("Review meeting on 14 Jan", "[decision] Review meeting moved to 21 Jan, room conflict. [[Initiative one]]",
-                     src="mail:M009", ws="alpha")
-    rows = commands.show_history(ws="alpha")["entries"]
-    row = next(r for r in rows if "14 Jan" in r["text"])
-    assert (row["started"], row["ended"], row["reason"]) == ("2026-12-10", "2026-12-22", "superseded_by mail:M009")
-    assert "(src: mail:M001)" not in row["text"] and "(src: mail:M001, 2026-12-10)" in row["text"]
-
-
 def test_person_x_is_linked_in_several_files_with_no_page(sample):
     conn = db.connect()
     db.reindex(conn, sample)

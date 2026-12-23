@@ -55,8 +55,8 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 
 ```powershell
 pipx install atlas-context
-atlas create --root <dir>
-atlas create my-workspace
+atlas admin setup --root <dir>
+atlas admin workspace my-workspace
 ```
 
 Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas admin dream` (by hand or on a schedule) to keep the memory in shape.
@@ -344,16 +344,18 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 
 | Command | Does |
 |---|---|
-| `atlas create --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
-| `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
+| `atlas admin setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
+| `atlas admin workspace <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
 | `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
 | `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
 | `atlas search --backlinks <name>` | Everything that links to a thing |
 | `atlas search --tags [--ws]` | Tags in use and their counts |
-| `atlas add <text> --src <ref> [--ws <name>] [--file <name>]` | Adds a line to memory.md, or to another file such as AGENTS.md or me.md (scan runs first) |
-| `atlas update <old> <new> --src <ref>` | Replaces a line, old line to `history.md` |
-| `atlas delete <text>` | Moves a line to `history.md` |
+| `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
+| `atlas create <path> --text <content>` | Writes a new file. Scan runs first. |
+| `atlas add <path> --text <content>` | Appends to a file (creates it if missing). Scan runs first. |
+| `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
+| `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas admin seen <ref>` / `atlas admin record <ref> --summary` | Ledger check and write |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
 | `atlas admin scan` | Finds and fixes secrets and sensitive content |
@@ -427,10 +429,10 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 ## 10. Setup steps
 
 1. Install the `atlas` package.
-2. `atlas create --root <dir>`. Creates Self and `atlas.db`.
+2. `atlas admin setup --root <dir>`. Creates Self and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
-4. Add a workspace: `atlas create alpha --type personal --bot bot-alpha`.
-5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`.
+4. Add a workspace: `atlas admin workspace alpha --type personal --bot bot-alpha`.
+5. Add a team workspace: `atlas admin workspace team-one --type team --path <shared dir> --members member-a,member-b`.
 6. Point each bot at its workspace: add the `atlas` MCP server with `ATLAS_WORKSPACE=alpha`.
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
@@ -680,7 +682,7 @@ allowed-tools: Bash(atlas *), Read
 
 | SKILL.md section | Content |
 |---|---|
-| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
+| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas admin setup --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
 | Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
 | Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |
@@ -701,17 +703,17 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 
 | Flow (user says) | Skill calls | Files | `atlas.db` |
 |---|---|---|---|
-| First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
-| "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
+| First run: "set up my context" | `atlas admin status --json`, then `atlas admin setup --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
+| "New workspace alpha" | `atlas admin workspace alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
 | Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
-| "Remember we chose option B" | `atlas add "[decision] ..." --src <ref> --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
-| Newer source changes a fact | `atlas update "<old>" "<new>" --src <ref>` | Old line to `history.md`, new line written | Old row set to `state = past`, new row added |
+| "Remember we chose option B" | `atlas add memory.md --text "- [decision] ... (src: <ref>, <date>)" --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
+| Newer source changes a fact | `atlas fetch memory.md`, then `atlas update memory.md --text "<full new content>"` | Old version to `Archive\versions\`, new file written | Old row set to `state = past`, new row added |
 | Before reading a connector item | `atlas admin seen <ref> --json` | None | Lookup in `ledger`: unread, changed, or read with summary |
 | After reading it | `atlas admin record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
 | User pastes a token | `atlas add` (blocked) | Nothing written | Nothing stored |
-| Session end, correction found | `atlas add "Never ..." --file AGENTS.md` | Rule added; any replaced rule to `history.md` | `lines` row with category `rule` |
+| Session end, correction found | `atlas add AGENTS.md --text "- Never ..."` | Rule appended | `lines` row with category `rule` |
 | "Atlas status" | `atlas admin status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
 | "Undo last cleanup" | `atlas admin undo <date>` | Lines restored from `history.md` | Affected rows reindexed |
 

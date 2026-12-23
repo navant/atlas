@@ -189,7 +189,8 @@ def test_search_limit(sample):
 
 
 def test_search_unicode_query(sample):
-    commands.remember("[fact] caf\u00e9 au lait", ws="alpha")
+    from atlas_cli import fileops
+    fileops.add("memory.md", "- [fact] caf\u00e9 au lait", ws="alpha")
     assert len(commands.search("CAF\u00c9", ws="alpha")["hits"]) == 1
 
 
