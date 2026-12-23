@@ -11,6 +11,7 @@ import argparse
 import contextlib
 import io
 import json
+import os
 import sys
 
 from atlas_cli import __version__
@@ -87,10 +88,19 @@ def _leaf_spec(path: tuple[str, ...], parser: argparse.ArgumentParser, help_text
     }
 
 
+def _secret_gated(path: tuple[str, ...]) -> bool:
+    """Reading, writing or removing secrets over MCP is off unless the user opts in with ATLAS_MCP_SECRETS=1.
+
+    Otherwise a prompt injection in any connector item could make the model read out a secret.
+    """
+    return (path[:2] == ("admin", "secret") and path[2:] in (("get",), ("set",), ("rm",))
+            and not os.environ.get("ATLAS_MCP_SECRETS"))
+
+
 def _walk(parser: argparse.ArgumentParser, path: tuple[str, ...], help_text: str | None, out: list[dict]) -> None:
     sub = _subparsers_action(parser)
     if sub is None:
-        if path and path not in SKIP_TOOLS:
+        if path and path not in SKIP_TOOLS and not _secret_gated(path):
             out.append(_leaf_spec(path, parser, help_text))
         return
     helps = {a.dest: a.help for a in sub._choices_actions}
@@ -177,9 +187,9 @@ def _argv_for(spec: dict, arguments: dict | None) -> list[str]:
                 flags.append(e["flag"])
         elif e["multi"]:
             for v in vals:
-                flags += [e["flag"], v]
+                flags.append(f"{e['flag']}={v}")  # the = form keeps a value that starts with - from being read as a flag
         else:
-            flags += [e["flag"], vals[0]]
+            flags.append(f"{e['flag']}={vals[0]}")
     if any(p.startswith("-") for p in pos):
         return [*spec["path"], *flags, "--", *pos]
     return [*spec["path"], *pos, *flags]

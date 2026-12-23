@@ -42,7 +42,7 @@ class MemoryBackend:
 
 
 class WindowsBackend:
-    """Windows Credential Manager through ctypes. Target is atlas/<scope>/<name>, blob is UTF-16."""
+    """Windows Credential Manager through ctypes. Target is atlas/<scope>/<name>, blob is UTF-8."""
 
     CRED_TYPE_GENERIC = 1
     CRED_PERSIST_LOCAL_MACHINE = 2
@@ -89,7 +89,7 @@ class WindowsBackend:
         return f"{SERVICE}/{scope}/{name}"
 
     def put(self, scope, name, value):
-        blob = value.encode("utf-16-le")
+        blob = value.encode("utf-8")
         if len(blob) > MAX_BLOB:
             raise AtlasError("secret_too_large",
                              f"This secret is {len(blob)} bytes. Windows Credential Manager allows {MAX_BLOB}.")
@@ -114,7 +114,7 @@ class WindowsBackend:
             raise AtlasError("keychain_error", f"Windows Credential Manager read failed (error {ctypes.get_last_error()}).")
         try:
             c = p.contents
-            return ctypes.string_at(c.CredentialBlob, c.CredentialBlobSize).decode("utf-16-le")
+            return ctypes.string_at(c.CredentialBlob, c.CredentialBlobSize).decode("utf-8")
         finally:
             adv.CredFree(p)
 
@@ -379,7 +379,10 @@ def store_auto(value: str, *, ws: str | None = None) -> str:
         raise AtlasError("empty_secret", "The secret value is empty.")
     scope, be = _scope_and_backend(ws)
     nums = [int(m.group(1)) for n in be.names(scope) if (m := _AUTO_RE.match(n))]
-    name = f"auto-{max(nums, default=0) + 1:04d}"
+    n = max(nums, default=0) + 1
+    while be.get(scope, f"auto-{n:04d}") is not None:  # never overwrite a secret a file may point at
+        n += 1
+    name = f"auto-{n:04d}"
     be.put(scope, name, value)
     return name
 
@@ -400,3 +403,15 @@ def find_auto(value: str, *, ws: str | None = None) -> str | None:
         if _AUTO_RE.match(n) and be.get(scope, n) == value:
             return n
     return None
+
+
+def auto_values(*, ws: str | None = None) -> dict[str, str]:
+    """value -> name for every auto-NNNN secret in this scope. One pass, so callers can look up many values."""
+    scope, be = _scope_and_backend(ws)
+    out: dict[str, str] = {}
+    for n in be.names(scope):
+        if _AUTO_RE.match(n):
+            v = be.get(scope, n)
+            if v is not None:
+                out.setdefault(v, n)
+    return out

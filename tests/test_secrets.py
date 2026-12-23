@@ -168,7 +168,7 @@ def test_windows_keychain_roundtrip_long_and_unicode_value(two, monkeypatch):
 def test_windows_keychain_rejects_over_2560_bytes(two, monkeypatch):
     monkeypatch.setenv("ATLAS_SECRET_BACKEND", "keychain")
     with pytest.raises(AtlasError) as e:
-        secrets.set_secret("atlas-test-big", "x" * 1281, ws="alpha")  # 2562 bytes in UTF-16
+        secrets.set_secret("atlas-test-big", "x" * 2561, ws="alpha")  # 2561 bytes in UTF-8, limit 2560
     assert e.value.code == "secret_too_large"
 
 
@@ -176,7 +176,7 @@ def test_windows_size_limit_checked_before_any_api_call(two, monkeypatch):
     """Runs everywhere: the size rule is enforced by the backend wrapper, not only by Windows."""
     be = secrets.WindowsBackend()
     with pytest.raises(AtlasError) as e:
-        be.put("self", "big", "x" * 1281)
+        be.put("self", "big", "x" * 2561)
     assert e.value.code == "secret_too_large"
 
 

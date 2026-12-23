@@ -205,13 +205,29 @@ def _target_file(root: Path, target: config.Target, file: str) -> Path:
 
 
 def _as_bullet(text: str, src: str | None, target_dir: Path | None = None) -> str:
-    text = scan.check_write(text, target_dir).strip()
+    text = text.strip()
     if not text:
         raise AtlasError("empty_text", "Nothing to write: the text is empty.")
+    if src and re.search(r"[\r\n]", src):
+        raise AtlasError("bad_src", "The source ref must be one line.")
     raw = text if text.startswith("- ") else f"- {text}"
     if src and "(src:" not in raw:
         raw += f" (src: {src}, {files.today()})"
-    return raw
+    return scan.check_write(raw, target_dir)  # scans the text and the source together
+
+
+def _check_section(section: str | None) -> None:
+    if section is None:
+        return
+    if re.search(r"[\r\n]", section):
+        raise AtlasError("bad_section", "The section name must be one line.")
+    scan.check_write(section)
+
+
+def _refuse_secret_line(match: files.Line) -> None:
+    if scan.find_secrets(match.raw):
+        raise AtlasError("secret_in_file", "That line holds a secret. Run `atlas admin scan` first, then try again. "
+                         "Nothing was changed.")
 
 
 def _history_file(target: config.Target) -> Path:
@@ -224,7 +240,7 @@ def _match_line(path: Path, needle: str) -> files.Line:
     if not hits:
         raise AtlasError("line_not_found", f"No line in {path.name} contains: {needle}")
     if len(hits) > 1:
-        shown = "\n".join(f"  {h.raw}" for h in hits)
+        shown = "\n".join(f"  {scan.redact(h.raw)}" for h in hits)
         raise AtlasError("ambiguous_match", f"{len(hits)} lines in {path.name} contain '{needle}'. Be more specific:\n{shown}")
     return hits[0]
 
@@ -239,6 +255,7 @@ def remember(text: str, *, src: str | None = None, ws: str | None = None,
     root = config.get_root()
     target = config.resolve_target(root, ws)
     path = _target_file(root, target, file)
+    _check_section(section)
     raw = _as_bullet(text, src, target.dir)
     known = path.exists() and any(files.strip_src(ln.raw) == files.strip_src(raw)
                                   for _, ln in files.bullet_lines(path))
@@ -255,6 +272,7 @@ def replace(old: str, new: str, *, src: str | None = None, ws: str | None = None
     target = config.resolve_target(root, ws)
     path = _target_file(root, target, file)
     match = _match_line(path, old)
+    _refuse_secret_line(match)
     new_raw = _as_bullet(new, src, target.dir)
     if new_raw == match.raw:
         return {"ok": True, "status": "unchanged", "path": str(path), "old": match.raw, "new": new_raw,
@@ -272,6 +290,7 @@ def forget(text: str, *, ws: str | None = None, file: str = "memory.md") -> dict
     target = config.resolve_target(root, ws)
     path = _target_file(root, target, file)
     match = _match_line(path, text)
+    _refuse_secret_line(match)
     rel = path.relative_to(target.dir.resolve()).as_posix()
     _archive_old(target, rel, match, "forgotten by user")
     files.replace_line(path, match.raw, None)

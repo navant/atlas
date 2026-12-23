@@ -89,13 +89,13 @@ def test_setup_schema_workspace_is_array():
 def test_build_argv_maps_types_and_repeats():
     assert mcp_server.build_argv(tool("atlas_search"), {
         "text": "option B", "past": True, "sensitive": False, "limit": 5, "ws": "alpha"}) == [
-        "search", "option B", "--ws", "alpha", "--past", "--limit", "5"]
+        "search", "option B", "--ws=alpha", "--past", "--limit=5"]
     assert mcp_server.build_argv(tool("atlas_create"), {"root": "/x y", "workspace": ["a", "b"]}) == [
-        "create", "--root", "/x y", "--workspace", "a", "--workspace", "b"]
+        "create", "--root=/x y", "--workspace=a", "--workspace=b"]
     assert mcp_server.build_argv(tool("atlas_admin_status"), {}) == ["admin", "status"]
     # a positional that looks like a flag must not be parsed as one
     argv = mcp_server.build_argv(tool("atlas_add"), {"text": "--src oops", "ws": "alpha"})
-    assert argv == ["add", "--ws", "alpha", "--", "--src oops"]
+    assert argv == ["add", "--ws=alpha", "--", "--src oops"]
 
 
 def test_build_argv_rejects_unknown_and_missing_arguments():

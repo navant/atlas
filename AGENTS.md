@@ -109,3 +109,4 @@ Do not start a phase before the previous one passes its tests.
 - Confirm workspace bots read `self\me.md` (assumed yes, `me.md` only, via `reads_self`).
 - Vector search later: local embedding model only, extra column in `atlas.db`, same files.
 - Relation words start free. Add a suggested list to the template `AGENTS.md` if they drift.
+- Known gaps from the milestone 2 review, not fixed yet: macOS keychain passes the value on argv and may corrupt multi-line values (untested, no Mac); a PEM over 2560 bytes (4096-bit RSA) still cannot be stored on Windows; `atlas admin scan` does not clean ledger `.jsonl` files; `secret:<name>` is trusted without checking the name; large files over 5 MB are skipped by scan without a report; `secret set` overwrites without saying so.

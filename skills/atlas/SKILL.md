@@ -54,7 +54,7 @@ Each flow is one or two CLI calls. Add `--ws <name>` when the work belongs to on
 | A newer source changes a fact | `atlas update "<old text>" "<new line>" --src <ref> --ws alpha` |
 | "Forget that" | `atlas delete "<text that identifies one line>" --ws alpha` |
 | "Record decision X" | `atlas add "[decision] X ..." --src <ref> --ws alpha` |
-| "Store this secret" | Ask for a short name, then `atlas admin secret set <name>`. Put only `secret:<name>` in memory. |
+| "Store this secret" | Ask for a short name. Tell the user to run `atlas admin secret set <name>` in their own terminal (it prompts for the value). Never ask them to paste the value into chat, and never pass it with `--value`. Put only `secret:<name>` in memory. |
 | "Atlas status" | `atlas admin status --json` and report workspaces, sizes, problems |
 | "Undo last cleanup" | `atlas admin undo <date>` (the date of the dreaming run to reverse) |
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
@@ -85,7 +85,7 @@ Store the lesson, never the emotion. A rule or preference that replaces an older
 - **Ledger.** Before you read a connector item, run `atlas admin seen <ref> --json`. If it was read and is unchanged, use the stored summary and skip the read. After you read an item, run `atlas admin record <ref> --summary "<one line>"`. Refs look like `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`.
 - **Never write secrets.** API keys, tokens, passwords, private keys, connection strings, card numbers and government IDs never go into any file or any command argument that writes memory. Store them with `atlas admin secret set <name>` and write only `secret:<name>`. If `atlas add` blocks a write, follow its message.
 - **Sensitive content.** Pay, health, personal contact details, HR, legal and confidential figures may be written, but carry the `[sensitive]` tag. Never copy them into Self or into a team workspace.
-- **Always give a source.** Pass `--src <ref>` on `remember` and `replace` whenever you have one.
+- **Always give a source.** Pass `--src <ref>` on `add` and `update` whenever you have one.
 - **Links and tags.** Add `#tags` and `[[Links]]` that fit, as in `references/formats.md`. A link does not need a page.
 - **Never open `atlas.db` or edit memory files by hand.** Every read and write goes through the `atlas` CLI or the same MCP tool, so files, index, history and scan stay in step. Reading a file the CLI pointed you to is fine.
 - **Nothing old is deleted.** Replaced and forgotten lines go to `Archive/history.md`. Use `atlas update` or `atlas delete`, never a manual delete.

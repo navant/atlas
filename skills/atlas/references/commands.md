@@ -41,6 +41,8 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 | `atlas admin secret rm <name>` | Removes a secret | `atlas_admin_secret_rm` |
 | `atlas admin secret rekey` | Re-encrypts team secrets after a member change | `atlas_admin_secret_rekey` |
 
+Over MCP, `atlas_admin_secret_get`, `_set` and `_rm` are hidden unless the user sets `ATLAS_MCP_SECRETS=1` for the server, so a prompt injection in a connector item cannot read out secrets. `atlas_admin_secret_list` is always available. A value sent through MCP passes through the model, so prefer the user's own terminal for `secret set`.
+
 ## Errors
 
 Failures return `{"ok": false, "error": "<code>", "message": "..."}`. Over MCP the result has `isError: true`. Common codes: `workspace_not_found`, `bad_arguments`, `unknown_tool`, `internal`. Fix the cause named in `message` and retry once.

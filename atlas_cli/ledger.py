@@ -30,6 +30,13 @@ def _check_ref(ref: str) -> str:
     return ref
 
 
+def _clean_field(value: str | None) -> str | None:
+    """Ledger fields other than the summary are metadata. A credential in one is blocked, never stored."""
+    if value is not None and scan.find_secrets(str(value), entropy=False):
+        raise AtlasError("secret_detected", "A ledger field looks like it contains a secret. Nothing was written.")
+    return value
+
+
 def _summary(text: str) -> str:
     text = " ".join(scan.check_write(text or "").split())
     if not text:
@@ -42,6 +49,8 @@ def _summary(text: str) -> str:
 def record(ref: str, summary: str, *, ws: str | None = None, modified: str | None = None,
            hash: str | None = None, by: str | None = None) -> dict:
     _check_ref(ref)
+    for v in (ref, modified, hash, by):
+        _clean_field(v)
     text = _summary(summary)
     root = config.get_root()
     target = config.resolve_target(root, ws)

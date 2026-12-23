@@ -24,7 +24,7 @@ def register_admin(sub, common) -> None:
     s = ssub.add_parser("set", parents=[common], help="store a secret; value from --value or stdin")
     s.add_argument("name")
     ws_opt(s)
-    s.add_argument("--value", help="the value (otherwise read from stdin or prompted)")
+    s.add_argument("--value", help="the value. Avoid: it lands in shell history and the process list. Leave it out to be prompted, or pipe it on stdin")
     s.set_defaults(run=lambda a: _strip(secrets.set_secret(a.name, _read_value(a), ws=a.ws)))
 
     s = ssub.add_parser("get", parents=[common], help="print a secret value")
