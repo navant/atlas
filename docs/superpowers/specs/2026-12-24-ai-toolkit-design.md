@@ -132,7 +132,7 @@ The same rule as `Skills/` today: a workspace and a team workspace see Self's `A
 
 - Reading: `fetch` and `list` read both `Skills/` and `AI-Toolkit/skills/`, so nothing disappears before or without migration.
 - Moving: a one-time command, `atlas admin move-skills`, not part of dream. It shows the planned moves by default and moves only with `--apply`. `atlas admin status` reports levels that still have `Skills/`, so the AI can offer it.
-- It moves `<level>/Skills/<name>/` to `<level>/AI-Toolkit/skills/<name>/`, writes a `toolkit.json` for each, and replaces `"Skills"` with `"AI-Toolkit"` in `atlas.json` `folders`.
+- It moves `<level>/Skills/<name>/` to `<level>/AI-Toolkit/skills/<name>/generic/` (a tool-neutral convention, since an old skill records no tool), writes a `toolkit.json` for each, and replaces `"Skills"` with `"AI-Toolkit"` in `atlas.json` `folders`.
 - Team workspaces are moved only when named with `--ws`, because others share them.
 - A name that already exists in `AI-Toolkit/skills/` is skipped and reported, never overwritten.
 - Undo: `atlas admin move-skills --undo` moves the folders back and restores `folders`, from a record the move writes to `.atlas/`. `atlas admin undo` stays as it is.
