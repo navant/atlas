@@ -30,9 +30,6 @@ CREATE TABLE IF NOT EXISTS links (
 CREATE INDEX IF NOT EXISTS links_from ON links(from_file);
 CREATE INDEX IF NOT EXISTS links_target ON links(target_name);
 CREATE VIRTUAL TABLE IF NOT EXISTS text_fts USING fts5(text);
-CREATE TABLE IF NOT EXISTS ledger (
-  ref TEXT, workspace TEXT, person TEXT, modified TEXT, hash TEXT, read_at TEXT, read_by TEXT, summary TEXT);
-CREATE TABLE IF NOT EXISTS ledger_files (path TEXT PRIMARY KEY, modified INTEGER, size INTEGER);
 CREATE TABLE IF NOT EXISTS hits (line_id INTEGER, used_at REAL);
 """
 
@@ -189,75 +186,8 @@ def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None, forc
             for (path,) in conn.execute("select path from files").fetchall():
                 if path not in seen:
                     removed += _remove_if_known(conn, path)
-            _ingest_ledgers(conn, units)
         _resolve_links(conn)
     return {"files": changed, "removed": removed}
-
-
-def _ledger_rows(path: Path):
-    """Valid ledger rows of one .jsonl file. Corrupt or half-written lines are skipped."""
-    try:
-        data = path.read_bytes().decode("utf-8", errors="replace")
-    except OSError:
-        return
-    for line in data.split("\n"):
-        line = line.strip()
-        if not line:
-            continue
-        try:
-            obj = json.loads(line)
-        except ValueError:
-            continue
-        if not isinstance(obj, dict) or not isinstance(obj.get("ref"), str) or not obj["ref"]:
-            continue
-        def val(k):
-            v = obj.get(k)
-            return None if v is None else str(v)
-        yield (obj["ref"], val("modified"), val("hash"), val("read_at"), val("read_by"), val("summary"))
-
-
-def _ingest_ledger_file(conn, path: Path, level: str) -> None:
-    conn.execute("delete from ledger where workspace=? and person=?", (level, path.stem))
-    conn.executemany(
-        "insert into ledger (ref, workspace, person, modified, hash, read_at, read_by, summary)"
-        " values (?,?,?,?,?,?,?,?)",
-        [(r[0], level, path.stem, *r[1:]) for r in _ledger_rows(path)])
-
-
-def reindex_ledgers(conn: sqlite3.Connection, root: Path) -> None:
-    with conn:
-        _ingest_ledgers(conn, _units(root))
-
-
-def _ingest_ledgers(conn, units) -> None:
-    """Derive ledger rows from every .atlas/ledger/*.jsonl. Files stay the truth."""
-    present: dict[str, tuple[str, str]] = {}
-    for level, _n, _t, d, _b in units:
-        ld = d / ".atlas" / "ledger"
-        if not ld.is_dir():
-            continue
-        for p in sorted(ld.glob("*.jsonl")):
-            present[str(p)] = (level, p.stem)
-            try:
-                st = p.stat()
-            except OSError:
-                continue
-            row = conn.execute("select modified, size from ledger_files where path=?", (str(p),)).fetchone()
-            if row and row["modified"] == st.st_mtime_ns and row["size"] == st.st_size:
-                continue
-            _ingest_ledger_file(conn, p, level)
-            conn.execute("insert or replace into ledger_files values (?,?,?)", (str(p), st.st_mtime_ns, st.st_size))
-    by_dir = {str(d / ".atlas" / "ledger"): level for level, _n, _t, d, _b in units}
-    for (path,) in conn.execute("select path from ledger_files").fetchall():
-        if path in present:
-            continue
-        p = Path(path)
-        level = by_dir.get(str(p.parent))
-        if level is not None:
-            conn.execute("delete from ledger where workspace=? and person=?", (level, p.stem))
-        conn.execute("delete from ledger_files where path=?", (path,))
-    known = [level for level, *_ in units]
-    conn.execute(f"delete from ledger where workspace not in ({','.join('?' * len(known))})", known)
 
 
 def _maybe_index(conn, path: Path, level: str, unit_dir: Path, force: bool = False) -> int:

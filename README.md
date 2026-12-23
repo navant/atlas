@@ -26,7 +26,7 @@ atlas create my-workspace
 | `atlas search <text>` | Search memory (`--past` includes old files; `--tags`, `--history`, `--backlinks`, `--related` for the rest) |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server for other AI tools |
-| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
+| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan` |
 
 File content comes from `--text` or stdin. If the Obsidian CLI is installed, the skill uses it for reading and writing notes and falls back to `atlas` when it is not. Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
 

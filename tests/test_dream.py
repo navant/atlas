@@ -97,17 +97,6 @@ def test_conflict_copy_merged_and_moved(alpha):
     assert list((alpha / "Archive" / "conflicts").iterdir())
 
 
-def test_old_ledger_rows_archived(alpha):
-    led = alpha / ".atlas" / "ledger"
-    led.mkdir(parents=True, exist_ok=True)
-    old = {"ref": "mail:A", "read_at": "2025-01-05T10:00:00Z", "summary": "old"}
-    new = {"ref": "mail:B", "read_at": "2026-12-20T10:00:00Z", "summary": "new"}
-    (led / "me.jsonl").write_text(json.dumps(old) + "\n" + json.dumps(new) + "\n")
-    dream.dream(ws="alpha")
-    assert "mail:A" not in read(led / "me.jsonl") and "mail:B" in read(led / "me.jsonl")
-    assert "mail:A" in read(alpha / "Archive" / "ledger-2025.jsonl")
-
-
 # ---------------------------------------------------------------- links and tags
 
 def test_front_matter_added(alpha):
@@ -154,7 +143,7 @@ def test_link_to_me_stays_for_personal_workspace(alpha):
     assert "[[me]]" in read(alpha / "memory.md")
 
 
-# ---------------------------------------------------------------- overflow and stale
+# ---------------------------------------------------------------- overflow
 
 def test_overflow_moves_largest_subject(alpha):
     rows = "".join(f"- [fact] Topic fact number {i}. [[Big topic]]\n" for i in range(40))
@@ -167,18 +156,6 @@ def test_overflow_moves_largest_subject(alpha):
     mem = read(alpha / "memory.md")
     assert "Topic fact number" not in mem
     assert "[pointer] Big topic: 40 lines moved to [[Big topic]]" in mem
-
-
-def test_stale_lines_tagged_recheck(alpha):
-    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-        f.write("- [status] Old status line. (src: chat:C1, 2026-12-01)\n"
-                "- [status] Fresh status. (src: chat:C2, 2026-12-21)\n"
-                "- [role] Old role. (src: meeting:K1, 2026-12-01)\n")
-    dream.dream(ws="alpha")
-    text = read(alpha / "memory.md")
-    assert "Old status line. [recheck] (src: chat:C1, 2026-12-01)" in text
-    assert "Fresh status. (src" in text
-    assert "Old role. (src" in text  # roles only go stale after 90 days
 
 
 # ---------------------------------------------------------------- dry run and undo

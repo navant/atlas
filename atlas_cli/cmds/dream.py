@@ -18,11 +18,10 @@ def _index(a) -> dict:
 
 
 def register_admin(admin, common) -> None:
-    s = admin.add_parser("dream", parents=[common], help="run every upkeep step (clean, link, tag, overflow, stale)")
+    s = admin.add_parser("dream", parents=[common], help="run upkeep: index, scan, clean, links and tags, overflow")
     ws_opt(s)
-    s.add_argument("--no-consolidate", action="store_true", help="skip the optional AI step")
     s.add_argument("--dry-run", action="store_true", help="report what would change, change nothing")
-    s.set_defaults(run=lambda a: dream.dream(ws=a.ws, dry_run=a.dry_run, consolidate=not a.no_consolidate))
+    s.set_defaults(run=lambda a: dream.dream(ws=a.ws, dry_run=a.dry_run))
 
     s = admin.add_parser("undo", parents=[common], help="restore lines dreaming moved to history on a date")
     s.add_argument("date", help="YYYY-MM-DD")

@@ -31,12 +31,10 @@ Every write is scanned first. A secret blocks it (nothing is written). A line wi
 | Command | Does | MCP tool |
 |---|---|---|
 | `atlas admin status` | Workspaces, sizes, problems | `atlas_admin_status` |
-| `atlas admin dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step: lock, index, scan, clean, links and tags, overflow, stale mark, log. Atlas never schedules it. | `atlas_admin_dream` |
+| `atlas admin dream [--ws <name>] [--dry-run]` | Runs dreaming: lock, index, scan (report only), clean duplicates and conflict copies, links and tags, overflow, log. Atlas never schedules it. | `atlas_admin_dream` |
 | `atlas admin undo <date>` | Restores lines dreaming moved to history on that date (YYYY-MM-DD) | `atlas_admin_undo` |
 | `atlas admin index [--force]` | Refreshes the local search index | `atlas_admin_index` |
 | `atlas admin scan [--dry-run]` | Reports secrets in existing files (never changes or prints them) and tags sensitive lines | `atlas_admin_scan` |
-| `atlas admin seen <ref>` | Was this connector item already read: unread, changed, or read with summary | `atlas_admin_seen` |
-| `atlas admin record <ref> --summary "<one line>"` | Records that an item was read, with a one-line summary | `atlas_admin_record` |
 
 ## Errors
 

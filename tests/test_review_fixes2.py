@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from atlas_cli import commands, ledger, scan
+from atlas_cli import commands, scan
 from atlas_cli.errors import AtlasError
 
 PW = "hunter2" + "Xq9"
@@ -26,27 +26,6 @@ def read(p):
 
 
 # ---------------------------------------------------------------- critical 1: src and section
-
-
-# ---------------------------------------------------------------- critical 2: ledger fields
-
-@pytest.mark.parametrize("field,value", [
-    ("hash", f"password={PW}"), ("by", f"token={PW}"), ("modified", f"password={PW}")])
-def test_ledger_fields_with_secrets_are_blocked(alpha, field, value):
-    with pytest.raises(AtlasError) as e:
-        ledger.record("mail:M1", "ok", ws="alpha", **{field: value})
-    assert e.value.code == "secret_detected" and PW not in e.value.message
-
-
-def test_ledger_ref_with_password_is_blocked(alpha):
-    with pytest.raises(AtlasError):
-        ledger.record(f"url:https://u:{PW}@h.example.com", "ok", ws="alpha")
-    assert not list((alpha / ".atlas").glob("ledger/*.jsonl")) or PW not in "".join(
-        read(p) for p in (alpha / ".atlas").glob("ledger/*.jsonl"))
-
-
-def test_ledger_accepts_long_graph_ref(alpha):
-    assert ledger.record(f"mail:{GRAPH_ID}", "fine", ws="alpha")["ok"]
 
 
 # ---------------------------------------------------------------- important 3: forget and update

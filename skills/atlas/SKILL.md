@@ -22,7 +22,7 @@ Pick once per session, then stay with it.
 1. Run `obsidian --version`. If it works and the memory folder is an Obsidian vault, use the Obsidian CLI to read, create, append to and search notes. It keeps links and the open app in sync. Check `obsidian help` for the exact commands. Do not guess flags.
 2. If `obsidian` is not installed, or it fails, or the folder is not a vault: use `atlas` for everything. Do not stop and do not ask the user to install it.
 3. Whichever tool writes, the same rules apply: no secrets, `[sensitive]` tags, the formats in `references/formats.md`. The Obsidian CLI does not check for secrets. After you write with it, run `atlas admin scan` and fix what it reports.
-4. These always go through `atlas`, because only Atlas has them: session start (`atlas fetch`), `--past`, `--related` and `--backlinks` search, the ledger (`admin seen`, `admin record`), `archive`, `admin dream` and `admin undo`.
+4. These always go through `atlas`, because only Atlas has them: session start (`atlas fetch`), `--past`, `--related` and `--backlinks` search, `archive`, `admin dream` and `admin undo`.
 
 ## First run
 
@@ -94,7 +94,7 @@ Use `atlas add <file> --text "<line>"`. Store the lesson, never the emotion. A r
 
 - **The memory bar.** Write only if a decision was made, or a fact will matter in a month and is not quick to find in a connector, or the user says "remember this". Otherwise write nothing. No daily notes, no page per thing.
 - **Connector first.** Memory supplements mail, chat, meetings, files, tickets and calendar. Before you answer about a date or a status from a memory line older than 7 days, check the live connector. The limit is 90 days for roles and people. If the connector disagrees, the connector wins: update the file with the new fact and its source.
-- **Ledger.** Before you read a connector item, run `atlas admin seen <ref> --json`. If it was read and is unchanged, use the stored summary and skip the read. After you read an item, run `atlas admin record <ref> --summary "<one line>"`. Refs look like `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`.
+- **Sources.** Every memory line ends with `(src: <ref>, <date>)`. Refs look like `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`.
 - **Never write secrets.** API keys, tokens, passwords, private keys, connection strings, card numbers and government IDs never go into any file. Atlas blocks a write that holds one. If a write is blocked, do not retry with the value changed. Tell the user to keep it in their password manager and write what it is for instead (for example "the ticket system token lives in the password manager").
 - **Sensitive content.** Pay, health, personal contact details, HR, legal and confidential figures may be written, but carry the `[sensitive]` tag. Atlas adds it for the words the user listed. Never copy them into Self or into a team workspace.
 - **Give a source.** End a fact line with `(src: <ref>, <date>)` whenever you have one.

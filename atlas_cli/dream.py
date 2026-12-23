@@ -1,11 +1,12 @@
-"""Dreaming: the one upkeep step. Steps 1 to 6 and 8 are plain scripts, no AI.
+"""Dreaming: the one upkeep step. Plain scripts, no AI.
+
+Steps: lock, index, scan (report only), clean, links and tags, overflow, log and unlock.
 
 Every removal goes to Archive/history.md first, so `undo` can bring it back.
-Atlas never schedules this itself. The user runs `atlas dream` or schedules it.
+Atlas never schedules this itself. The user runs `atlas admin dream` or schedules it.
 """
 from __future__ import annotations
 
-import datetime
 import getpass
 import json
 import os
@@ -20,16 +21,13 @@ from atlas_cli import commands, config, db, files, scan
 from atlas_cli.errors import AtlasError
 
 LOCK_TTL = 3 * 3600
-LEDGER_DAYS = 180
 LIMITS = {"memory.md": 150, "brief.md": 30, "me.md": 80}
-STALE_DAYS = {"date": 7, "status": 7, "role": 90, "person": 90, "people": 90}
 _CONFLICT = [re.compile(r"^(?P<base>.+?) \(\d+\)\.md$", re.I),
              re.compile(r"^(?P<base>.+?)-conflict-.*\.md$", re.I),
              re.compile(r"^(?P<base>.+?) \([^)]*conflict[^)]*\)\.md$", re.I)]
 _LINK = re.compile(r"\[\[([^\]|#]+)(#[^\]|]*)?(\|([^\]]*))?\]\]")
 _TAG = re.compile(r"(?<![\w#/&])#([A-Za-z][\w-]*)")
-_PROTECT = re.compile(r"\[\[.*?\]\]|`[^`]*`|\S*://\S*|secret:\S+|\(src: [^)]*\)|\[[^\]]*\]")
-_TRAIL_DATE = re.compile(r"\((\d{4}-\d{2}-\d{2})\)\s*$")
+_PROTECT = re.compile(r"\[\[.*?\]\]|`[^`]*`|\S*://\S*|\(src: [^)]*\)|\[[^\]]*\]")
 _BAD_NAME = re.compile(r"[^\w .-]+")
 
 
@@ -39,10 +37,6 @@ def _machine() -> str:
 
 def _person() -> str:
     return os.environ.get("ATLAS_PERSON") or getpass.getuser() or ""
-
-
-def _today() -> datetime.date:
-    return datetime.date.fromisoformat(files.today())
 
 
 # ---------------------------------------------------------------- lock
@@ -204,44 +198,6 @@ def _conflicts(u: _Unit) -> None:
         u.counts["conflict_copies"] += 1
         u.counts["conflict_lines_merged"] += added
 
-
-def _old_ledger_rows(u: _Unit) -> None:
-    cutoff = (_today() - datetime.timedelta(days=LEDGER_DAYS)).isoformat()
-    for p in sorted((u.base / ".atlas" / "ledger").glob("*.jsonl")):
-        try:
-            data = p.read_bytes().decode("utf-8", errors="replace")
-        except OSError:
-            continue
-        keep, moved = [], defaultdict(list)
-        for ln in data.split("\n"):
-            if not ln.strip():
-                continue
-            try:
-                row = json.loads(ln)
-                when = str(row.get("read_at", ""))[:10]
-            except (ValueError, AttributeError):
-                keep.append(ln)
-                continue
-            if re.fullmatch(r"\d{4}-\d{2}-\d{2}", when) and when < cutoff:
-                moved[when[:4]].append(ln)
-            else:
-                keep.append(ln)
-        if not moved:
-            continue
-        u.counts["ledger_rows_archived"] += sum(len(v) for v in moved.values())
-        if u.dry:
-            continue
-        for year, rows in moved.items():
-            dest = u.base / "Archive" / f"ledger-{year}.jsonl"
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            with open(dest, "ab") as f:
-                f.write(("\n".join(rows) + "\n").encode("utf-8"))
-        tmp = p.with_name(p.name + ".atlas-tmp")
-        tmp.write_bytes((("\n".join(keep) + "\n") if keep else "").encode("utf-8"))
-        os.replace(tmp, p)
-
-
-# ---------------------------------------------------------------- step 4b: links and tags
 
 def _names(u: _Unit) -> dict[str, str]:
     """lowercase title or alias -> display title, for every file in the unit."""
@@ -471,45 +427,6 @@ def _overflow(u: _Unit) -> None:
                 break
 
 
-# ---------------------------------------------------------------- step 6: stale mark
-
-def _stale(u: _Unit) -> None:
-    today = _today()
-    for p in u.md_files():
-        if _skip_prose(p):
-            continue
-        got = u.read(p)
-        if not got:
-            continue
-        text, nl = got
-        lines = text.split("\n")
-        changed = 0
-        for i in range(files.fm_end(lines), len(lines)):
-            ln = files.parse_line(lines[i]) if _is_bullet(lines[i]) else None
-            if not ln or "[recheck]" in ln.raw or not ln.category:
-                continue
-            limit = STALE_DAYS.get(ln.category.lower())
-            when = ln.date
-            if not when and (m := _TRAIL_DATE.search(ln.raw)):
-                when = m.group(1)
-            if not limit or not when:
-                continue
-            try:
-                age = (today - datetime.date.fromisoformat(when)).days
-            except ValueError:
-                continue
-            if age > limit:
-                tail = scan._SRC_TAIL.search(ln.raw)
-                lines[i] = (ln.raw[:tail.start()] + " [recheck] " + ln.raw[tail.start():].lstrip()
-                            if tail else ln.raw.rstrip() + " [recheck]")
-                changed += 1
-        if changed:
-            u.write(p, "\n".join(lines), nl)
-            u.counts["marked_recheck"] += changed
-
-
-# ---------------------------------------------------------------- the run
-
 def _units(root: Path, ws: str | None):
     return scan._units(root, ws)
 
@@ -523,7 +440,7 @@ def _runner_ok(target: config.Target) -> str | None:
     return None
 
 
-def dream(*, ws: str | None = None, dry_run: bool = False, consolidate: bool = True) -> dict:
+def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
     root = config.get_root()
     units = _units(root, ws)
     wss = {w.name: w for w in config.load_workspaces(root)}
@@ -572,9 +489,7 @@ def dream(*, ws: str | None = None, dry_run: bool = False, consolidate: bool = T
             u.counts["sensitive_tagged"] = len(sc["tagged"])
             _dedupe(u)
             _conflicts(u)
-            _old_ledger_rows(u)
-            say(f"clean: {u.counts['duplicates']} duplicates, {u.counts['conflict_copies']} conflict copies merged, "
-                f"{u.counts['ledger_rows_archived']} old ledger rows archived")
+            say(f"clean: {u.counts['duplicates']} duplicates, {u.counts['conflict_copies']} conflict copies merged")
             _front_matter(u)
             own = _names(u)
             elsewhere = {n for k, v in all_names.items() if k != name for n in v} - set(own)
@@ -587,8 +502,6 @@ def dream(*, ws: str | None = None, dry_run: bool = False, consolidate: bool = T
                 f"{u.counts['front_matter_added']} front matter fixes")
             _overflow(u)
             say(f"overflow: {u.counts['overflow_lines_moved']} lines moved")
-            _stale(u)
-            say(f"stale: {u.counts['marked_recheck']} lines tagged [recheck]")
             for n in u.notes:
                 say(f"note: {n}")
             results[name] = {"status": "done", "counts": dict(u.counts)}
@@ -601,7 +514,6 @@ def dream(*, ws: str | None = None, dry_run: bool = False, consolidate: bool = T
             db.reindex(conn, root)
         finally:
             conn.close()
-    say("consolidate: not available yet" if consolidate else "consolidate: off")
     say("done" + (" (dry run, nothing changed)" if dry_run else ", unlocked"))
     log_path = None
     if not dry_run:

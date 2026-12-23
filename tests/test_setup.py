@@ -12,7 +12,7 @@ def test_setup_creates_self_layout_and_db(root, atlas_env):
     res = commands.setup(root)
     s = root / "self"
     for rel in ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "CLAUDE.md",
-                "Archive/history.md", ".atlas/ledger"]:
+                "Archive/history.md", ".atlas"]:
         assert (s / rel).exists(), rel
     assert (atlas_env / "atlas.db").exists()
     assert not list(root.rglob("atlas.db"))
@@ -55,7 +55,7 @@ def test_add_personal_creates_five_fixed_items(root):
     cfg = json.loads((d / "workspace.json").read_text(encoding="utf-8"))
     assert cfg["type"] == "personal" and cfg["bot"] == "bot-alpha" and cfg["reads_self"] == ["me.md"]
     assert cfg["limits"] == {"memory_lines": 150, "brief_lines": 30}
-    assert cfg["stale_days"] == {"status": 7, "roles": 90}
+    assert "stale_days" not in cfg
     assert res["path"] == str(d)
 
 

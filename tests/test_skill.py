@@ -80,9 +80,9 @@ def test_session_start_and_end_follow_the_spec():
         assert fragment in end, fragment
 
 
-def test_rules_cover_memory_bar_connector_first_and_ledger():
+def test_rules_cover_memory_bar_and_connector_first():
     rules = section(read(SKILL), "Rules")
-    for fragment in ("7 days", "90 days", "atlas admin seen", "atlas admin record", "atlas.db"):
+    for fragment in ("7 days", "90 days", "atlas.db"):
         assert fragment in rules, fragment
 
 
@@ -114,7 +114,7 @@ def test_commands_md_mentions_mcp_tool_names():
 
 def test_commands_md_lists_admin_and_search_modes():
     text = read(COMMANDS)
-    for fragment in ("atlas admin seen", "atlas admin record", "atlas search --tags", "atlas search --backlinks",
+    for fragment in ("atlas search --tags", "atlas search --backlinks",
                      "atlas search --related", "atlas search --history", "atlas admin scan", "atlas admin dream", "atlas admin undo",
                      "atlas admin index"):
         assert fragment in text, fragment

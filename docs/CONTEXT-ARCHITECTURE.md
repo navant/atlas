@@ -20,13 +20,12 @@ Sync the folder with any drive if you want it on more than one machine. The inde
 
 ### The problem
 
-Every AI tool starts from zero. You explain the same background again and again. Each tool reads the same emails and files again, which wastes tokens. Notes pile up until nobody can find anything, and secrets end up in plain text.
+Every AI tool starts from zero. You explain the same background again and again. Notes pile up until nobody can find anything, and secrets end up in plain text.
 
 ### What Atlas does
 
 - **Remembers what matters.** It keeps key facts, decisions and your preferences, and skips everything else.
 - **Shares memory across tools.** Claude, a chat bot and a coding agent all read and write the same memory.
-- **Never reads twice.** If one tool already read an email or file, the others reuse that summary.
 - **Trusts the source.** Your connectors stay the truth. When a newer email changes a fact, the memory updates and the old version goes to Archive.
 - **Learns from corrections.** Correct a bot once, and it becomes a rule every bot follows.
 - **Looks after itself.** When it dreams, it cleans, shortens and links your memory. Nothing is lost and there's nothing to approve.
@@ -86,7 +85,7 @@ The rest of this document is the detailed design.
 
 | Level | What it is | Who uses it | Sees |
 |---|---|---|---|
-| **Self** | You, everything. Consolidates and links all levels. | You and your main assistant | Self plus every workspace |
+| **Self** | You, everything. Brings together and links all levels. | You and your main assistant | Self plus every workspace |
 | **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md`, `self\AGENTS.md` and `self\Skills\` |
 | **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself, plus `self\AGENTS.md` and `self\Skills\` (rules and methods only, never `me.md` or `memory.md`) |
 
@@ -115,8 +114,6 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- history.md           [FIXED]  every replaced or removed line
 |   |   +-- <finished things moved here whole>
 |   +-- .atlas\                    [FIXED]
-|       +-- ledger\<person>.jsonl         connector items already read
-|       +-- secrets\                      encrypted shared secrets (if any)
 |       +-- lock                          present only while dreaming runs
 |
 +-- workspaces\
@@ -133,7 +130,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- Areas\ Resources\    [FREE]
 |   |   +-- Archive\             [FIXED]
 |   |   |   +-- history.md       [FIXED]
-|   |   +-- .atlas\                [FIXED]  ledger\, secrets\, lock
+|   |   +-- .atlas\                [FIXED]  lock
 |   |
 |   +-- beta\ ...                             another workspace, same fixed elements
 |
@@ -144,13 +141,11 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
         +-- memory.md            [FIXED]
         +-- Skills\  Initiatives\  ...
         +-- Archive\history.md   [FIXED]
-        +-- .atlas\                [FIXED]
-            +-- ledger\member-a.jsonl     one ledger file per member, no write conflicts
-            +-- ledger\member-b.jsonl
+        +-- .atlas\                [FIXED]  lock
 
 <local app data>\atlas\                         LOCAL ONLY, never synced
 +-- atlas.db                                    SQLite cache for all levels
-+-- config.json                               machine settings (paths, optional AI command)
++-- config.json                               machine settings (paths)
 +-- logs\dream-<date>.log                     what dreaming did
 ```
 
@@ -172,7 +167,7 @@ Team workspaces can live on a different drive. `self\workspaces.json` records ea
 | `Archive\history.md` | Every replaced or removed line, with date and source | Anything old |
 | Connectors | Messages, chats, meetings, files | Everything else stays there |
 
-**Bar for writing a memory line:** a decision was made, or a fact will matter in a month and cannot be found quickly in a connector, or you say "remember this". Otherwise nothing is written; the ledger just records that the item was read.
+**Bar for writing a memory line:** a decision was made, or a fact will matter in a month and cannot be found quickly in a connector, or you say "remember this". Otherwise nothing is written.
 
 **AGENTS.md layering:** Self's rules apply everywhere, then the workspace's rules. If they conflict, the workspace rule wins in that workspace. Setup writes a one-line `CLAUDE.md` pointing to `AGENTS.md` for tools that look for that name.
 
@@ -190,7 +185,7 @@ The emotion itself is not stored. Its lesson becomes a rule, a preference, or a 
 
 **When capture happens:** at session end (a `Stop` hook where the tool supports one, or an `AGENTS.md` rule otherwise), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A replaced rule or preference goes to `history.md` as usual.
 
-This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors plus the ledger cover everything else.
+This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors cover everything else.
 
 ### 3.2 Links and tags
 
@@ -257,12 +252,11 @@ Archive is never loaded at session start and is skipped by default search. It is
 
 ---
 
-## 5. Connector first, and the ledger
+## 5. Connector first
 
-1. Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than its limit: **7 days** for dates and status, **90 days** for roles and people.
+1. Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than **7 days** (dates and status) or **90 days** (roles and people).
 2. If the connector disagrees, the connector wins. The memory line is replaced and the old one goes to `history.md`.
-3. Before reading a connector item, the bot runs `atlas admin seen <ref>`. If it was already read and unchanged, it uses the stored summary and does not read it again. This saves tokens across every tool.
-4. After reading, the bot runs `atlas admin record <ref>` with a one-line summary.
+3. The bot reads connector items directly. Atlas keeps no record of what was read.
 
 **Source ref format:** `<connector>:<id>`, for example `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`. Each connector plugin picks its own prefix.
 
@@ -276,7 +270,7 @@ Archive is never loaded at session start and is skipped by default search. It is
 
 | Class | Examples | Rule |
 |---|---|---|
-| **Secret** | API keys, tokens, passwords, private keys, connection strings, card numbers, government IDs | Never written to any Markdown file, ledger, history or `atlas.db`. Atlas blocks the write. Keep the value in your password manager and write where it lives instead. |
+| **Secret** | API keys, tokens, passwords, private keys, connection strings, card numbers, government IDs | Never written to any Markdown file, history or `atlas.db`. Atlas blocks the write. Keep the value in your password manager and write where it lives instead. |
 | **Sensitive** | Compensation, health, personal contact details, HR, legal, confidential figures | Allowed in Markdown, but tagged `[sensitive]`. Restricted as below. |
 
 ### 6.2 No secret store in v1
@@ -285,7 +279,7 @@ Atlas v1 does not store secrets. There is no keychain, no `age` encryption and n
 
 ### 6.3 Detection: `atlas admin scan`
 
-Runs on every write (`remember`, `replace`, `record`) and during dreaming over all files.
+Runs on every write (`add`, `update`) and during dreaming over all files.
 
 | Check | Detects |
 |---|---|
@@ -310,7 +304,6 @@ Runs on every write (`remember`, `replace`, `record`) and during dreaming over a
 ### 6.5 Storage protection
 
 - `atlas.db` lives in local app data, protected by your OS profile, never synced. It holds no secrets. Sensitive lines are kept in its `lines` table only, never in `text_fts`, so `--sensitive` search works on this machine.
-- Ledger summaries go through `atlas admin scan` before they are saved.
 - Optional: full-disk encryption (BitLocker or FileVault).
 
 ---
@@ -327,7 +320,6 @@ One file per machine. Indexes Self plus every workspace in `self\workspaces.json
 | `tags` | tag, file, line_id (null for front matter tags) |
 | `links` | from_file, from_line, relation, target_name, target_file (null if no page), workspace |
 | `text_fts` | FTS5 over file text and current lines, excluding sensitive |
-| `ledger` | ref, workspace, person, modified, hash, read_at, read_by, summary |
 | `hits` | line_id, used_at (how often a line is used) |
 
 **Freshness:** before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete `atlas.db` and it rebuilds on the next command.
@@ -355,11 +347,10 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas add <path> --text <content>` | Appends to a file (creates it if missing). Scan runs first. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
-| `atlas admin seen <ref>` / `atlas admin record <ref> --summary` | Ledger check and write |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
 | `atlas admin scan` | Finds and fixes secrets and sensitive content |
 | `atlas admin index` | Reindexes changed files |
-| `atlas admin dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step (section 9) |
+| `atlas admin dream [--ws <name>] [--dry-run]` | Runs every dreaming step (section 9) |
 | `atlas admin undo <date>` | Restores lines dreaming moved to `history.md` on that date |
 | `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
 
@@ -374,40 +365,12 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
-| 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, moves ledger rows older than 180 days to `Archive\ledger-<year>.jsonl` |
-| 4b | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
-| 5 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
-| 6 | **Stale mark** | Lines past their limit (7 or 90 days) get a `[recheck]` tag, so the next bot that uses the line checks the connector first |
-| 7 | **Consolidate** (optional) | AI step, see below |
-| 8 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
+| 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file |
+| 5 | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
+| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
+| 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
-Steps 1 to 6 are plain scripts and need no AI.
-
-### Consolidate step (optional, applied directly)
-
-The purpose is to keep memory short without losing context. It is off if no AI command is set in `config.json` (`ai_cmd`, any CLI model or a local model), or with `--no-consolidate`.
-
-Input: the current `memory.md` and `brief.md` files, today's ledger summaries, and `hits` counts.
-
-It may do only these things, and applies them directly:
-
-| Action | Example |
-|---|---|
-| Merge | Two lines that say the same thing become one, keeping both sources, tags and links |
-| Link | Adds a missing `[[link]]` or relation where a line clearly refers to a known thing |
-| Rewrite shorter | A long line becomes one clear line, same facts |
-| Replace | A newer ledger summary contradicts a line; the newer source wins |
-| Retire | A line not used in 90 days and marked done moves to `history.md` |
-| Update brief | Status and Next lines refreshed from today's ledger summaries |
-| Archive | An initiative marked done with no change in 60 days moves to `Archive\` |
-
-**Guards, so no context is lost:**
-- Every removed or rewritten line is written to `history.md` first.
-- It may not remove more than 25 percent of any file in one run.
-- It never adds new facts that are not in a file or a ledger summary.
-- It never touches `AGENTS.md`, `[sensitive]` lines, or `secret:` references.
-- It never copies anything across levels.
-- If the result fails a check (line count, scan, guards), the run is discarded and the files stay as they were.
+Every step is a plain script and needs no AI.
 
 ### Running dreaming
 
@@ -460,7 +423,6 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
   "bot": "bot-alpha",
   "reads_self": ["me.md"],
   "limits": { "memory_lines": 150, "brief_lines": 30 },
-  "stale_days": { "status": 7, "roles": 90 },
   "sensitive_words": ["pricing", "margin", "salary"]
 }
 ```
@@ -482,8 +444,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 ```markdown
 # Rules for every bot
 
-- Check the connector before answering about any date or status older than 7 days, or any line tagged [recheck].
-- Run `atlas admin seen` before reading a connector item and `atlas admin record` after.
+- Check the connector before answering about any date or status older than 7 days.
 - Write a memory line only for a decision, a fact that matters in a month, or "remember this".
 - Never write secrets. Keep them in your password manager.
 - Never copy anything from Self or a personal workspace into a team workspace.
@@ -521,7 +482,7 @@ tags: [alpha]
 ## Facts
 - [fact] [[Person X]] is sponsor, Head of Operations. #people (src: meeting:K201, 2026-11-30)
 - [fact] Pricing agreed for next year. #pricing [sensitive] (src: file:F310, 2026-12-05)
-- [risk] Venue capacity may limit the second session. [[Initiative one]] [recheck] (src: chat:C01/17348, 2026-12-12)
+- [risk] Venue capacity may limit the second session. [[Initiative one]] (src: chat:C01/17348, 2026-12-12)
 
 ## Moved
 - Initiative one details: [[Initiative one#memory]]
@@ -569,7 +530,7 @@ updated: 2026-12-20
 ---
 1. Run `atlas search --related "<initiative>" --depth 1` to load the brief and its linked lines.
 2. Open the plan file from the brief's Links section.
-3. Check the ledger for feedback since the last session.
+3. Check mail and chat for feedback since the last session.
 4. Build agenda, exercises, and a one-page pre-read.
 
 ## Relations
@@ -588,7 +549,6 @@ type: history
 - 2026-11-01 to 2026-12-18 | memory.md | [decision] Four sessions planned. [[Initiative one]] (src: meeting:K150) | superseded_by mail:M004
 - 2026-12-01 to 2026-12-15 | AGENTS.md | Always answer in bullet points. | replaced by user
 - 2026-12-21 | dream clean | duplicate removed: [fact] [[Person X]] is sponsor.
-- 2026-12-21 | dream consolidate | merged 2 lines on session format into 1 (src: mail:M004, meeting:K150)
 ```
 
 ### What the index holds for these files (from `atlas.db`)
@@ -602,22 +562,15 @@ type: history
 
 `atlas search --backlinks "Person X"` returns the sponsor fact in memory.md, the `[next]` line and the relation in brief.md, and the old line in history.md if asked with `--past`, with no page for Person X anywhere.
 
-### workspaces\alpha\.atlas\ledger\member-a.jsonl
-```json
-{"ref":"mail:M009","modified":"2026-12-22T09:14:00Z","hash":"b41c9e","read_at":"2026-12-22T09:20:11Z","read_by":"bot-alpha","summary":"Person X moves review meeting to 21 Jan due to room conflict."}
-{"ref":"chat:C01/1734860000.1234","modified":"2026-12-22T10:02:00Z","hash":"77ad10","read_at":"2026-12-22T10:05:40Z","read_by":"bot-main","summary":"Person Y shares an exercise idea, no decision."}
-```
-
 ### logs\dream-2026-12-22.log
 ```
 02:00:01 lock alpha, beta, self (team-one locked by another machine, skipped)
 02:00:03 index: 6 files changed
 02:00:04 scan: 1 secret moved to secret:auto-0001 (alpha\Resources\notes.md:14), 1 sensitive tag added
 02:00:05 clean: 2 duplicates, 1 conflict copy merged
+02:00:05 links and tags: 2 links added, 1 tag merged
 02:00:05 overflow: none
-02:00:06 stale: 3 lines tagged [recheck]
-02:00:20 consolidate alpha: 2 merged, 1 rewritten, brief.md status updated (removed 4 percent)
-02:00:21 done, unlocked
+02:00:06 done, unlocked
 ```
 
 ---
@@ -625,10 +578,9 @@ type: history
 ## 12. Worked example: one day
 
 1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
-2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas admin seen mail:M009` says not read. It reads the message, finds the new date, runs `atlas update` (old line to `history.md`), then `atlas admin record`.
-3. 10:05 another tool reads a chat thread. `atlas admin seen` says bot-alpha already read it with no decision. It uses the summary and skips the read.
-4. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
-5. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
+2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. It reads the message, finds the new date, and runs `atlas update` (old line to `history.md`).
+3. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
+4. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, fixes links and tags, and moves overflow. Memory is shorter, nothing is lost, and nothing waits for you.
 
 ---
 
@@ -654,9 +606,8 @@ atlas-plugin\
 |   +-- index.py                      SQLite schema, freshness, FTS5
 |   +-- links.py                      [[links]], #tags, relations, related, backlinks
 |   +-- search.py                     the four-step search order
-|   +-- ledger.py                     seen, record
-|   +-- secrets.py  scan.py           pattern and entropy checks
-|   +-- dream.py  consolidate.py      dreaming steps, guards, undo
+|   +-- scan.py                       pattern and entropy checks
+|   +-- dream.py                      dreaming steps, undo
 |   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
 +-- templates\                        AGENTS.md, me.md, memory.md, workspace.json, brief.md
 +-- tests\                            unit tests plus the sample workspace from section 11
@@ -685,7 +636,7 @@ allowed-tools: Bash(atlas *), Read
 | Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
 | Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |
-| Rules | The memory bar, connector first, `seen` before reading, never write secrets |
+| Rules | The memory bar, connector first, never write secrets |
 | Gotchas | Filled in as real use finds problems |
 
 The MCP server exposes the same operations as tools (`atlas_search`, `atlas_remember`, `atlas_related`, and so on), so tools without a skill system get the same behavior. The rules travel in `AGENTS.md`.
@@ -709,8 +660,6 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
 | "Remember we chose option B" | `atlas add memory.md --text "- [decision] ... (src: <ref>, <date>)" --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
 | Newer source changes a fact | `atlas fetch memory.md`, then `atlas update memory.md --text "<full new content>"` | Old version to `Archive\versions\`, new file written | Old row set to `state = past`, new row added |
-| Before reading a connector item | `atlas admin seen <ref> --json` | None | Lookup in `ledger`: unread, changed, or read with summary |
-| After reading it | `atlas admin record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
 | User pastes a token | `atlas add` (blocked) | Nothing written | Nothing stored |
 | Session end, correction found | `atlas add AGENTS.md --text "- Never ..."` | Rule appended | `lines` row with category `rule` |
 | "Atlas status" | `atlas admin status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
@@ -725,7 +674,6 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Facts, decisions, rules, preferences | Markdown files | `lines`, `text_fts` |
 | Tags and links | Markdown files | `tags`, `links` |
 | Old lines | `Archive\history.md` | `lines` with `state = past` |
-| Connector reads | `.atlas\ledger\<person>.jsonl` | `ledger` |
 | Usage | Not in files | `hits` only (lost on rebuild, which is fine) |
 | Secrets | Not stored in v1 | Never |
 
@@ -737,17 +685,15 @@ Each phase ships something usable and has its own tests.
 |---|---|---|
 | 1. Core files | `setup`, `add`, `load`, `remember`, `replace`, `forget`, `history`, `status`, file walk search | A new user can set up and remember from the CLI |
 | 2. Index and links | `atlas.db`, freshness checks, FTS5, tags, links, `related`, `backlinks`, full search order | Search under 100 ms on 5,000 files; deleting the db changes nothing but speed |
-| 3. Ledger | `seen`, `record` | Two tools share reads with no repeat |
-| 4. Secrets | `secret`, `scan`, write blocking, sensitive tags | No test secret pattern ever reaches a file or the db |
-| 5. Dreaming | Steps 1 to 6 and 8, `undo` | Runs from the CLI on Windows and macOS; undo restores exactly |
-| 6. Skill and MCP | SKILL.md, references, MCP server, plugin manifest | The same flows work from Claude and from one other MCP tool |
-| 7. Consolidate | Optional AI step with all guards | Guard tests pass; a failed run leaves files untouched |
+| 3. Secrets | `scan`, write blocking, sensitive tags | No test secret pattern ever reaches a file or the db |
+| 4. Dreaming | Steps 1 to 7, `undo` | Runs from the CLI on Windows and macOS; undo restores exactly |
+| 5. Skill and MCP | SKILL.md, references, MCP server, plugin manifest | The same flows work from Claude and from one other MCP tool |
 
 ### 13.5 Testing
 
 - **Unit tests** per module, run against temporary folders.
 - **Fixture:** the sample records in section 11, used as a golden workspace.
-- **Guard tests:** consolidate can never remove more than 25 percent of a file, never touches sensitive lines, and never loses a line without writing it to history.
+- **Guard tests:** dreaming never loses a line without writing it to history, and `undo` restores exactly what a run moved.
 - **Skill evals:** trigger phrases fire the skill, unrelated requests do not, and the first-run flow asks for exactly one path.
 - **Cross-platform:** CI runs on Windows, macOS and Linux.
 

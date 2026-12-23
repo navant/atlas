@@ -60,7 +60,7 @@ def _make_self(root: Path, w: _Writer) -> None:
     w.file(s / "me.md", _template("me.md"))
     w.file(s / "memory.md", _template("memory.md", title="Self", tag="self"))
     w.file(s / "Archive" / "history.md", _history_text("self"))
-    w.dir(s / ".atlas" / "ledger")
+    w.dir(s / ".atlas")
     if not (s / "workspaces.json").exists():
         config.save_workspaces(root, [])
         w.created.append("self/workspaces.json")
@@ -112,13 +112,13 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
         if bot:
             cfg["bot"] = bot
         cfg.update({"reads_self": ["me.md"], "limits": {"memory_lines": 150, "brief_lines": 30},
-                    "stale_days": {"status": 7, "roles": 90}, "sensitive_words": []})
+                    "sensitive_words": []})
     w.file(d / "workspace.json", json.dumps(cfg, indent=2) + "\n")
     w.file(d / "AGENTS.md", _template("workspace_AGENTS.md"))
     w.file(d / "CLAUDE.md", "See AGENTS.md.\n")
     w.file(d / "memory.md", _template("memory.md", title=name.capitalize(), tag=name))
     w.file(d / "Archive" / "history.md", _history_text(name))
-    w.dir(d / ".atlas" / "ledger")
+    w.dir(d / ".atlas")
     items.append(config.Workspace(name, type_, d, bot))
     config.save_workspaces(root, items)
     return d

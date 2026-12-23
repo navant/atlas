@@ -29,7 +29,7 @@ Add `sensitive: true` to mark a whole file as sensitive.
 | Source | `(src: <ref>, <date>)` | Where it came from and when |
 | Sensitive | `[sensitive]` | Restricts the line (see Privacy) |
 
-Categories used by dreaming: `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, `[goal]`, `[next]`. Add `[recheck]` to a line that needs confirming.
+Categories used by dreaming: `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, `[goal]`, `[next]`.
 
 Dates are `YYYY-MM-DD`. A rule in `AGENTS.md` ends with `(learned <date>)`.
 

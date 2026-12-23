@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, or first-time setup with `--root`), then file-level `fetch`, `add` (append, creates a missing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Next: consolidate (optional AI step). Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, or first-time setup with `--root`), then file-level `fetch`, `add` (append, creates a missing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -21,7 +21,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 3. Remember only key facts and decisions. No daily capture, no page per thing.
 4. Nothing old is deleted. `update` keeps the old file in `Archive\versions\`, `delete` moves the file to `Archive\deleted\`, and lines that dreaming removes go to `Archive\history.md` first.
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
-6. Secrets are never written to Markdown, ledger, history or `atlas.db`. v1 has no secret store: Atlas blocks a write that holds one and `atlas admin scan` only reports. Keys live in the user's password manager. Sensitive content is tagged `[sensitive]`.
+6. Secrets are never written to Markdown, history or `atlas.db`. v1 has no secret store: Atlas blocks a write that holds one and `atlas admin scan` only reports. Keys live in the user's password manager. Sensitive content is tagged `[sensitive]`.
 7. Obsidian is optional. Everything works without it.
 8. Every file carries links and tags. Links resolve by `title` or `aliases`, never by path.
 
@@ -33,7 +33,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - The CLI has seven everyday verbs: `create` (workspace), file-level `fetch`, `add`, `update`, `delete`, plus `search` and `archive`. Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `dream.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
 
 ## Data model invariants
 
@@ -49,7 +49,7 @@ Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Source ref:
 
 Front matter on every file: `title`, `type`, `tags`, `aliases`. Typed relations live under `## Relations` (`part_of [[X]]`). A plain `[[link]]` means `relates_to`. A link needs no target file.
 
-Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits: 7 days (dates, status), 90 days (roles, people), tagged `[recheck]`.
+Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
 
 ## Write path rules
 
@@ -57,21 +57,13 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits:
 2. Writes: file first, then index, in one call. If the index update fails, the file is still correct and the next command reindexes.
 3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
 4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
-5. The secret scan runs on every write (`add`, `update`, `record`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
+5. The secret scan runs on every write (`add`, `update`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
 6. Updating a file: copy the old file to `Archive\versions\`, add a row to `history.md`, write the new file, then reindex. Deleting a file: move it to `Archive\deleted\`, add a `history.md` row, reindex.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
 
 ## Dreaming
 
-Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
-
-Consolidate guards (all must hold, else discard the run and leave files untouched):
-
-- Every removed or rewritten line goes to `history.md` first.
-- Never remove more than 25 percent of any file in one run.
-- Never add facts that are not in a file or ledger summary.
-- Never touch `AGENTS.md` or `[sensitive]` lines.
-- Never copy across levels.
+Steps in order: lock, index, scan (report only), clean (duplicates, conflict copies), links and tags, overflow, log and unlock. All plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas admin dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
 
 ## Build order
 
@@ -79,11 +71,10 @@ Each phase ships something usable with its own tests (spec 13.4).
 
 1. Core files: `fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
-3. Ledger: `seen`, `record`.
+3. (Ledger: removed.)
 4. Secrets: `scan` (report only), write blocking, sensitive tags. No test secret pattern may reach a file or the db. No keychain, no `age`, no secret store in v1.
-5. Dreaming: steps 1 to 6 and 8, `undo`.
+5. Dreaming: all steps, `undo`.
 6. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
-7. Consolidate: optional AI step with all guards.
 
 Do not start a phase before the previous one passes its tests.
 
@@ -91,7 +82,7 @@ Do not start a phase before the previous one passes its tests.
 
 - Unit tests per module against temporary folders.
 - Golden fixture: the sample records in spec section 11.
-- Guard tests: consolidate never exceeds 25 percent removal, never touches sensitive lines, never loses a line without a `history.md` entry.
+- Guard tests: dreaming never loses a line without a `history.md` entry and never touches `[sensitive]` lines.
 - Secret tests: known key, token, JWT, private key and Luhn-valid card patterns must be blocked on write and reported by `admin scan`.
 - Skill evals: trigger phrases fire the skill, unrelated requests do not, first run asks for exactly one path.
 - CI on Windows, macOS and Linux.

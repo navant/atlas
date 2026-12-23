@@ -4,7 +4,7 @@ import pytest
 
 from atlas_cli import config, db, files
 
-TABLES = {"workspaces", "files", "lines", "tags", "links", "text_fts", "ledger", "hits"}
+TABLES = {"workspaces", "files", "lines", "tags", "links", "text_fts", "hits"}
 
 
 def q(conn, sql, *args):
