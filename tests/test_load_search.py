@@ -88,7 +88,7 @@ def test_load_uses_env_workspace(sample, monkeypatch):
 
 
 def test_cli_load_text_prints_files(sample, capsys):
-    assert cli.main(["load", "--ws", "alpha"]) == 0
+    assert cli.main(["fetch", "--ws", "alpha"]) == 0
     out = capsys.readouterr().out
     assert "Never write secrets" in out and "Alpha memory" in out and "session-prep" in out
 

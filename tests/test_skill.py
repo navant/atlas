@@ -66,14 +66,14 @@ def test_skill_sections_present_in_order():
 
 def test_first_run_asks_for_exactly_one_folder():
     body = section(read(SKILL), "First run")
-    assert "atlas status --json" in body
-    assert "atlas setup --root" in body
+    assert "atlas admin status --json" in body
+    assert "atlas create --root" in body
     assert "one folder" in body
 
 
 def test_session_start_and_end_follow_the_spec():
     text = read(SKILL)
-    assert "atlas load --ws" in section(text, "Session start")
+    assert "atlas fetch --ws" in section(text, "Session start")
     end = section(text, "Session end")
     for fragment in ("Did this session produce a decision, a correction, or a preference",
                      "- [decision]", "- Never", "(learned ", "- [preference]", "## Gotchas", "nothing"):
@@ -82,7 +82,7 @@ def test_session_start_and_end_follow_the_spec():
 
 def test_rules_cover_memory_bar_connector_first_and_ledger():
     rules = section(read(SKILL), "Rules")
-    for fragment in ("7 days", "90 days", "atlas seen", "atlas record", "secret:<name>", "atlas.db"):
+    for fragment in ("7 days", "90 days", "atlas admin seen", "atlas admin record", "secret:<name>", "atlas.db"):
         assert fragment in rules, fragment
 
 
@@ -105,13 +105,15 @@ def test_commands_md_mentions_mcp_tool_names():
         assert t["name"] in text, t["name"]
 
 
-def test_commands_md_lists_planned_commands_from_other_tracks():
+def test_commands_md_lists_admin_and_search_modes():
     text = read(COMMANDS)
-    for fragment in ("atlas seen", "atlas record", "atlas tags", "atlas backlinks", "atlas related",
-                     "atlas secret set", "atlas secret get", "atlas secret list", "atlas secret rm",
-                     "atlas secret rekey", "atlas scan", "atlas dream", "atlas undo", "atlas index"):
+    for fragment in ("atlas admin seen", "atlas admin record", "atlas search --tags", "atlas search --backlinks",
+                     "atlas search --related", "atlas search --history", "atlas admin secret set",
+                     "atlas admin secret get", "atlas admin secret list", "atlas admin secret rm",
+                     "atlas admin secret rekey", "atlas admin scan", "atlas admin dream", "atlas admin undo",
+                     "atlas admin index"):
         assert fragment in text, fragment
-    assert text.count("(planned)") >= 3
+    assert "(planned)" not in text
 
 
 def test_formats_md_covers_formats():
@@ -166,7 +168,7 @@ def test_plugin_version_matches_package_version():
 
 def test_readme_mentions_install_setup_add_and_mcp():
     text = read(README)
-    for fragment in ("pipx install atlas-context", "atlas setup", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
+    for fragment in ("pipx install atlas-context", "atlas create", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
                      "mcpServers", ".claude-plugin", "atlas.db", "keychain", "[sensitive]", "pytest"):
         assert fragment in text, fragment
 

@@ -157,7 +157,7 @@ def test_check_write_blocks_and_never_echoes_secret():
         scan.check_write("- the password=" + "hunter2")
     assert e.value.code == "secret_detected"
     assert "hunter2" not in e.value.message and "hunter2" not in str(e.value)
-    assert "atlas secret set" in e.value.message and "secret:<name>" in e.value.message
+    assert "atlas admin secret set" in e.value.message and "secret:<name>" in e.value.message
     assert "password_assign" in e.value.message
 
 
@@ -404,10 +404,10 @@ def test_scan_tree_reindexes_touched_files(two):
 
 def test_cli_scan_json_has_no_values(two, capsys):
     put(two, ALPHA_MEM, f"- [fact] key {AWS}\n")
-    code = cli.main(["scan", "--json", "--dry-run"])
+    code = cli.main(["admin", "scan", "--json", "--dry-run"])
     out = capsys.readouterr().out
     assert code == 0 and AWS not in out and json.loads(out)["secrets"][0]["kind"] == "key_prefix"
-    code = cli.main(["scan"])
+    code = cli.main(["admin", "scan"])
     out = capsys.readouterr().out
     assert code == 0 and AWS not in out and "memory.md:1 key_prefix" in out.replace("\\", "/")
 

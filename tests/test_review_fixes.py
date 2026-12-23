@@ -61,7 +61,7 @@ def test_unexpected_exception_still_returns_json_error(sample, monkeypatch, caps
     def boom():
         raise RuntimeError("disk exploded")
     monkeypatch.setattr(commands, "status", boom)
-    assert cli.main(["status", "--json"]) == 1
+    assert cli.main(["admin", "status", "--json"]) == 1
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is False and out["error"] == "internal" and "disk exploded" in out["message"]
 

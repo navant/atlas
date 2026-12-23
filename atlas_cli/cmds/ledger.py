@@ -5,7 +5,7 @@ from atlas_cli import ledger
 from atlas_cli.cmds import ws_opt
 
 
-def register(sub, common) -> None:
+def register_admin(sub, common) -> None:
     s = sub.add_parser("record", parents=[common], help="note that a source was read, with a short summary")
     s.add_argument("ref", help="source ref, for example mail:M004")
     s.add_argument("--summary", required=True)

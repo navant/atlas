@@ -101,13 +101,13 @@ def test_backlinks_self_sees_all_levels(sample, team):
 
 
 def test_cli_tags_and_backlinks_json(sample, capsys):
-    assert cli.main(["tags", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["search", "--tags", "--ws", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and any(t["tag"] == "budget" for t in out["tags"])
-    assert cli.main(["backlinks", "Person X", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["search", "--backlinks", "Person X", "--ws", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["name"] == "Person X" and len(out["hits"]) == 3
-    assert cli.main(["backlinks", "Person X", "--ws", "alpha"]) == 0
+    assert cli.main(["search", "--backlinks", "Person X", "--ws", "alpha"]) == 0
     assert "brief.md" in capsys.readouterr().out
 
 
@@ -187,8 +187,8 @@ def test_related_respects_visibility_and_sensitive_and_past(sample, team):
 
 
 def test_cli_related_json(sample, capsys):
-    assert cli.main(["related", "Initiative one", "--depth", "1", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["search", "--related", "Initiative one", "--depth", "1", "--ws", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["depth"] == 1 and out["things"][0]["distance"] == 0
-    assert cli.main(["related", "Initiative one", "--depth", "9", "--json"]) == 1
+    assert cli.main(["search", "--related", "Initiative one", "--depth", "9", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "bad_depth"

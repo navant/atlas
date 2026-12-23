@@ -86,27 +86,27 @@ def test_scopes_are_isolated(two):
 
 def test_set_from_stdin_strips_one_newline(two, monkeypatch, capsys):
     monkeypatch.setattr(sys, "stdin", io.StringIO("line-fake\n\n"))
-    code, out, err = run(["secret", "set", "fromin"], capsys)
+    code, out, err = run(["admin", "secret", "set", "fromin"], capsys)
     assert code == 0
     assert secrets.get_secret("fromin")["value"] == "line-fake\n"
 
 
 def test_set_with_value_flag_and_text_get(two, capsys):
-    assert run(["secret", "set", "k2", "--value", FAKE], capsys)[0] == 0
-    code, out, _ = run(["secret", "get", "k2"], capsys)
+    assert run(["admin", "secret", "set", "k2", "--value", FAKE], capsys)[0] == 0
+    code, out, _ = run(["admin", "secret", "get", "k2"], capsys)
     assert code == 0 and out == FAKE + "\n"
 
 
 def test_set_json_output_has_no_value(two, capsys):
-    code, out, _ = run(["secret", "set", "k3", "--value", FAKE, "--json"], capsys)
+    code, out, _ = run(["admin", "secret", "set", "k3", "--value", FAKE, "--json"], capsys)
     assert code == 0 and FAKE not in out and json.loads(out)["ok"]
-    for argv in (["secret", "list", "--json"], ["secret", "rm", "k3", "--json"]):
+    for argv in (["admin", "secret", "list", "--json"], ["admin", "secret", "rm", "k3", "--json"]):
         code, out, _ = run(argv, capsys)
         assert code == 0 and FAKE not in out
 
 
 def test_cli_get_missing_is_clean_error(two, capsys):
-    code, out, err = run(["secret", "get", "nope", "--json"], capsys)
+    code, out, err = run(["admin", "secret", "get", "nope", "--json"], capsys)
     assert code == 1 and json.loads(out)["error"] == "secret_not_found"
 
 

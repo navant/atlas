@@ -232,13 +232,13 @@ def test_archive_rejects_bad_paths(ws):
 
 
 def test_cli_remember_search_free_roundtrip(ws, capsys):
-    assert cli.main(["remember", "[decision] Pick option B", "--src", "mail:M001", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["add", "[decision] Pick option B", "--src", "mail:M001", "--ws", "alpha", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "added"
-    assert cli.main(["replace", "option B", "[decision] Pick option C", "--src", "mail:M002", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["update", "option B", "[decision] Pick option C", "--src", "mail:M002", "--ws", "alpha", "--json"]) == 0
     capsys.readouterr()
-    assert cli.main(["history", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["search", "--history", "--ws", "alpha", "--json"]) == 0
     assert "option B" in json.loads(capsys.readouterr().out)["entries"][0]["text"]
-    assert cli.main(["replace", "zzz", "x", "--ws", "alpha", "--json"]) == 1
+    assert cli.main(["update", "zzz", "x", "--ws", "alpha", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "line_not_found"
-    assert cli.main(["forget", "option C", "--ws", "alpha"]) == 0
+    assert cli.main(["delete", "option C", "--ws", "alpha"]) == 0
     assert cli.main(["archive", "Nope", "--ws", "alpha"]) == 1

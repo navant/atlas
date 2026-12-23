@@ -185,7 +185,7 @@ def reindex(conn: sqlite3.Connection, root: Path, only: Path | None = None, forc
                     continue
                 for p in _walk(d):
                     seen.add(str(p))
-                    changed += _maybe_index(conn, p, level, d)
+                    changed += _maybe_index(conn, p, level, d, force)
             for (path,) in conn.execute("select path from files").fetchall():
                 if path not in seen:
                     removed += _remove_if_known(conn, path)

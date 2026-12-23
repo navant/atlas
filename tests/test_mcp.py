@@ -57,7 +57,7 @@ def test_ping():
 def test_tools_list_contains_core_commands_and_not_mcp():
     r = mcp_server.handle(rpc("tools/list"))
     names = {t["name"] for t in r["result"]["tools"]}
-    assert {"atlas_search", "atlas_remember", "atlas_replace", "atlas_load", "atlas_status"} <= names
+    assert {"atlas_search", "atlas_add", "atlas_update", "atlas_fetch", "atlas_admin_status"} <= names
     assert "atlas_mcp" not in names
     for t in r["result"]["tools"]:
         assert t["description"]
@@ -74,37 +74,37 @@ def test_search_schema_has_optional_text_and_boolean_flags_and_integer_limit():
     assert s["properties"]["limit"]["type"] == "integer"
     assert s["properties"]["ws"]["type"] == "string"
     assert "json" not in s["properties"] and "help" not in s["properties"]
-    r = tool("atlas_remember")["inputSchema"]
+    r = tool("atlas_add")["inputSchema"]
     assert r["required"] == ["text"]
 
 
 def test_setup_schema_workspace_is_array():
-    s = tool("atlas_setup")["inputSchema"]
+    s = tool("atlas_create")["inputSchema"]
     assert s["properties"]["workspace"] == {"type": "array", "items": {"type": "string"},
                                             "description": s["properties"]["workspace"]["description"]}
-    assert s["required"] == ["root"]
-    assert tool("atlas_add")["inputSchema"]["properties"]["type"]["enum"] == ["personal", "team"]
+    assert s["required"] == []  # root or name, checked at run time
+    assert tool("atlas_create")["inputSchema"]["properties"]["type"]["enum"] == ["personal", "team"]
 
 
 def test_build_argv_maps_types_and_repeats():
     assert mcp_server.build_argv(tool("atlas_search"), {
         "text": "option B", "past": True, "sensitive": False, "limit": 5, "ws": "alpha"}) == [
         "search", "option B", "--ws", "alpha", "--past", "--limit", "5"]
-    assert mcp_server.build_argv(tool("atlas_setup"), {"root": "/x y", "workspace": ["a", "b"]}) == [
-        "setup", "--root", "/x y", "--workspace", "a", "--workspace", "b"]
-    assert mcp_server.build_argv(tool("atlas_status"), {}) == ["status"]
+    assert mcp_server.build_argv(tool("atlas_create"), {"root": "/x y", "workspace": ["a", "b"]}) == [
+        "create", "--root", "/x y", "--workspace", "a", "--workspace", "b"]
+    assert mcp_server.build_argv(tool("atlas_admin_status"), {}) == ["admin", "status"]
     # a positional that looks like a flag must not be parsed as one
-    argv = mcp_server.build_argv(tool("atlas_remember"), {"text": "--src oops", "ws": "alpha"})
-    assert argv == ["remember", "--ws", "alpha", "--", "--src oops"]
+    argv = mcp_server.build_argv(tool("atlas_add"), {"text": "--src oops", "ws": "alpha"})
+    assert argv == ["add", "--ws", "alpha", "--", "--src oops"]
 
 
 def test_build_argv_rejects_unknown_and_missing_arguments():
     from atlas_cli.errors import AtlasError
     with pytest.raises(AtlasError) as e:
-        mcp_server.build_argv(tool("atlas_status"), {"nope": 1})
+        mcp_server.build_argv(tool("atlas_admin_status"), {"nope": 1})
     assert e.value.code == "bad_arguments"
     with pytest.raises(AtlasError) as e:
-        mcp_server.build_argv(tool("atlas_remember"), {})
+        mcp_server.build_argv(tool("atlas_add"), {})
     assert e.value.code == "bad_arguments"
     with pytest.raises(AtlasError) as e:
         mcp_server.build_argv(tool("atlas_search"), {"limit": "five"})
@@ -112,7 +112,7 @@ def test_build_argv_rejects_unknown_and_missing_arguments():
 
 
 def test_call_tool_remember_then_search_roundtrip(sample):
-    res, body = call("atlas_remember", {"text": "[decision] Pick vendor Q", "src": "mail:M100", "ws": "alpha"})
+    res, body = call("atlas_add", {"text": "[decision] Pick vendor Q", "src": "mail:M100", "ws": "alpha"})
     assert res["isError"] is False and body["status"] == "added"
     res, body = call("atlas_search", {"text": "vendor Q", "ws": "alpha"})
     assert res["isError"] is False
@@ -124,8 +124,8 @@ def test_call_tool_remember_then_search_roundtrip(sample):
 def test_call_tool_domain_error_is_iserror_and_server_continues(sample):
     out = io.StringIO()
     lines = [
-        rpc("tools/call", {"name": "atlas_remember", "arguments": {"text": "x", "ws": "nope"}}, id=1),
-        rpc("tools/call", {"name": "atlas_status", "arguments": {}}, id=2),
+        rpc("tools/call", {"name": "atlas_add", "arguments": {"text": "x", "ws": "nope"}}, id=1),
+        rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}}, id=2),
     ]
     mcp_server.serve(io.StringIO("\n".join(json.dumps(m) for m in lines) + "\n"), out)
     first, second = [json.loads(x) for x in out.getvalue().splitlines()]
@@ -138,11 +138,11 @@ def test_call_tool_domain_error_is_iserror_and_server_continues(sample):
 def test_call_tool_bad_arguments(sample):
     res, body = call("atlas_search", {"bogus": 1})
     assert res["isError"] is True and body["error"] == "bad_arguments"
-    res, body = call("atlas_add", {"name": "x", "type": "galaxy"})
+    res, body = call("atlas_create", {"name": "x", "type": "galaxy"})
     assert res["isError"] is True and body["error"] == "bad_arguments"
     res, body = call("atlas_nonexistent", {})
     assert res["isError"] is True and body["error"] == "unknown_tool"
-    r = mcp_server.handle(rpc("tools/call", {"name": "atlas_status", "arguments": "oops"}))
+    r = mcp_server.handle(rpc("tools/call", {"name": "atlas_admin_status", "arguments": "oops"}))
     assert r["error"]["code"] == -32602
 
 
@@ -152,7 +152,7 @@ def test_unexpected_exception_is_internal_error(sample, monkeypatch):
     def boom():
         raise RuntimeError("kaput")
     monkeypatch.setattr(commands, "status", boom)
-    res, body = call("atlas_status")
+    res, body = call("atlas_admin_status")
     assert res["isError"] is True and body["error"] == "internal" and "kaput" in body["message"]
 
 
@@ -179,7 +179,7 @@ def test_serve_never_writes_non_protocol_output(sample, capsys, monkeypatch):
         return real()
     monkeypatch.setattr(commands, "status", noisy)
     out = io.StringIO()
-    msg = rpc("tools/call", {"name": "atlas_status", "arguments": {}})
+    msg = rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}})
     mcp_server.serve(io.StringIO(json.dumps(msg) + "\n"), out)
     assert capsys.readouterr().out == ""
     [reply] = [json.loads(x) for x in out.getvalue().splitlines()]
@@ -197,7 +197,7 @@ def test_command_reading_stdin_gets_nothing(sample, monkeypatch):
         return {"ok": True, "message": "x"}
     monkeypatch.setattr(commands, "status", reader)
     monkeypatch.setattr(sys, "stdin", io.StringIO("PROTOCOL DATA"))
-    call("atlas_status")
+    call("atlas_admin_status")
     assert seen == [""]
 
 
@@ -232,7 +232,7 @@ def test_subprocess_stdio_smoke(tmp_path):
                            "clientInfo": {"name": "t", "version": "0"}}, id=1),
         rpc("notifications/initialized", id=None),
         rpc("tools/list", id=2),
-        rpc("tools/call", {"name": "atlas_status", "arguments": {}}, id=3),
+        rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}}, id=3),
     ]
     p = subprocess.run([sys.executable, "-m", "atlas_cli", "mcp"], cwd=REPO, env=env, capture_output=True,
                        text=True, encoding="utf-8", input="".join(json.dumps(m) + "\n" for m in msgs),

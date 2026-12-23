@@ -49,17 +49,17 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 | **CLI (`atlas`)** | Search and manage from any terminal, fast. Search order: SQLite cache, then Obsidian CLI, then ripgrep, then a plain file walk. |
 | **MCP server** | Any AI tool can use it |
 | **Skill** | Just ask: "remember this", "what do we know about X" |
-| **Dreaming** (`atlas dream`) | Automatic cleanup, whenever you run or schedule it |
+| **Dreaming** (`atlas admin dream`) | Automatic cleanup, whenever you run or schedule it |
 
 ### Get started in three steps
 
 ```powershell
 pipx install atlas-context
-atlas setup
-atlas add my-workspace
+atlas create --root <dir>
+atlas create my-workspace
 ```
 
-Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas dream` (by hand or on a schedule) to keep the memory in shape.
+Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas admin dream` (by hand or on a schedule) to keep the memory in shape.
 
 **Install once, set up in five minutes, and you never have to manage the memory yourself.**
 
@@ -188,7 +188,7 @@ Team workspaces can live on a different drive. `self\workspaces.json` records ea
 
 The emotion itself is not stored. Its lesson becomes a rule, a preference, or a gotcha, so the bot does not repeat the mistake.
 
-**When capture happens:** at session end (a `Stop` hook where the tool supports one, or an `AGENTS.md` rule otherwise), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas remember` with the right category and file. If no, nothing is written. A replaced rule or preference goes to `history.md` as usual.
+**When capture happens:** at session end (a `Stop` hook where the tool supports one, or an `AGENTS.md` rule otherwise), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A replaced rule or preference goes to `history.md` as usual.
 
 This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors plus the ledger cover everything else.
 
@@ -261,8 +261,8 @@ Archive is never loaded at session start and is skipped by default search. It is
 
 1. Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than its limit: **7 days** for dates and status, **90 days** for roles and people.
 2. If the connector disagrees, the connector wins. The memory line is replaced and the old one goes to `history.md`.
-3. Before reading a connector item, the bot runs `atlas seen <ref>`. If it was already read and unchanged, it uses the stored summary and does not read it again. This saves tokens across every tool.
-4. After reading, the bot runs `atlas record <ref>` with a one-line summary.
+3. Before reading a connector item, the bot runs `atlas admin seen <ref>`. If it was already read and unchanged, it uses the stored summary and does not read it again. This saves tokens across every tool.
+4. After reading, the bot runs `atlas admin record <ref>` with a one-line summary.
 
 **Source ref format:** `<connector>:<id>`, for example `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`. Each connector plugin picks its own prefix.
 
@@ -286,9 +286,9 @@ Archive is never loaded at session start and is skipped by default search. It is
 | Personal (Self and personal workspaces) | OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service | Done by the OS, tied to your login |
 | Team workspace | `.atlas\secrets\<name>.age` on the shared drive | `age` encryption to each member's public key, listed in `workspace.json`. Removing a member means re-encrypting. |
 
-Commands: `atlas secret set <name>`, `atlas secret get <name>`, `atlas secret list`, `atlas secret rm <name>`. A bot that needs the value calls `atlas secret get` at run time; the value is never written into a file or a log.
+Commands: `atlas admin secret set <name>`, `atlas admin secret get <name>`, `atlas admin secret list`, `atlas admin secret rm <name>`. A bot that needs the value calls `atlas admin secret get` at run time; the value is never written into a file or a log.
 
-### 6.3 Detection: `atlas scan`
+### 6.3 Detection: `atlas admin scan`
 
 Runs on every write (`remember`, `replace`, `record`) and during dreaming over all files.
 
@@ -300,7 +300,7 @@ Runs on every write (`remember`, `replace`, `record`) and during dreaming over a
 
 | Found on | Secret | Sensitive |
 |---|---|---|
-| Write | **Blocked.** The write fails: store it with `atlas secret set`, then write `secret:<name>`. | Written, tag `[sensitive]` added automatically. |
+| Write | **Blocked.** The write fails: store it with `atlas admin secret set`, then write `secret:<name>`. | Written, tag `[sensitive]` added automatically. |
 | Scan during dreaming | Value moved into the keychain under a generated name (`secret:auto-0001`), line rewritten to use the reference. Never copied to `history.md`. Noted in the log. | Missing tag added. |
 
 ### 6.4 What `[sensitive]` changes
@@ -315,7 +315,7 @@ Runs on every write (`remember`, `replace`, `record`) and during dreaming over a
 ### 6.5 Storage protection
 
 - `atlas.db` lives in local app data, protected by your OS profile, never synced. It holds no secrets. Sensitive lines are kept in its `lines` table only, never in `text_fts`, so `--sensitive` search works on this machine.
-- Ledger summaries go through `atlas scan` before they are saved.
+- Ledger summaries go through `atlas admin scan` before they are saved.
 - Optional: full-disk encryption (BitLocker or FileVault).
 
 ---
@@ -337,7 +337,7 @@ One file per machine. Indexes Self plus every workspace in `self\workspaces.json
 
 **Freshness:** before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete `atlas.db` and it rebuilds on the next command.
 
-**Following links:** `atlas related <name> --depth 2` walks `links` with a recursive SQL query and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
+**Following links:** `atlas search --related <name> --depth 2` walks `links` with a recursive SQL query and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
 
 **Search order:** SQLite, then Obsidian CLI if installed, then ripgrep, then a plain file walk. The result says which method answered. Synced folders must be kept available offline so search reads local files.
 
@@ -349,30 +349,30 @@ A Python package, standard library only (plus the optional `age` binary for team
 
 | Command | Does |
 |---|---|
-| `atlas setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
-| `atlas add <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
-| `atlas load [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
+| `atlas create --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
+| `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
+| `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
-| `atlas related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
-| `atlas backlinks <name>` | Everything that links to a thing |
-| `atlas tags [--ws]` | Tags in use and their counts |
-| `atlas remember <text> --src <ref> [--ws <name>] [--file <name>]` | Adds a line to memory.md, or to another file such as AGENTS.md or me.md (scan runs first) |
-| `atlas replace <old> <new> --src <ref>` | Replaces a line, old line to `history.md` |
-| `atlas forget <text>` | Moves a line to `history.md` |
-| `atlas seen <ref>` / `atlas record <ref> --summary` | Ledger check and write |
+| `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
+| `atlas search --backlinks <name>` | Everything that links to a thing |
+| `atlas search --tags [--ws]` | Tags in use and their counts |
+| `atlas add <text> --src <ref> [--ws <name>] [--file <name>]` | Adds a line to memory.md, or to another file such as AGENTS.md or me.md (scan runs first) |
+| `atlas update <old> <new> --src <ref>` | Replaces a line, old line to `history.md` |
+| `atlas delete <text>` | Moves a line to `history.md` |
+| `atlas admin seen <ref>` / `atlas admin record <ref> --summary` | Ledger check and write |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
-| `atlas secret set\|get\|list\|rm <name>` | Encrypted secret store |
-| `atlas scan` | Finds and fixes secrets and sensitive content |
-| `atlas index` | Reindexes changed files |
-| `atlas dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step (section 9) |
-| `atlas undo <date>` | Restores lines dreaming moved to `history.md` on that date |
-| `atlas status` | Workspaces, sizes, last dreaming run, flags |
+| `atlas admin secret set\|get\|list\|rm <name>` | Encrypted secret store |
+| `atlas admin scan` | Finds and fixes secrets and sensitive content |
+| `atlas admin index` | Reindexes changed files |
+| `atlas admin dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step (section 9) |
+| `atlas admin undo <date>` | Restores lines dreaming moved to `history.md` on that date |
+| `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
 
 ---
 
 ## 9. Dreaming
 
-`atlas dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas undo <date>` brings it back.
+`atlas admin dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas admin undo <date>` brings it back.
 
 | # | Step | Result |
 |---|---|---|
@@ -416,14 +416,14 @@ It may do only these things, and applies them directly:
 
 ### Running dreaming
 
-Atlas does not schedule itself. Run `atlas dream` whenever you like, or have something else trigger it, for example a Claude Code routine (a scheduled task), Windows Task Scheduler, or cron. Two optional examples:
+Atlas does not schedule itself. Run `atlas admin dream` whenever you like, or have something else trigger it, for example a Claude Code routine (a scheduled task), Windows Task Scheduler, or cron. Two optional examples:
 
 ```powershell
-schtasks /Create /TN "atlas-dream" /SC DAILY /ST 02:00 /TR "pythonw.exe -m atlas_cli dream" /F
+schtasks /Create /TN "atlas-dream" /SC DAILY /ST 02:00 /TR "pythonw.exe -m atlas_cli admin dream" /F
 ```
 
 ```
-0 2 * * * python3 -m atlas_cli dream
+0 2 * * * python3 -m atlas_cli admin dream
 ```
 
 A team workspace can set `dream_runner` in its `workspace.json`. If it is set, only that member's machine dreams for the team. If it is empty, whichever machine gets the lock first runs it.
@@ -433,10 +433,10 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 ## 10. Setup steps
 
 1. Install the `atlas` package.
-2. `atlas setup --root <dir>`. Creates Self and `atlas.db`.
+2. `atlas create --root <dir>`. Creates Self and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
-4. Add a workspace: `atlas add alpha --type personal --bot bot-alpha`.
-5. Add a team workspace: `atlas add team-one --type team --path <shared dir> --members member-a,member-b`.
+4. Add a workspace: `atlas create alpha --type personal --bot bot-alpha`.
+5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`.
 6. Point each bot at its workspace: add the `atlas` MCP server with `ATLAS_WORKSPACE=alpha`.
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
@@ -488,9 +488,9 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 # Rules for every bot
 
 - Check the connector before answering about any date or status older than 7 days, or any line tagged [recheck].
-- Run `atlas seen` before reading a connector item and `atlas record` after.
+- Run `atlas admin seen` before reading a connector item and `atlas admin record` after.
 - Write a memory line only for a decision, a fact that matters in a month, or "remember this".
-- Never write secrets. Use `atlas secret set` and write `secret:<name>`.
+- Never write secrets. Use `atlas admin secret set` and write `secret:<name>`.
 - Never copy anything from Self or a personal workspace into a team workspace.
 - Short answers.
 ```
@@ -572,7 +572,7 @@ tags: [sessions]
 written_by: bot-alpha
 updated: 2026-12-20
 ---
-1. Run `atlas related "<initiative>" --depth 1` to load the brief and its linked lines.
+1. Run `atlas search --related "<initiative>" --depth 1` to load the brief and its linked lines.
 2. Open the plan file from the brief's Links section.
 3. Check the ledger for feedback since the last session.
 4. Build agenda, exercises, and a one-page pre-read.
@@ -605,7 +605,7 @@ type: history
 | | brief.md, Relations, `depends_on`, "Initiative two", Initiatives\initiative-two\brief.md |
 | `tags` | `budget` memory.md line 1; `training` brief.md front matter |
 
-`atlas backlinks "Person X"` returns the sponsor fact in memory.md, the `[next]` line and the relation in brief.md, and the old line in history.md if asked with `--past`, with no page for Person X anywhere.
+`atlas search --backlinks "Person X"` returns the sponsor fact in memory.md, the `[next]` line and the relation in brief.md, and the old line in history.md if asked with `--past`, with no page for Person X anywhere.
 
 ### workspaces\alpha\.atlas\ledger\member-a.jsonl
 ```json
@@ -629,11 +629,11 @@ type: history
 
 ## 12. Worked example: one day
 
-1. 09:20 bot-alpha starts: `atlas load --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
-2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas seen mail:M009` says not read. It reads the message, finds the new date, runs `atlas replace` (old line to `history.md`), then `atlas record`.
-3. 10:05 another tool reads a chat thread. `atlas seen` says bot-alpha already read it with no decision. It uses the summary and skips the read.
-4. 11:00 you paste a token and say "remember this". `atlas remember` blocks it and the bot runs `atlas secret set ticket-token`. me.md gets `secret:ticket-token`.
-5. Later, `atlas dream` runs (by hand or from your schedule). It indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
+1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
+2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas admin seen mail:M009` says not read. It reads the message, finds the new date, runs `atlas update` (old line to `history.md`), then `atlas admin record`.
+3. 10:05 another tool reads a chat thread. `atlas admin seen` says bot-alpha already read it with no decision. It uses the summary and skips the read.
+4. 11:00 you paste a token and say "remember this". `atlas add` blocks it and the bot runs `atlas admin secret set ticket-token`. me.md gets `secret:ticket-token`.
+5. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
 
 ---
 
@@ -679,15 +679,15 @@ description: >
   Context engine. Shared long-term memory for all AI tools, in local Markdown with a
   SQLite index. Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
-  "what is related to", "atlas status", "store this secret", "undo last cleanup".
+  "what is related to", "atlas admin status", "store this secret", "undo last cleanup".
 allowed-tools: Bash(atlas *), Read
 ---
 ```
 
 | SKILL.md section | Content |
 |---|---|
-| First run | Run `atlas status --json`. Not set up: ask for one folder, run `atlas setup --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
-| Session start | `atlas load --ws <name>` and follow the AGENTS.md it returns |
+| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
+| Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
 | Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |
 | Rules | The memory bar, connector first, `seen` before reading, never write secrets |
@@ -707,19 +707,19 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 
 | Flow (user says) | Skill calls | Files | `atlas.db` |
 |---|---|---|---|
-| First run: "set up my context" | `atlas status --json`, then `atlas setup --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
-| "New workspace alpha" | `atlas add alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
-| Session start | `atlas load --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
+| First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
+| Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
-| "What is related to Initiative one" | `atlas related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
-| "Remember we chose option B" | `atlas remember "[decision] ..." --src <ref> --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
-| Newer source changes a fact | `atlas replace "<old>" "<new>" --src <ref>` | Old line to `history.md`, new line written | Old row set to `state = past`, new row added |
-| Before reading a connector item | `atlas seen <ref> --json` | None | Lookup in `ledger`: unread, changed, or read with summary |
-| After reading it | `atlas record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
-| User pastes a token | `atlas secret set <name>` | Only `secret:<name>` in the file | Nothing stored; the value goes to the keychain |
-| Session end, correction found | `atlas remember "Never ..." --file AGENTS.md` | Rule added; any replaced rule to `history.md` | `lines` row with category `rule` |
-| "Atlas status" | `atlas status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
-| "Undo last cleanup" | `atlas undo <date>` | Lines restored from `history.md` | Affected rows reindexed |
+| "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
+| "Remember we chose option B" | `atlas add "[decision] ..." --src <ref> --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
+| Newer source changes a fact | `atlas update "<old>" "<new>" --src <ref>` | Old line to `history.md`, new line written | Old row set to `state = past`, new row added |
+| Before reading a connector item | `atlas admin seen <ref> --json` | None | Lookup in `ledger`: unread, changed, or read with summary |
+| After reading it | `atlas admin record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
+| User pastes a token | `atlas admin secret set <name>` | Only `secret:<name>` in the file | Nothing stored; the value goes to the keychain |
+| Session end, correction found | `atlas add "Never ..." --file AGENTS.md` | Rule added; any replaced rule to `history.md` | `lines` row with category `rule` |
+| "Atlas status" | `atlas admin status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
+| "Undo last cleanup" | `atlas admin undo <date>` | Lines restored from `history.md` | Affected rows reindexed |
 
 **Why the db makes the skill cheaper.** The skill never loads whole folders. It loads AGENTS.md, me.md and memory.md (about 200 lines), then pulls only what a question needs with `search` or `related`. Every CLI answer comes as short JSON (file, line, text, source, date, links), so the AI reads a few lines instead of whole files.
 

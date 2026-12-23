@@ -171,13 +171,13 @@ def test_record_never_writes_outside_target_ledger(sample, monkeypatch):
 
 
 def test_cli_record_json(sample, capsys):
-    assert cli.main(["record", "mail:M7", "--summary", "From the CLI.", "--ws", "alpha",
+    assert cli.main(["admin", "record", "mail:M7", "--summary", "From the CLI.", "--ws", "alpha",
                      "--modified", "2026-01-01T00:00:00Z", "--hash", "h", "--by", "bot-x", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] and out["ref"] == "mail:M7"
     [row] = _rows()
     assert row["read_by"] == "bot-x" and row["modified"] == "2026-01-01T00:00:00Z"
-    assert cli.main(["record", "bad", "--summary", "x", "--json"]) == 1
+    assert cli.main(["admin", "record", "bad", "--summary", "x", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "bad_ref"
 
 
@@ -264,12 +264,12 @@ def test_seen_bad_ref(sample):
 
 
 def test_cli_record_then_seen_json(sample, capsys):
-    assert cli.main(["seen", "mail:M9", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["admin", "seen", "mail:M9", "--ws", "alpha", "--json"]) == 0
     assert json.loads(capsys.readouterr().out)["status"] == "unread"
-    assert cli.main(["record", "mail:M9", "--summary", "Hello.", "--ws", "alpha", "--hash", "h1"]) == 0
+    assert cli.main(["admin", "record", "mail:M9", "--summary", "Hello.", "--ws", "alpha", "--hash", "h1"]) == 0
     capsys.readouterr()
-    assert cli.main(["seen", "mail:M9", "--ws", "alpha", "--hash", "h1", "--json"]) == 0
+    assert cli.main(["admin", "seen", "mail:M9", "--ws", "alpha", "--hash", "h1", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["status"] == "read" and out["summary"] == "Hello."
-    assert cli.main(["seen", "mail:M9", "--ws", "alpha", "--hash", "h2"]) == 0
+    assert cli.main(["admin", "seen", "mail:M9", "--ws", "alpha", "--hash", "h2"]) == 0
     assert capsys.readouterr().out.startswith("changed: Hello.")

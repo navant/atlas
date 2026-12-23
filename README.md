@@ -8,33 +8,32 @@ You decide what is worth remembering. Atlas keeps it tidy, and nothing old is ev
 
 ```
 pipx install atlas-context
-atlas setup
-atlas add my-workspace
+atlas create --root <dir>
+atlas create my-workspace
 ```
 
-`atlas setup` asks for one folder (any synced folder works) and creates your personal area. `atlas add` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
+`atlas create --root` asks for one folder (any synced folder works) and creates your personal area. `atlas create <name>` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
-| `atlas setup --root <dir>` | First-time setup |
-| `atlas add <name>` | Add a workspace |
-| `atlas status` | Show workspaces, sizes and problems |
-| `atlas load` | What an AI reads at the start of a session |
-| `atlas search <text>` | Search memory (`--past` includes old lines) |
-| `atlas remember <text>` | Add a line to memory |
-| `atlas replace <old> <new>` | Replace a line, the old one goes to history |
-| `atlas forget <text>` | Move a line to history |
-| `atlas history` | Show replaced and removed lines |
+| `atlas create --root <dir>` | First-time setup |
+| `atlas create <name>` | Create a workspace |
+| `atlas fetch` | What an AI reads at the start of a session |
+| `atlas search <text>` | Search memory (`--past` includes old lines; `--tags`, `--history`, `--backlinks`, `--related` for the rest) |
+| `atlas add <text>` | Add a line to memory |
+| `atlas update <old> <new>` | Replace a line, the old one goes to history |
+| `atlas delete <text>` | Move a line to history |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server for other AI tools |
+| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `secret`, `seen`, `record` |
 
-More commands (related items, tags, backlinks, the connector ledger, secrets and scan) arrive in the same CLI. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
+Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
 
 ## Connect another AI tool (MCP)
 
-Any tool that supports MCP can use Atlas. Every command above becomes a tool (`atlas_search`, `atlas_remember`, and so on). Add this to the tool's MCP settings:
+Any tool that supports MCP can use Atlas. Every command above becomes a tool (`atlas_search`, `atlas_add`, and so on). Add this to the tool's MCP settings:
 
 ```json
 {

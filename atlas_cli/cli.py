@@ -14,7 +14,7 @@ from atlas_cli.errors import AtlasError
 def _command_modules():
     for info in sorted(pkgutil.iter_modules(cmds.__path__), key=lambda i: i.name):
         mod = importlib.import_module(f"atlas_cli.cmds.{info.name}")
-        if hasattr(mod, "register"):
+        if hasattr(mod, "register") or hasattr(mod, "register_admin"):
             yield mod
 
 
@@ -25,8 +25,15 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--json", action="store_true", help="print the full result as JSON")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    for mod in _command_modules():
-        mod.register(sub, common)
+    mods = list(_command_modules())
+    for mod in mods:
+        if hasattr(mod, "register"):
+            mod.register(sub, common)
+    admin = sub.add_parser("admin", help="upkeep and plumbing: dream, undo, index, scan, secret, seen, record, status")
+    asub = admin.add_subparsers(dest="admin_cmd", required=True)
+    for mod in mods:
+        if hasattr(mod, "register_admin"):
+            mod.register_admin(asub, common)
     return p
 
 

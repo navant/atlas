@@ -154,7 +154,7 @@ def check_write(text: str, target_dir: Path | None = None) -> str:
         raise AtlasError(
             "secret_detected",
             f"This text looks like it contains a secret ({kinds}). Nothing was written. "
-            "Store it with: atlas secret set <name>, then write secret:<name> instead.")
+            "Store it with: atlas admin secret set <name>, then write secret:<name> instead.")
     if "[sensitive]" not in text and find_sensitive(text, sensitive_words(target_dir)):
         return add_sensitive_tag(text)
     return text

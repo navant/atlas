@@ -5,7 +5,7 @@ from atlas_cli import scan
 from atlas_cli.cmds import ws_opt
 
 
-def register(sub, common) -> None:
+def register_admin(sub, common) -> None:
     s = sub.add_parser("scan", parents=[common], help="move secrets to the keychain and tag sensitive lines")
     ws_opt(s)
     s.add_argument("--dry-run", action="store_true", help="report only, change nothing")

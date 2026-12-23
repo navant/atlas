@@ -17,7 +17,7 @@ def _read_value(a) -> str:
     return data[:-1] if data.endswith("\n") else data
 
 
-def register(sub, common) -> None:
+def register_admin(sub, common) -> None:
     sec = sub.add_parser("secret", help="store and read secrets (never written to Markdown)")
     ssub = sec.add_subparsers(dest="secret_cmd", required=True)
 

@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestone 1 done (files and SQLite index). Working commands: `setup`, `add`, `status`, `load`, `search`, `remember`, `replace`, `forget`, `history`, `archive`. Next: `related`, `backlinks`, `tags`, ledger (`seen`, `record`), secrets and scan, dreaming, MCP and skill, consolidate. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create`, `add`, `update`, `delete`, `search`, `fetch`, `archive`. Everything else lives under `atlas admin`. Next: consolidate (optional AI step). Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -30,6 +30,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - Python, standard library only. The `age` binary is optional (team secrets).
 - Cross-platform: Windows, macOS, Linux. No shell scripts. Start subprocesses with `sys.executable`. No hardcoded system paths (`/tmp`, `/usr`, `C:\...`).
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
+- The CLI has seven everyday verbs (`create`, `add`, `update`, `delete`, `search`, `fetch`, `archive`). Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
 - Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `secrets.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
@@ -56,13 +57,13 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Stale limits:
 2. Writes: file first, then index, in one call. If the index update fails, the file is still correct and the next command reindexes.
 3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
 4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
-5. `atlas scan` runs on every write (`remember`, `replace`, `record`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
+5. The secret scan runs on every write (`add`, `update`, `record`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
 6. Replacing a line: old line to `history.md` with source and an `until` date, then write the new line, then mark the old db row `state = past`.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
 
 ## Dreaming
 
-Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas dream` or schedules it (for example with a Claude Code routine). `atlas undo <date>` must restore exactly what a run moved to `history.md`.
+Steps in order: lock, index, scan, clean, links and tags, overflow, stale mark, consolidate (optional AI), log and unlock. Steps 1 to 6 and 8 are plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
 
 Consolidate guards (all must hold, else discard the run and leave files untouched):
 
@@ -76,7 +77,7 @@ Consolidate guards (all must hold, else discard the run and leave files untouche
 
 Each phase ships something usable with its own tests (spec 13.4).
 
-1. Core files: `setup`, `add`, `load`, `remember`, `replace`, `forget`, `history`, `status`, file-walk search.
+1. Core files: `create`, `add`, `update`, `delete`, `fetch`, `search`, `archive`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
 3. Ledger: `seen`, `record`.
 4. Secrets: `secret`, `scan`, write blocking, sensitive tags. No test secret pattern may reach a file or the db.
