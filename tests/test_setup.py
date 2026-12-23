@@ -5,15 +5,15 @@ import pytest
 from atlas_cli import cli, commands, config, files
 from atlas_cli.errors import AtlasError
 
-WS_FIXED = ["workspace.json", "AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
+WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
 
 
 def test_setup_creates_self_layout_and_db(root, atlas_env):
     res = commands.setup(root)
     s = root / "self"
-    for rel in ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "CLAUDE.md",
-                "Archive/history.md", ".atlas"]:
+    for rel in ["AGENTS.md", "me.md", "memory.md", "CLAUDE.md", "Archive/history.md", ".atlas"]:
         assert (s / rel).exists(), rel
+    assert (root / "atlas.json").exists() and not (s / "workspaces.json").exists()
     assert (atlas_env / "atlas.db").exists()
     assert not list(root.rglob("atlas.db"))
     assert res["ok"] and "nightly" not in res
@@ -52,10 +52,9 @@ def test_add_personal_creates_five_fixed_items(root):
     d = root / "workspaces" / "alpha"
     for rel in WS_FIXED:
         assert (d / rel).exists(), rel
-    cfg = json.loads((d / "workspace.json").read_text(encoding="utf-8"))
+    assert not (d / "workspace.json").exists()
+    [cfg] = json.loads((root / "atlas.json").read_text(encoding="utf-8"))["workspaces"]
     assert cfg["type"] == "personal" and cfg["bot"] == "bot-alpha" and cfg["reads_self"] == ["me.md"]
-    assert cfg["limits"] == {"memory_lines": 150, "brief_lines": 30}
-    assert "stale_days" not in cfg
     assert res["path"] == str(d)
 
 
@@ -145,3 +144,73 @@ def test_cli_create_makes_a_workspace_and_needs_a_name(root, capsys):
     capsys.readouterr()
     assert cli.main(["create", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "bad_arguments"
+
+
+# ---------------------------------------------------------------- atlas.json folders and note templates
+
+def test_setup_creates_para_folders_from_atlas_json(root):
+    commands.setup(root, ["alpha"])
+    for base in (root / "self", root / "workspaces" / "alpha"):
+        for d in ["Projects", "Areas", "Resources", "Archive", "Skills"]:
+            assert (base / d).is_dir(), (base, d)
+
+
+def test_new_workspace_uses_edited_folder_list(root):
+    commands.setup(root)
+    cfg = config.read_atlas(root)
+    cfg["folders"] = ["Clients", "Archive"]
+    config.write_atlas(root, cfg)
+    commands.add("alpha")
+    d = root / "workspaces" / "alpha"
+    assert (d / "Clients").is_dir() and not (d / "Projects").exists()
+
+
+def test_setup_writes_one_template_per_type(root):
+    commands.setup(root)
+    for kind in ("memory", "project", "area", "person"):
+        assert (root / "templates" / f"{kind}.md").exists(), kind
+
+
+def test_memory_md_comes_from_template_with_name_filled(root):
+    commands.setup(root, ["alpha"])
+    mem = (root / "workspaces" / "alpha" / "memory.md").read_text(encoding="utf-8")
+    assert "title: Alpha" in mem and "{{" not in mem
+
+
+def test_setup_again_keeps_user_edits_to_atlas_json_and_templates(root):
+    commands.setup(root)
+    cfg = config.read_atlas(root)
+    cfg["folders"] = ["Mine"]
+    config.write_atlas(root, cfg)
+    (root / "templates" / "project.md").write_text("# mine\n", encoding="utf-8")
+    commands.setup(root)
+    assert config.read_atlas(root)["folders"] == ["Mine"]
+    assert (root / "templates" / "project.md").read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_add_with_template_starts_new_file(root, capsys, monkeypatch):
+    import io
+    from atlas_cli import fileops
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    commands.setup(root, ["alpha"])
+    (root / "templates" / "project.md").write_text("---\ntitle: {{title}}\ntype: project\n---\n## Goal\n", encoding="utf-8")
+    fileops.add("Projects/website-redesign.md", "- [decision] Launch in May.", ws="alpha", template="project")
+    text = (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8")
+    assert text.startswith("---\ntitle: Website redesign\n") and text.endswith("- [decision] Launch in May.\n")
+    fileops.add("Projects/website-redesign.md", "- [fact] More.", ws="alpha", template="project")
+    assert (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8").count("## Goal") == 1
+    assert cli.main(["add", "Projects/x.md", "--template", "person", "--ws", "alpha", "--json"]) == 0
+    assert "type: person" in (root / "workspaces" / "alpha" / "Projects" / "x.md").read_text(encoding="utf-8")
+
+
+def test_add_with_unknown_template_is_an_error(root):
+    from atlas_cli import fileops
+    commands.setup(root, ["alpha"])
+    with pytest.raises(AtlasError) as e:
+        fileops.add("a.md", "x", ws="alpha", template="nope")
+    assert e.value.code == "bad_template"
+
+
+def test_templates_folder_is_not_indexed(root):
+    commands.setup(root)
+    assert not any("templates" in h["file"] for h in commands.search("decisions", limit=50)["hits"])

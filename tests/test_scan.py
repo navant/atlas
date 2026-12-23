@@ -125,7 +125,7 @@ def test_normal_lines_have_no_findings(line):
 
 def test_normal_memory_lines_have_no_findings():
     for text in (conftest.SPEC_MEMORY, conftest.SPEC_BRIEF, conftest.SPEC_HISTORY, conftest.SPEC_ME,
-                 conftest.SPEC_ALPHA_JSON, conftest.SPEC_SKILL):
+                 conftest.SPEC_SKILL):
         assert scan.find_secrets(text) == [], text[:40]
 
 

@@ -89,16 +89,7 @@ tags: [profile]
 """
 
 
-SPEC_ALPHA_JSON = """{
-  "name": "alpha",
-  "type": "personal",
-  "bot": "bot-alpha",
-  "reads_self": ["me.md"],
-  "limits": { "memory_lines": 150, "brief_lines": 30 },
-  "stale_days": { "status": 7, "roles": 90 },
-  "sensitive_words": ["pricing", "margin", "salary"]
-}
-"""
+SPEC_ALPHA_SETTINGS = {"reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"]}
 
 SPEC_SKILL = """---
 name: session-prep
@@ -134,10 +125,10 @@ def sample(root):
     w("workspaces/alpha/memory.md", SPEC_MEMORY)
     w("workspaces/alpha/Initiatives/initiative-one/brief.md", SPEC_BRIEF)
     w("workspaces/alpha/Archive/history.md", SPEC_HISTORY)
-    w("workspaces/alpha/workspace.json", SPEC_ALPHA_JSON)
     w("workspaces/alpha/Skills/session-prep/SKILL.md", SPEC_SKILL)
     w("self/Skills/weekly-status/SKILL.md",
       "---\nname: weekly-status\ntitle: weekly-status\ntype: skill\ndescription: Write the weekly status.\n---\n1. Do it.\n")
-    config.save_workspaces(root, [config.Workspace("alpha", "personal", root / "workspaces" / "alpha", "bot-alpha")])
+    config.save_workspaces(root, [config.Workspace("alpha", "personal", root / "workspaces" / "alpha", "bot-alpha",
+                                                   SPEC_ALPHA_SETTINGS)])
     config.write_config({"root": str(root)})
     return root

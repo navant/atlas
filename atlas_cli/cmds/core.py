@@ -76,7 +76,9 @@ def register(sub, common) -> None:
     s.add_argument("path")
     _text_opt(s)
     ws_opt(s)
-    s.set_defaults(run=lambda a: fileops.add(a.path, _content(a), ws=a.ws))
+    s.add_argument("--template", choices=list(commands.NOTE_TYPES),
+                   help="start a new file from <root>/templates/<type>.md")
+    s.set_defaults(run=lambda a: fileops.add(a.path, _content(a), ws=a.ws, template=a.template))
 
     s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
     s.add_argument("path")

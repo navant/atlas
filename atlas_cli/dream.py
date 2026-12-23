@@ -382,7 +382,8 @@ def _subject(ln: files.Line) -> str | None:
 
 
 def _overflow(u: _Unit) -> None:
-    for fname, limit in LIMITS.items():
+    limits = config.read_atlas(config.get_root()).get("limits") or LIMITS
+    for fname, limit in limits.items():
         p = u.base / fname
         if not p.exists():
             continue

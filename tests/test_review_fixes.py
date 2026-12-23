@@ -30,7 +30,7 @@ def test_reserved_workspace_names(sample, name):
 def test_non_utf8_file_does_not_break_other_commands(sample):
     commands.add("beta")
     old = sample / "workspaces" / "beta" / "Resources" / "old.md"
-    old.parent.mkdir(parents=True)
+    old.parent.mkdir(parents=True, exist_ok=True)
     old.write_bytes("- [fact] caf\u00e9 legacyterm\n".encode("cp1252"))
     assert len(commands.search("budget", ws="alpha")["hits"]) == 1
     assert commands.status()["ok"]
@@ -43,18 +43,18 @@ def test_non_utf8_file_does_not_break_other_commands(sample):
 
 @pytest.mark.parametrize("bad", ["workspace.json", ".atlas/ledger/a.jsonl", "Archive", "notes.txt", ".atlas/x.md"])
 def test_file_option_only_allows_markdown_outside_atlas_dir(sample, bad):
-    before = (sample / "workspaces" / "alpha" / "workspace.json").read_bytes()
+    before = (sample / "atlas.json").read_bytes()
     with pytest.raises(AtlasError) as e:
         fileops.add(bad, "x", ws="alpha")
     assert e.value.code == "bad_file"
-    assert (sample / "workspaces" / "alpha" / "workspace.json").read_bytes() == before
+    assert (sample / "atlas.json").read_bytes() == before
 
 
 def test_file_option_blocks_registry_on_self(sample):
-    before = (sample / "self" / "workspaces.json").read_bytes()
+    before = (sample / "atlas.json").read_bytes()
     with pytest.raises(AtlasError) as e:
         fileops.add("workspaces.json", "x")
-    assert e.value.code == "bad_file" and (sample / "self" / "workspaces.json").read_bytes() == before
+    assert e.value.code == "bad_file" and (sample / "atlas.json").read_bytes() == before
 
 
 def test_unexpected_exception_still_returns_json_error(sample, monkeypatch, capsys):

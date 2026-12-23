@@ -13,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable
 
+from atlas_cli import config
 from atlas_cli.errors import AtlasError
 
 
@@ -175,14 +176,9 @@ def find_sensitive(text: str, words: Iterable[str]) -> list[str]:
 
 
 def sensitive_words(target_dir: Path | None) -> list[str]:
-    if target_dir is None:
-        return []
-    try:
-        data = json.loads((Path(target_dir) / "workspace.json").read_text(encoding="utf-8-sig"))
-        words = data.get("sensitive_words") or []
-        return [w for w in words if isinstance(w, str)]
-    except (OSError, ValueError, AttributeError):
-        return []
+    """Words from the folder's settings (atlas.json, or a team folder's workspace.json)."""
+    words = config.settings_for(target_dir).get("sensitive_words") or []
+    return [w for w in words if isinstance(w, str)] if isinstance(words, list) else []
 
 
 _SRC_TAIL = re.compile(r"\s*\(src:[^)]*\)\s*$")

@@ -65,10 +65,23 @@ def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = F
     return {"ok": True, "path": str(p), "text": text, "message": text}
 
 
-def add(path: str, text: str | None, *, ws: str | None = None) -> dict:
+def _title(p: Path) -> str:
+    t = p.stem.replace("-", " ").replace("_", " ").strip()
+    return t[:1].upper() + t[1:]
+
+
+def add(path: str, text: str | None, *, ws: str | None = None, template: str | None = None) -> dict:
+    """Append to a file, creating it if missing. A new file can start from a note template."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
-    new = _ready(_body(text), target)
+    if template and not p.exists():
+        start = commands._render(commands.note_template(root, template), target.name, _title(p))
+        extra = text.replace("\r\n", "\n") if text and text.strip() else ""
+        new = _ready(start + ("\n" if extra and not start.endswith("\n") else "") + extra, target)
+    else:
+        if template:
+            commands.note_template(root, template)  # still reject an unknown template name
+        new = _ready(_body(text), target)
     if p.exists():
         old, nl = files.read_text(p)
         files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)

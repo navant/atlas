@@ -19,7 +19,7 @@ atlas = "atlas_cli.cli:main"
 include = ["atlas_cli*"]
 
 [tool.setuptools.package-data]
-atlas_cli = ["templates/*"]
+atlas_cli = ["templates/**/*", "templates/**/.keep"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

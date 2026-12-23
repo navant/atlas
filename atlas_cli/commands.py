@@ -12,17 +12,51 @@ from atlas_cli.errors import AtlasError
 TEMPLATES = Path(__file__).parent / "templates"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RESERVED_NAMES = {"self", "me"}
-WS_FIXED = ["workspace.json", "AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
-SELF_FIXED = ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
+WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
+SELF_FIXED = ["AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
+NOTE_TYPES = ("memory", "project", "area", "person")
 
 
-def _template(name: str, **kw) -> str:
-    text = (TEMPLATES / name).read_text(encoding="utf-8")
-    return text.format(**kw) if kw else text
+def _template(name: str) -> str:
+    return (TEMPLATES / name).read_text(encoding="utf-8")
+
+
+def _render(text: str, name: str, title: str) -> str:
+    return text.replace("{{name}}", name).replace("{{title}}", title)
 
 
 def _history_text(name: str) -> str:
     return f"---\ntitle: {name} history\ntype: history\n---\n# History\n\n"
+
+
+def note_template(root: Path, kind: str) -> str:
+    """The user's <root>/templates/<kind>.md, else the packaged one."""
+    if kind not in NOTE_TYPES:
+        raise AtlasError("bad_template", f"Unknown template '{kind}'. Use one of: {', '.join(NOTE_TYPES)}.")
+    own = Path(root) / "templates" / f"{kind}.md"
+    return own.read_text(encoding="utf-8") if own.exists() else _template(f"notes/{kind}.md")
+
+
+def _seed(root: Path, w: "_Writer") -> None:
+    """atlas.json and templates/<type>.md at the root. Existing files are never overwritten."""
+    if config.atlas_path(root).exists():
+        w.skipped.append("atlas.json")
+    else:
+        config.write_atlas(root, config.read_atlas(root))
+        w.created.append("atlas.json")
+    for kind in NOTE_TYPES:
+        w.file(root / "templates" / f"{kind}.md", _template(f"notes/{kind}.md"))
+
+
+def _make_level(root: Path, base: Path, w: "_Writer", name: str, title: str, agents: str) -> None:
+    """Fixed files plus the folders listed in atlas.json."""
+    w.file(base / "AGENTS.md", _template(agents))
+    w.file(base / "CLAUDE.md", "See AGENTS.md.\n")
+    w.file(base / "memory.md", _render(note_template(root, "memory"), name, title))
+    w.file(base / "Archive" / "history.md", _history_text(name))
+    for folder in config.read_atlas(root).get("folders") or []:
+        w.dir(base / folder)
+    w.dir(base / ".atlas")
 
 
 class _Writer:
@@ -55,23 +89,15 @@ class _Writer:
 
 def _make_self(root: Path, w: _Writer) -> None:
     s = config.self_dir(root)
-    w.file(s / "AGENTS.md", _template("self_AGENTS.md"))
-    w.file(s / "CLAUDE.md", "See AGENTS.md.\n")
+    _make_level(root, s, w, "self", "Self", "self_AGENTS.md")
     w.file(s / "me.md", _template("me.md"))
-    w.file(s / "memory.md", _template("memory.md", title="Self", tag="self"))
-    w.file(s / "Archive" / "history.md", _history_text("self"))
-    w.dir(s / ".atlas")
-    if not (s / "workspaces.json").exists():
-        config.save_workspaces(root, [])
-        w.created.append("self/workspaces.json")
-    else:
-        w.skipped.append("self/workspaces.json")
 
 
 def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     root = Path(root).resolve()
     root.mkdir(parents=True, exist_ok=True)
     w = _Writer(root)
+    _seed(root, w)
     _make_self(root, w)
     cfg = config.read_config()
     cfg["root"] = str(root)
@@ -104,22 +130,17 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
     if any(x.name == name for x in items):
         raise AtlasError("workspace_exists", f"Workspace '{name}' already exists.")
     d = Path(path).resolve() if path else root / ("teams" if type_ == "team" else "workspaces") / name
+    settings: dict = {"sensitive_words": []}
     if type_ == "team":
-        cfg = {"name": name, "type": "team",
-               "members": [{"id": m} for m in (members or [])], "dream_runner": ""}
+        # a team folder is shared, so its settings travel with it in its own workspace.json
+        team_cfg = {"name": name, "type": "team",
+                    "members": [{"id": m} for m in (members or [])], "dream_runner": "", "sensitive_words": []}
+        w.file(d / "workspace.json", json.dumps(team_cfg, indent=2) + "\n")
+        settings = {}
     else:
-        cfg = {"name": name, "type": "personal"}
-        if bot:
-            cfg["bot"] = bot
-        cfg.update({"reads_self": ["me.md"], "limits": {"memory_lines": 150, "brief_lines": 30},
-                    "sensitive_words": []})
-    w.file(d / "workspace.json", json.dumps(cfg, indent=2) + "\n")
-    w.file(d / "AGENTS.md", _template("workspace_AGENTS.md"))
-    w.file(d / "CLAUDE.md", "See AGENTS.md.\n")
-    w.file(d / "memory.md", _template("memory.md", title=name.capitalize(), tag=name))
-    w.file(d / "Archive" / "history.md", _history_text(name))
-    w.dir(d / ".atlas")
-    items.append(config.Workspace(name, type_, d, bot))
+        settings = {"reads_self": ["me.md"], "sensitive_words": []}
+    _make_level(root, d, w, name, name.capitalize(), "workspace_AGENTS.md")
+    items.append(config.Workspace(name, type_, d, bot, settings))
     config.save_workspaces(root, items)
     return d
 
@@ -253,11 +274,7 @@ def _read_or_warn(path: Path, warnings: list[str]) -> str:
 
 
 def _workspace_cfg(target: config.Target) -> dict:
-    p = target.dir / "workspace.json"
-    try:
-        return json.loads(p.read_text(encoding="utf-8-sig"))
-    except (OSError, ValueError):
-        return {}
+    return config.settings_for(target.dir)
 
 
 def _reads_me(target: config.Target) -> bool:

@@ -12,7 +12,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, or first-time setup with `--root`), then file-level `fetch`, `add` (append, creates a missing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
-Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON (`config.json`, `workspaces.json`, `workspace.json`). Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
+Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON: `config.json` (machine, local app data) and `atlas.json` (memory root). Team workspaces also keep a `workspace.json`. Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
 ## Core principles (never violate)
 
@@ -43,7 +43,7 @@ Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 - A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by dreaming and logged.
 
-Fixed items in every workspace (5): `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Self also has `me.md` and `workspaces.json`. Everything else is free layout.
+Fixed items in every workspace (4): `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. A team workspace adds `workspace.json`. Self also has `me.md`. The root holds `atlas.json` (folders, limits, workspaces and their settings) and `templates\` (one Markdown template per note type: memory, project, area, person). Everything else is free layout.
 
 Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Source ref: `<connector>:<id>` (`mail:`, `chat:`, `meeting:`, `file:`, `ticket:`, `cal:`).
 

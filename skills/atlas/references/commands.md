@@ -13,7 +13,7 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 | `atlas create --root <dir> [--workspace <name>]...` | First-time setup: Self, the index, optional personal workspaces. Safe to repeat. | `atlas_create` |
 | `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members <a,b>]` | Creates a workspace with its fixed files and registers it | `atlas_create` |
 | `atlas fetch [<path>] [--ws <name>] [--sensitive]` | Reads a file. With no path: what a bot reads at session start (AGENTS.md Self then workspace, me.md, memory.md, skills list). `[sensitive]` lines are hidden unless `--sensitive`. | `atlas_fetch` |
-| `atlas add <path> [--text <content>] [--ws <name>]` | Appends to a file. Creates it if missing. | `atlas_add` |
+| `atlas add <path> [--text <content>] [--template project\|area\|person\|memory] [--ws <name>]` | Appends to a file. Creates it if missing; `--template` starts a new file from `<root>/templates/<type>.md`. | `atlas_add` |
 | `atlas update <path> [--text <content>] [--ws <name>]` | Replaces the whole file. The old version is kept in `Archive/versions/`. Fetch first. | `atlas_update` |
 | `atlas delete <path> [--ws <name>]` | Moves the file to `Archive/deleted/`. Fixed files (`AGENTS.md`, `memory.md`, `me.md`) cannot be deleted. | `atlas_delete` |
 | `atlas search [<text>] [--ws <name>] [--past] [--sensitive] [--tag <t>] [--category <c>] [--limit <n>]` | Search memory. `--past` adds Archive. `--sensitive` includes `[sensitive]` lines. | `atlas_search` |

@@ -37,15 +37,14 @@ def test_workspaces_roundtrip_relative_and_absolute(root, tmp_path):
     ]
     config.save_workspaces(root, items)
     assert config.load_workspaces(root) == items
-    text = (root / "self" / "workspaces.json").read_text(encoding="utf-8")
+    text = (root / "atlas.json").read_text(encoding="utf-8")
     assert "workspaces/alpha" in text
     assert str(shared).replace("\\", "\\\\") in text or shared.as_posix() in text
 
 
 def test_load_workspaces_reads_backslash_relative_paths(root):
-    (root / "self").mkdir()
-    (root / "self" / "workspaces.json").write_text(
-        '{"root": "r", "workspaces": [{"name": "alpha", "type": "personal", '
+    (root / "atlas.json").write_text(
+        '{"workspaces": [{"name": "alpha", "type": "personal", '
         '"path": "workspaces\\\\alpha", "bot": "bot-alpha"}]}',
         encoding="utf-8",
     )
@@ -77,3 +76,29 @@ def test_resolve_target_unknown_lists_known_names(root):
         config.resolve_target(root, "nope")
     assert e.value.code == "workspace_not_found"
     assert "alpha" in e.value.message
+
+
+def test_atlas_json_defaults_when_missing_or_broken(root):
+    d = config.read_atlas(root)
+    assert d["folders"] == ["Projects", "Areas", "Resources", "Archive", "Skills"]
+    assert d["limits"]["memory.md"] == 150 and d["workspaces"] == []
+    (root / "atlas.json").write_text("{broken", encoding="utf-8")
+    assert config.read_atlas(root)["folders"][0] == "Projects"
+
+
+def test_save_workspaces_keeps_other_atlas_keys_and_settings(root):
+    config.write_atlas(root, {"folders": ["Clients"], "workspaces": []})
+    ws = config.Workspace("alpha", "personal", root / "workspaces" / "alpha", None, {"sensitive_words": ["pricing"]})
+    config.save_workspaces(root, [ws])
+    assert config.read_atlas(root)["folders"] == ["Clients"]
+    assert config.load_workspaces(root) == [ws]
+    assert config.settings_for(root / "workspaces" / "alpha", root)["sensitive_words"] == ["pricing"]
+
+
+def test_settings_for_prefers_folder_workspace_json(root, tmp_path):
+    team = tmp_path / "team"
+    team.mkdir()
+    (team / "workspace.json").write_text('{"sensitive_words": ["x"]}', encoding="utf-8")
+    config.save_workspaces(root, [config.Workspace("team-one", "team", team, None, {"sensitive_words": ["y"]})])
+    assert config.settings_for(team, root)["sensitive_words"] == ["x"]
+    assert config.settings_for(root / "self", root) == {"sensitive_words": []}

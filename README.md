@@ -54,6 +54,9 @@ This repository is also a Claude plugin that bundles the Atlas skill and the MCP
 
 ## Where your data lives
 
+- `atlas.json`, at the root of your memory folder, is the one settings file: the folders every workspace gets (default `Projects`, `Areas`, `Resources`, `Archive`, `Skills`), line limits, and your workspaces with their settings. Edit it to change any of these. A team workspace on a shared drive also keeps its own `workspace.json`.
+- `templates/` holds one starting file per note type: `memory.md`, `project.md`, `area.md`, `person.md`. `atlas add Projects/x.md --template project` starts a new file from one. Edit them to change what a new note contains.
+- Skills go in `self/Skills/<name>/SKILL.md` (every workspace sees them) or a workspace's own `Skills/`.
 - Your memory is Markdown files in the folder you chose. You can open them in any editor or in Obsidian.
 - The search index, `atlas.db`, lives in your local app data folder. It is never synced. Delete it and Atlas rebuilds it from your files, only slower.
 

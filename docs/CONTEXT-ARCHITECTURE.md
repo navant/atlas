@@ -102,14 +102,18 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 ```
 <root>\                                       any synced folder
 |
++-- atlas.json                   [FIXED]  folders, limits, every workspace and its settings
++-- templates\                   [FIXED]  one note template per type, not indexed
+|   +-- memory.md  project.md  area.md  person.md
+|
 +-- self\                                     LEVEL 1: SELF
-|   +-- workspaces.json          [FIXED]  list of all workspaces and where they live
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
 |   +-- me.md                    [FIXED]  facts about you and your preferences
 |   +-- memory.md                [FIXED]  key facts and decisions across all work
 |   +-- Skills\                  [NAMED]  methods that apply everywhere
 |   |   +-- weekly-status\SKILL.md
-|   +-- Areas\ Resources\ ...    [FREE]
+|   +-- Projects\ Areas\ Resources\       from atlas.json folders
+|   +-- <any files>              [FREE]
 |   +-- Archive\                 [FIXED]
 |   |   +-- history.md           [FIXED]  every replaced or removed line
 |   |   +-- <finished things moved here whole>
@@ -118,7 +122,6 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |
 +-- workspaces\
 |   +-- alpha\                                LEVEL 2: WORKSPACE (bot: bot-alpha)
-|   |   +-- workspace.json       [FIXED]  name, type, bot, settings
 |   |   +-- AGENTS.md            [FIXED]  rules for this bot
 |   |   +-- memory.md            [FIXED]  key facts and decisions here
 |   |   +-- Skills\              [NAMED]  methods this bot wrote
@@ -127,7 +130,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   |   |   +-- brief.md     [NAMED]  goal, status, next (about 20 lines)
 |   |   |   |   +-- memory.md             overflow lines for this initiative only
 |   |   |   |   +-- <any files>  [FREE]
-|   |   +-- Areas\ Resources\    [FREE]
+|   |   +-- Projects\ Areas\ Resources\   from atlas.json folders
 |   |   +-- Archive\             [FIXED]
 |   |   |   +-- history.md       [FIXED]
 |   |   +-- .atlas\                [FIXED]  lock
@@ -136,10 +139,10 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |
 +-- teams\
     +-- team-one\                             LEVEL 3: TEAM WORKSPACE (shared drive)
-        +-- workspace.json       [FIXED]  type: team, members
+        +-- workspace.json       [FIXED]  type: team, members, dream_runner, sensitive_words
         +-- AGENTS.md            [FIXED]  rules for everyone's bots
         +-- memory.md            [FIXED]
-        +-- Skills\  Initiatives\  ...
+        +-- Projects\ Areas\ Resources\ Skills\  ...
         +-- Archive\history.md   [FIXED]
         +-- .atlas\                [FIXED]  lock
 
@@ -149,9 +152,9 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 +-- logs\dream-<date>.log                     what dreaming did
 ```
 
-Team workspaces can live on a different drive. `self\workspaces.json` records each path, so the levels stay linked wherever they are.
+Team workspaces can live on a different drive. `<root>\atlas.json` records each path, so the levels stay linked wherever they are.
 
-**What is fixed in every workspace (5 items):** `workspace.json`, `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. Everything else is free.
+**What is fixed:** a personal workspace has 4 items: `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. A team workspace adds its own `workspace.json`, because other members need it. Self has `AGENTS.md`, `me.md`, `memory.md`, `Archive\history.md`, `.atlas\`. `atlas.json` and `templates\` sit at the root. Everything else is free.
 
 ---
 
@@ -285,7 +288,7 @@ Runs on every write (`add`, `update`) and during dreaming over all files.
 |---|---|
 | Pattern rules | Common key and token prefixes, `-----BEGIN ... PRIVATE KEY-----` blocks, JWTs, `password=`, connection strings, card numbers that pass the Luhn check, national ID patterns |
 | Entropy | Long random-looking strings (over 20 chars, high entropy) |
-| Sensitive words | A list in `AGENTS.md` and `workspace.json` that you set |
+| Sensitive words | A list you set in `atlas.json` (or a team's `workspace.json`) |
 
 | Found on | Secret | Sensitive |
 |---|---|---|
@@ -310,7 +313,7 @@ Runs on every write (`add`, `update`) and during dreaming over all files.
 
 ## 7. SQLite cache (`atlas.db`)
 
-One file per machine. Indexes Self plus every workspace in `self\workspaces.json`. Every row carries its level: `me`, the workspace name, or `team:<name>`.
+One file per machine. Indexes Self plus every workspace in `<root>\atlas.json`. Every row carries its level: `me`, the workspace name, or `team:<name>`.
 
 | Table | Columns |
 |---|---|
@@ -336,8 +339,8 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 
 | Command | Does |
 |---|---|
-| `atlas create --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
-| `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
+| `atlas create --root <dir>` | Creates Self, `atlas.json`, `templates\`, fixed files and `atlas.db` |
+| `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed items and `atlas.json` folders, and adds it to `atlas.json` |
 | `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
 | `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
@@ -345,6 +348,7 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas add <path> --text <content>` | Appends to a file (creates it if missing). Scan runs first. |
+| `atlas add <path> --template project\|area\|person\|memory [--text <content>]` | Starts a new file from `templates\<type>.md`, then appends any text |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
@@ -391,7 +395,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 ## 10. Setup steps
 
 1. Install the `atlas` package.
-2. `atlas create --root <dir>`. Creates Self and `atlas.db`.
+2. `atlas create --root <dir>`. Creates Self, `atlas.json`, `templates\` and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
 4. Add a workspace: `atlas create alpha --type personal --bot bot-alpha`.
 5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`.
@@ -399,31 +403,28 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
 
+One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `Skills\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
+
+A team workspace also keeps its own `workspace.json` in the shared folder (members, `dream_runner`, `sensitive_words`), because other members need it. A folder's own `workspace.json` wins over `atlas.json`.
+
+Setup also writes one Markdown template per type to `<root>\templates\`: `memory.md`, `project.md`, `area.md`, `person.md`. `{{title}}` and `{{name}}` are filled in. Every new `memory.md` comes from `templates\memory.md`. `atlas add <path> --template project` starts a new file from that template, then appends any `--text`. Edit these files to change what a new note contains. `templates\` is not indexed or searched.
+
 ---
 
 ## 11. Sample records
 
-### self\workspaces.json
+### atlas.json
 ```json
 {
-  "root": "<root>",
+  "folders": ["Projects", "Areas", "Resources", "Archive", "Skills"],
+  "limits": { "memory.md": 150, "brief.md": 30, "me.md": 80 },
+  "self": { "sensitive_words": [] },
   "workspaces": [
-    { "name": "alpha", "type": "personal", "path": "workspaces\\alpha", "bot": "bot-alpha" },
-    { "name": "beta", "type": "personal", "path": "workspaces\\beta", "bot": "bot-beta" },
+    { "name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "bot-alpha",
+      "reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"] },
+    { "name": "beta", "type": "personal", "path": "workspaces/beta", "bot": "bot-beta" },
     { "name": "team-one", "type": "team", "path": "<shared dir>" }
   ]
-}
-```
-
-### workspaces\alpha\workspace.json
-```json
-{
-  "name": "alpha",
-  "type": "personal",
-  "bot": "bot-alpha",
-  "reads_self": ["me.md"],
-  "limits": { "memory_lines": 150, "brief_lines": 30 },
-  "sensitive_words": ["pricing", "margin", "salary"]
 }
 ```
 
@@ -436,7 +437,8 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
     { "id": "member-a", "age_key": "age1aaaa...0001" },
     { "id": "member-b", "age_key": "age1bbbb...0002" }
   ],
-  "dream_runner": "member-a"
+  "dream_runner": "member-a",
+  "sensitive_words": ["pricing"]
 }
 ```
 
@@ -601,7 +603,7 @@ atlas-plugin\
 |       +-- commands.md               full CLI reference (loaded when needed)
 +-- atlas_cli\                        Python package, standard library only
 |   +-- __main__.py  cli.py           argument parsing, JSON or text output
-|   +-- config.py                     workspaces.json, workspace.json, config.json
+|   +-- config.py                     atlas.json, team workspace.json, config.json
 |   +-- files.py                      front matter, lines, replace, history
 |   +-- index.py                      SQLite schema, freshness, FTS5
 |   +-- links.py                      [[links]], #tags, relations, related, backlinks
@@ -609,7 +611,7 @@ atlas-plugin\
 |   +-- scan.py                       pattern and entropy checks
 |   +-- dream.py                      dreaming steps, undo
 |   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
-+-- templates\                        AGENTS.md, me.md, memory.md, workspace.json, brief.md
++-- templates\                        AGENTS.md, me.md, notes\ (memory, project, area, person)
 +-- tests\                            unit tests plus the sample workspace from section 11
 +-- pyproject.toml                    console script: atlas = atlas_cli.cli:main
 ```
@@ -654,7 +656,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Flow (user says) | Skill calls | Files | `atlas.db` |
 |---|---|---|---|
 | First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
-| "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 4 fixed items and the `atlas.json` folders, adds the workspace to `atlas.json` | Adds a `workspaces` row, indexes the new files |
 | Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |

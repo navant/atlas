@@ -1,10 +1,15 @@
-"""Local data dir, machine config, and the workspace registry (all JSON)."""
+"""Local data dir, machine config, and atlas.json (all JSON).
+
+atlas.json, at the memory root, is the one file that describes the memory: the folders every
+workspace gets, the line limits, Self's settings, and every workspace with its settings.
+A team workspace on a shared drive also keeps its own workspace.json, which wins for that folder.
+"""
 from __future__ import annotations
 
 import json
 import os
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from atlas_cli.errors import AtlasError
@@ -53,6 +58,7 @@ class Workspace:
     type: str
     path: Path
     bot: str | None = None
+    settings: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -66,8 +72,35 @@ def self_dir(root: Path) -> Path:
     return root / "self"
 
 
-def _registry_path(root: Path) -> Path:
-    return self_dir(root) / "workspaces.json"
+DEFAULT_ATLAS = {
+    "folders": ["Projects", "Areas", "Resources", "Archive", "Skills"],
+    "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
+    "self": {"sensitive_words": []},
+    "workspaces": [],
+}
+_CORE = ("name", "type", "path", "bot")
+
+
+def atlas_path(root: Path) -> Path:
+    return Path(root) / "atlas.json"
+
+
+def read_atlas(root: Path) -> dict:
+    """atlas.json merged over the defaults. A missing or broken file gives the defaults."""
+    data = {k: (v.copy() if isinstance(v, (dict, list)) else v) for k, v in DEFAULT_ATLAS.items()}
+    p = atlas_path(root)
+    if p.exists():
+        try:
+            data.update(json.loads(p.read_text(encoding="utf-8-sig")))
+        except (OSError, ValueError):
+            pass
+    return data
+
+
+def write_atlas(root: Path, data: dict) -> None:
+    p = atlas_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
 
 def _to_path(root: Path, value: str) -> Path:
@@ -76,13 +109,10 @@ def _to_path(root: Path, value: str) -> Path:
 
 
 def load_workspaces(root: Path) -> list[Workspace]:
-    p = _registry_path(root)
-    if not p.exists():
-        return []
-    data = json.loads(p.read_text(encoding="utf-8"))
     return [
-        Workspace(w["name"], w["type"], _to_path(root, w["path"]), w.get("bot"))
-        for w in data.get("workspaces", [])
+        Workspace(w["name"], w["type"], _to_path(root, w["path"]), w.get("bot"),
+                  {k: v for k, v in w.items() if k not in _CORE})
+        for w in read_atlas(root).get("workspaces", [])
     ]
 
 
@@ -96,10 +126,35 @@ def save_workspaces(root: Path, items: list[Workspace]) -> None:
         entry = {"name": w.name, "type": w.type, "path": shown}
         if w.bot:
             entry["bot"] = w.bot
+        entry.update(w.settings)
         out.append(entry)
-    p = _registry_path(root)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"root": str(root), "workspaces": out}, indent=2) + "\n", encoding="utf-8")
+    data = read_atlas(root)
+    data["workspaces"] = out
+    write_atlas(root, data)
+
+
+def settings_for(folder: Path | None, root: Path | None = None) -> dict:
+    """Settings for one level folder: its own workspace.json if present, else its atlas.json entry."""
+    if folder is None:
+        return {}
+    folder = Path(folder)
+    own = folder / "workspace.json"
+    if own.exists():
+        try:
+            return json.loads(own.read_text(encoding="utf-8-sig"))
+        except (OSError, ValueError):
+            return {}
+    if root is None:
+        root = read_config().get("root")
+        if not root:
+            return {}
+    root = Path(root)
+    if folder.resolve() == self_dir(root).resolve():
+        return dict(read_atlas(root).get("self") or {})
+    for w in load_workspaces(root):
+        if w.path.resolve() == folder.resolve():
+            return dict(w.settings, name=w.name, type=w.type)
+    return {}
 
 
 def resolve_target(root: Path, ws: str | None) -> Target:

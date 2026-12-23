@@ -28,9 +28,9 @@ def test_load_personal_includes_me_when_reads_self(sample):
 
 
 def test_load_excludes_me_when_reads_self_empty(sample):
-    p = sample / "workspaces" / "alpha" / "workspace.json"
+    p = sample / "atlas.json"
     cfg = json.loads(p.read_text(encoding="utf-8"))
-    cfg["reads_self"] = []
+    cfg["workspaces"][0]["reads_self"] = []
     p.write_text(json.dumps(cfg), encoding="utf-8")
     assert commands.load("alpha")["me"] is None
 

@@ -60,7 +60,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json`, then add `--past` if nothing fits |
 | "Read the plan" | `atlas fetch Notes/plan.md --ws alpha` |
-| "Start a page for X" | `atlas add Notes/x.md --text "<content>" --ws alpha` (creates the file) |
+| "Start a project page for X" | `atlas add Projects/x.md --template project --ws alpha` (types: project, area, person, memory), then `atlas add` lines to it |
 | "Change the plan" | `atlas fetch` the file, edit it, then `atlas update <path> --text "<whole new content>"`. The old version is kept. |
 | "Add this to the plan" | `atlas add <path> --text "<lines to append>"` (never rewrite a file just to add a line) |
 | "Remove that page" | `atlas delete <path> --ws alpha` (it moves to `Archive/deleted/`) |
