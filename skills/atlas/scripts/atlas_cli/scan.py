@@ -335,8 +335,8 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
             scanned += 1
             for f in find_secrets(text):
                 out_secrets.append({"file": rel, "line_no": text.count("\n", 0, f.start) + 1, "kind": f.kind})
-            if not words:
-                continue
+            if not words or path.relative_to(base).parts[0] == "AI-Toolkit":
+                continue  # toolkit files are copies of another tool's setup: report, never rewrite
             lines = text.split("\n")
             meta, _ = files.split_front_matter(text)
             if str(meta.get("sensitive")).lower() in ("true", "yes", "on"):

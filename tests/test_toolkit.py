@@ -391,3 +391,57 @@ def test_mcp_register_with_text_and_install(root):
     assert not r.get("isError") and "Use tabs" in json.dumps(r)
     r = mcp_server.call_tool("atlas_ai_migrate", {"name": "tabs", "to": "windsurf"})
     assert not r.get("isError") and "windsurf" in json.dumps(r)
+
+
+# ---------------------------------------------------------------- task 7: session start, levels, dream, scan
+
+def test_new_levels_get_the_toolkit_folders(root):
+    memory.setup(root, ["alpha"])
+    for lvl in (root / "self", root / "workspaces" / "alpha"):
+        assert all((lvl / "AI-Toolkit" / k).is_dir() for k in toolkit.KINDS)
+        assert not (lvl / "Skills").exists()
+
+
+def test_fetch_lists_toolkit_and_legacy_skills(root, tmp_path):
+    memory.setup(root)
+    old = root / "self" / "Skills" / "old"
+    old.mkdir(parents=True)
+    (old / "SKILL.md").write_text("---\nname: old\ndescription: Legacy one\n---\nx\n")
+    toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code")
+    toolkit.register(None, "rules", name="tabs", tool="cursor", text="- Use tabs.\n")
+    r = memory.load()
+    assert {s["name"] for s in r["skills"]} == {"old", "pdf-report"}
+    assert "1 rules" in r["message"] and "atlas ai list" in r["message"]
+
+
+def test_fetch_without_toolkit_extras_has_no_toolkit_line(root):
+    memory.setup(root)
+    assert "=== AI Toolkit ===" not in memory.load()["message"]
+
+
+def test_dream_leaves_the_toolkit_alone(root, tmp_path):
+    from atlas_cli import dream
+    memory.setup(root)
+    memory.create_file("Projects/Acme.md", "# Acme\n")
+    src = tmp_path / "plain"
+    src.mkdir()
+    (src / "SKILL.md").write_text("Work with Acme on the report.\n- dup\n- dup\n")
+    toolkit.register(str(src), "skills", tool="claude-code")
+    stored = root / "self/AI-Toolkit/skills/plain/claude-code/SKILL.md"
+    before = stored.read_bytes()
+    dream.dream()
+    assert stored.read_bytes() == before
+
+
+def test_scan_reports_but_does_not_tag_in_the_toolkit(root):
+    from atlas_cli import config, scan
+    memory.setup(root)
+    d = config.read_atlas(root)
+    d.setdefault("self", {})["sensitive_words"] = ["zebraproject"]
+    config.write_atlas(root, d)
+    toolkit.register(None, "rules", name="z", tool="codex", text="- About zebraproject.\n")
+    stored = root / "self/AI-Toolkit/rules/z/codex/rule.md"
+    before = stored.read_bytes()
+    r = scan.scan_tree()
+    assert stored.read_bytes() == before
+    assert not [t for t in r["tagged"] if "AI-Toolkit" in t["file"]]

@@ -92,6 +92,8 @@ class _Unit:
             rel = p.relative_to(self.base)
             if not include_archive and rel.parts[0] == "Archive":
                 continue
+            if rel.parts[0] == "AI-Toolkit":  # copies of other tools' setup, kept byte for byte
+                continue
             yield p
 
     def rel(self, p: Path) -> str:
