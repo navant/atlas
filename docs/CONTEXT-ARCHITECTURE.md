@@ -259,7 +259,8 @@ Archive is never loaded at session start and is skipped by default search. It is
 
 1. Before answering about a fact that has a date or status, the bot checks the live connector if the memory line is older than **7 days** (dates and status) or **90 days** (roles and people).
 2. If the connector disagrees, the connector wins. The memory line is replaced and the old one goes to `history.md`.
-3. The bot reads connector items directly. Atlas keeps no record of what was read.
+3. The bot reads connector items directly. Each workspace keeps a small ledger, `.atlas/ledger.md`, one line per item already read: `- mail:<id> <date> <bot>`. Before ingesting, a bot runs `atlas admin ledger <refs>` and processes only the new ones. After, it records what it read with `--record`. So two bots sharing a workspace (for example Grokbot and Claude) never read the same email twice.
+4. The skill that reads the connector decides when to write (after its own run). The Atlas skill decides what meets the bar, where it goes, and the format. Atlas never writes on its own.
 
 **Source ref format:** `<connector>:<id>`, for example `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`. Each connector plugin picks its own prefix.
 

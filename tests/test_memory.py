@@ -939,3 +939,49 @@ def test_second_member_joins_existing_team_workspace(root, tmp_path, monkeypatch
     assert r["status"] == "joined"
     assert (shared / "workspace.json").read_text(encoding="utf-8") == before
     assert memory.search("launch", ws="team-one")["hits"]
+
+
+# ---------------------------------------------------------------- ledger
+
+def test_ledger_check_then_record_then_seen(root):
+    memory.setup(root, ["alpha"])
+    r = memory.ledger(["mail:A1", "mail:A2"], ws="alpha")
+    assert r["new"] == ["mail:A1", "mail:A2"] and r["seen"] == []
+    memory.ledger(["mail:A1"], ws="alpha", record=True, by="grokbot")
+    r = memory.ledger(["mail:A1", "mail:A2"], ws="alpha")
+    assert r["new"] == ["mail:A2"]
+    assert r["seen"] == [{"ref": "mail:A1", "date": "2026-12-22", "by": "grokbot"}]
+    text = (root / "workspaces" / "alpha" / ".atlas" / "ledger.md").read_text(encoding="utf-8")
+    assert "- mail:A1 2026-12-22 grokbot\n" in text
+
+
+def test_ledger_record_skips_refs_already_there(root):
+    memory.setup(root, ["alpha"])
+    memory.ledger(["chat:c1/9"], ws="alpha", record=True, by="claude")
+    r = memory.ledger(["chat:c1/9", "cal:E5"], ws="alpha", record=True, by="grokbot")
+    assert r["new"] == ["cal:E5"]
+    lines = (root / "workspaces" / "alpha" / ".atlas" / "ledger.md").read_text(encoding="utf-8").splitlines()
+    assert sum("chat:c1/9" in l for l in lines) == 1
+
+
+def test_ledger_is_per_workspace_and_not_searchable(root):
+    memory.setup(root, ["alpha", "beta"])
+    memory.ledger(["mail:Z9"], ws="alpha", record=True, by="grokbot")
+    assert memory.ledger(["mail:Z9"], ws="beta")["new"] == ["mail:Z9"]
+    assert not memory.search("Z9", ws="alpha")["hits"]
+
+
+def test_ledger_rejects_text_that_is_not_a_ref(root):
+    memory.setup(root, ["alpha"])
+    for bad in ["just some words", "mail:", "Mail:x", "mail:a b"]:
+        with pytest.raises(AtlasError):
+            memory.ledger([bad], ws="alpha", record=True)
+
+
+def test_ledger_cli_json(root, capsys):
+    memory.setup(root, ["alpha"])
+    assert cli.main(["admin", "ledger", "mail:Q1", "--record", "--by", "grokbot", "--ws", "alpha", "--json"]) == 0
+    capsys.readouterr()
+    assert cli.main(["admin", "ledger", "mail:Q1", "mail:Q2", "--ws", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["new"] == ["mail:Q2"]

@@ -257,6 +257,7 @@ Content comes from `--text` or standard input. `--ws <name>` picks a workspace. 
 | Clean up (duplicates, links, tags, overflow) | `atlas admin dream` (try `--dry-run` first) |
 | Undo a cleanup | `atlas admin undo <date>` |
 | Check files for secrets | `atlas admin scan` |
+| Check which emails or chats a workspace already read | `atlas admin ledger mail:<id> ...` (`--record` to add) |
 | Add a workspace | `atlas create <name>` |
 | Join a team workspace | `atlas create <name> --type team --path <shared folder>` (same command on each member's machine) |
 | Change folders, line limits, sensitive words | Edit `atlas.json` in your memory folder |

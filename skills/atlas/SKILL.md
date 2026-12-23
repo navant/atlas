@@ -106,6 +106,19 @@ Ask yourself one question: "Did this session produce a decision, a correction, o
 
 Use `atlas add <file> --text "<line>"`. Store the lesson, never the emotion. A rule that replaces an older one means fetching the file and using `atlas update`, so the old version is kept.
 
+## Reading connectors (ingestion)
+
+Several bots can share one workspace. The ledger stops them reading the same email twice. Any skill that pulls from a connector (an ingest skill, a daily brief) does this:
+
+1. Fetch the items from the connector as usual (ids only if the connector allows).
+2. `atlas admin ledger <ref> <ref> ... --ws <name> --json`. Process only the refs in `new`. Skip `seen`: another bot already read them, and its key points are in memory.
+3. Write the key points that meet the bar, each with `(src: <ref>, <date>)`. A brief goes to its own file (for example `Daily/<date>.md`, created with `atlas create`).
+4. `atlas admin ledger <refs you read> --record --by <bot name> --ws <name>`. Record items you read even when nothing met the bar, so no one reads them again.
+
+Before building a brief, check whether today's brief file already exists. If it does, read it instead.
+
+The skill that reads the connector decides **when** to write (after its own run). This skill decides **what** qualifies (the bar below), **where** it goes and **the format**. Atlas never writes on its own, and no hook writes for you.
+
 ## Rules
 
 - **The memory bar.** Write only if a decision was made, or a fact will matter in a month and is not quick to find in a connector, or the user says "remember this". Otherwise write nothing. No daily notes, no page per thing.

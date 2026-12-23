@@ -134,6 +134,14 @@ def _register_core_admin(admin, common) -> None:
     s = admin.add_parser("status", parents=[common], help="show workspaces, sizes, and problems")
     s.set_defaults(run=lambda a: memory.status())
 
+    s = admin.add_parser("ledger", parents=[common],
+                         help="check which connector items were already read (--record to add the new ones)")
+    s.add_argument("refs", nargs="+", help="connector refs, e.g. mail:<id> chat:<channel>/<ts>")
+    s.add_argument("--record", action="store_true", help="add the new refs to the ledger")
+    s.add_argument("--by", help="who read them (default: the workspace's bot)")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.ledger(a.refs, ws=a.ws, record=a.record, by=a.by))
+
 
 # ================================================================ dream
 
@@ -166,7 +174,7 @@ def _register_dream_admin(admin, common) -> None:
 # ================================================================ scan
 
 def _register_scan_admin(sub, common) -> None:
-    s = sub.add_parser("scan", parents=[common], help="move secrets to the keychain and tag sensitive lines")
+    s = sub.add_parser("scan", parents=[common], help="report secrets and tag sensitive lines")
     ws_opt(s)
     s.add_argument("--dry-run", action="store_true", help="report only, change nothing")
     s.set_defaults(run=lambda a: scan.scan_tree(ws=a.ws, fix=not a.dry_run))

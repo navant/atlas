@@ -276,7 +276,24 @@ atlas admin undo 2026-12-23
 
 That puts back everything dreaming changed on that date.
 
-## 12. Secrets and sensitive content
+## 12. Connectors: never read the same email twice
+
+Several bots can share one workspace, for example Grokbot and Claude both pointed at `alpha`, each with a Gmail connector. The workspace ledger, `.atlas/ledger.md`, stops them reading the same item twice. It has one line per item read:
+
+```
+- mail:18c2f9ab 2026-12-23 grokbot
+```
+
+Any skill that reads a connector (an ingest skill, a daily brief) does this, as the Atlas skill tells it:
+
+1. Get the item ids from the connector.
+2. `atlas admin ledger mail:18c2f9ab mail:19d0e1 --ws alpha` shows which are new and which were already read (and by whom).
+3. Read only the new ones. Write the key points that meet the bar, each with its source.
+4. `atlas admin ledger mail:18c2f9ab mail:19d0e1 --record --by grokbot --ws alpha` records them.
+
+The skill that reads the connector decides when to write. The Atlas skill decides what qualifies, where it goes and the format. Atlas never writes on its own. A brief is a file (for example `Daily/2026-12-23.md`), so a second bot reads it instead of building it again.
+
+## 13. Secrets and sensitive content
 
 - **Secrets are never written.** API keys, tokens, passwords, private keys, connection strings and card numbers are blocked. Nothing is written and the value is never echoed back:
 
@@ -288,7 +305,7 @@ That puts back everything dreaming changed on that date.
 - **`atlas admin scan`** checks all your files and reports any secret already there (file, line, kind). It never prints the value and never changes the file.
 - **Sensitive lines** (pay, health, personal details) can be written. Lines that contain a word from `sensitive_words` get `[sensitive]` automatically. Sensitive lines are left out of normal search and session start. Use `--sensitive` to include them on your own machine.
 
-## 13. Connect other AI tools (MCP)
+## 14. Connect other AI tools (MCP)
 
 Every command is also an MCP tool (`atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_admin_dream` and so on), with the same arguments. Add Atlas to any MCP client:
 
@@ -306,7 +323,7 @@ Every command is also an MCP tool (`atlas_create`, `atlas_fetch`, `atlas_add`, `
 
 If you did not install the `atlas` command, use `"command": "python"` and `"args": ["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`. `ATLAS_WORKSPACE` sets which workspace that tool works in by default. MCP clients only see the Atlas tools. They do not use Obsidian.
 
-## 14. Command reference
+## 15. Command reference
 
 | Command | Does |
 |---|---|
@@ -327,10 +344,11 @@ If you did not install the `atlas` command, use `"command": "python"` and `"args
 | `atlas admin undo <date>` | Undo cleanup from that date |
 | `atlas admin index [--force]` | Rebuild the index from scratch (rarely needed) |
 | `atlas admin scan [--dry-run]` | Report secrets in your files |
+| `atlas admin ledger <ref>... [--record] [--by <bot>]` | Which connector items were already read |
 
 Every command takes `--json`. Every file command takes `--ws <name>`.
 
-## 15. Troubleshooting
+## 16. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -344,7 +362,7 @@ Every command takes `--json`. Every file command takes `--ws <name>`.
 | `atlas.db` is broken or deleted | Nothing is lost. The next command rebuilds it. |
 | A cleanup removed something | `atlas admin undo <date>`, or look in `Archive\history.md` |
 
-## 16. Not in this version
+## 17. Not in this version
 
 - Storing secrets (keychain or encrypted references). Keep secrets in your password manager.
 - An AI step inside dreaming that merges or rewrites lines. Dreaming is plain scripts only.

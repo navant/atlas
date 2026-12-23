@@ -12,7 +12,7 @@ COMMANDS = SKILL_DIR / "references" / "commands.md"
 TRIGGERS = ["set up my context", "set up atlas", "new workspace", "remember that", "record decision",
             "what do we know about", "search atlas", "what is related to", "atlas status",
             "undo last cleanup"]
-SECTIONS = ["Which tool", "First run", "Session start", "Flows", "Session end", "Rules", "Gotchas"]
+SECTIONS = ["Which tool", "First run", "Session start", "Flows", "Session end", "Reading connectors (ingestion)", "Rules", "Gotchas"]
 
 
 def read(p):
@@ -62,6 +62,11 @@ def test_front_matter_has_all_trigger_phrases_and_allowed_tools():
 def test_skill_sections_present_in_order():
     headings = re.findall(r"^## (.+)$", read(SKILL), re.M)
     assert headings == SECTIONS
+
+
+def test_reading_connectors_checks_and_records_the_ledger():
+    body = section(read(SKILL), "Reading connectors (ingestion)")
+    assert "atlas admin ledger" in body and "--record" in body and "seen" in body
 
 
 def test_first_run_asks_for_exactly_one_folder():

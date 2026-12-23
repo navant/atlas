@@ -683,3 +683,47 @@ def related(name: str, *, depth: int = 2, relation: str | None = None, ws: str |
     else:
         msg = f"Nothing related to {name}."
     return {"ok": True, "message": msg, "name": name, "depth": depth, "things": things, "lines": lines}
+
+
+# ================================================================ ledger
+# Which connector items a workspace has already read, so two bots never ingest the same
+# email twice. One Markdown file per workspace, one line per item: "- <ref> <date> <by>".
+
+_REF = re.compile(r"^[a-z][a-z0-9_-]*:\S{1,200}$")
+
+
+def _ledger_rows(path: Path) -> dict[str, dict]:
+    rows: dict[str, dict] = {}
+    if path.exists():
+        for ln in files.read_text(path)[0].splitlines():
+            parts = ln[2:].split() if ln.startswith("- ") else []
+            if len(parts) >= 3:
+                rows.setdefault(parts[0], {"ref": parts[0], "date": parts[1], "by": parts[2]})
+    return rows
+
+
+def ledger(refs: list[str], *, ws: str | None = None, record: bool = False, by: str | None = None) -> dict:
+    """Split connector refs into new and already read. With record, add the new ones."""
+    _root, target = _target(ws)
+    refs = list(dict.fromkeys(r.strip() for r in refs if r.strip()))
+    bad = [r for r in refs if not _REF.match(r)]
+    if not refs or bad:
+        raise AtlasError("bad_arguments", "Give connector refs like mail:<id> or chat:<channel>/<ts>"
+                                          + (f", not {bad[0]!r}." if bad else "."))
+    if scan.find_secrets(" ".join(refs)):
+        raise AtlasError("secret_detected", "A ref looks like a secret. Nothing was written.")
+    path = target.dir / ".atlas" / "ledger.md"
+    rows = _ledger_rows(path)
+    new = [r for r in refs if r not in rows]
+    seen = [rows[r] for r in refs if r in rows]
+    if record and new:
+        who = re.sub(r"\s+", "-", (by or _workspace_cfg(target).get("bot") or "unknown").strip()) or "unknown"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        head = "" if path.exists() else "# Connector items already read\n\n"
+        with open(path, "a", encoding="utf-8", newline="\n") as f:
+            f.write(head + "".join(f"- {r} {files.today()} {who}\n" for r in new))
+    verb = "Recorded" if record else "New"
+    return {"ok": True, "new": new, "seen": seen,
+            "message": f"{verb}: {len(new)}. Already read: {len(seen)}."
+                       + "".join(f"\n  new {r}" for r in new)
+                       + "".join(f"\n  seen {s['ref']} ({s['date']}, {s['by']})" for s in seen)}

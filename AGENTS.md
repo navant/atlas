@@ -17,7 +17,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 ## Core principles (never violate)
 
 1. Markdown files are the truth. `atlas.db` is a local cache, rebuilt from files, never synced. Deleting it must change nothing but speed.
-2. Connectors (mail, chat, meetings, files, tickets, calendar) are the truth for events. Memory only supplements them.
+2. Connectors (mail, chat, meetings, files, tickets, calendar) are the truth for events. Memory only supplements them. Each workspace keeps a small ledger (`.atlas/ledger.md`, `atlas admin ledger`) of connector items already read, so bots sharing it never read an item twice.
 3. Remember only key facts and decisions. No daily capture, no page per thing.
 4. Nothing old is deleted. `update` keeps the old file in `Archive\versions\`, `delete` moves the file to `Archive\deleted\`, and lines that dreaming removes go to `Archive\history.md` first.
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
