@@ -1,11 +1,17 @@
 {
   "name": "atlas",
-  "owner": { "name": "navant" },
+  "owner": {
+    "name": "navant"
+  },
   "plugins": [
     {
       "name": "atlas",
       "source": "./",
-      "description": "Shared long-term memory for all your AI tools, in local Markdown with a SQLite index."
+      "description": "Shared long-term memory for all your AI tools, in local Markdown with a SQLite index.",
+      "author": {
+        "name": "navant"
+      }
     }
-  ]
+  ],
+  "description": "Atlas: shared long-term memory for all your AI tools, in local Markdown with a SQLite index."
 }
