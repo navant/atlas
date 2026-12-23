@@ -17,6 +17,15 @@ Plain Markdown on your own disk. A local index for fast search. Every AI tool re
 
 ## How it works
 
+Your AI tools do the work, with their own connectors (mail, chat, meetings, files) and skills. Atlas is the layer under all of them that keeps the context: about you, your work and interests, and your team. Your memory sits in your own storage. A team's memory sits in its own, separate shared folder.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/layers-dark.svg">
+  <img alt="Four layers. 1: your AI tools. 2: what they use, connectors, skills and other MCP tools. 3: Atlas, the context layer, holding memory for you, your work and interests, and your team. 4: storage, a folder on your disk or synced drive, and a separate shared folder for the team." src="docs/images/layers-light.svg" width="100%">
+</picture>
+
+### Inside Atlas
+
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
   <img alt="Your AI tools (Claude, OpenAI Codex, Gemini, Grok, DeepSeek, OpenBot, Cursor, any MCP tool) talk to Atlas on your machine. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture-light.svg" width="100%">

@@ -42,6 +42,11 @@ ICONS = {
             '<path d="M9 7h7M9 11h5"/>',
     "monitor": '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
     "code": '<path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/>',
+    "plug": '<path d="M9 2v6M15 2v6M6 8h12v3a6 6 0 0 1-12 0zM12 17v5"/>',
+    "sparkle": '<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 16l.7 1.8 1.8.7-1.8.7L19 21l-.7-1.8-1.8-.7 1.8-.7z"/>',
+    "tool": '<path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/>',
+    "hdd": '<rect x="2" y="13" width="20" height="8" rx="2"/><path d="M5 13l2.5-8h9L19 13M6 17h.01M10 17h.01"/>',
+    "cloud": '<path d="M7 18a5 5 0 1 1 .9-9.9A6 6 0 0 1 19 10a4 4 0 0 1 0 8z"/>',
     "terminal": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h6"/>',
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
     "users": '<circle cx="9" cy="8" r="3.5"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>'
@@ -124,6 +129,19 @@ class Svg:
         self.text(x + 45, y + h / 2 - 3, name, 14.5, 700)
         self.text(x + 45, y + h / 2 + 15, line, 12, 400, self.t["muted"])
 
+    def vtile(self, x, y, w, h, accent, name, line, mark, color):
+        """A tile with the mark on top and the text centred under it."""
+        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{self.t["card"]}" '
+                 f'stroke="{accent}" stroke-opacity="0.75" stroke-width="1.5"/>')
+        self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="12" fill="{accent}" fill-opacity="{self.t["card_op"]}"/>')
+        cx = x + w / 2
+        if mark in BRANDS:
+            self.brand(mark, cx - 11, y + 12, color)
+        else:
+            self.icon(mark, cx - 12, y + 11, color)
+        self.text(cx, y + 54, name, 14.5, 700, anchor="middle")
+        self.text(cx, y + 73, line, 12, 400, self.t["muted"], "middle")
+
     def chip(self, x, y, w, color, label, icon):
         self.add(f'<rect x="{x}" y="{y}" width="{w}" height="30" rx="15" fill="{color}" fill-opacity="{self.t["chip_op"]}" '
                  f'stroke="{color}" stroke-opacity="0.6"/>')
@@ -155,12 +173,9 @@ class Svg:
                 f'<title>{escape(self.title)}</title>' + "".join(self.parts) + "</svg>\n")
 
 
-def architecture(t: dict) -> Svg:
-    s = Svg(1200, 600, t, "How Atlas works: your AI tools, Atlas on your machine, your memory folder")
-    # tools
-    s.panel(20, 20, 330, 400, ORANGE, "Your AI tools", "bot")
+def ai_tiles(t: dict) -> list:
     mono = t["text"]
-    tiles = [
+    return [
         ("Claude", "Code · Desktop", "claude", "#D97757"),
         ("OpenAI", "Codex", "openai", mono),
         ("Gemini", "Gemini CLI", "googlegemini", "#8E75B2"),
@@ -170,6 +185,13 @@ def architecture(t: dict) -> Svg:
         ("Cursor", "and other IDEs", "cursor", mono),
         ("Any MCP", "stdio server", "modelcontextprotocol", mono),
     ]
+
+
+def architecture(t: dict) -> Svg:
+    s = Svg(1200, 600, t, "How Atlas works: your AI tools, Atlas on your machine, your memory folder")
+    # tools
+    s.panel(20, 20, 330, 400, ORANGE, "Your AI tools", "bot")
+    tiles = ai_tiles(t)
     for i, (name, line, mark, color) in enumerate(tiles):
         s.tile(40 + (i % 2) * 150, 70 + (i // 2) * 82, 140, 72, ORANGE, name, line, mark, color)
     # engine
@@ -210,6 +232,39 @@ def visibility(t: dict) -> Svg:
     s.pill(600, 456, "you say “tell the team”  →  guard checks the line  →  acme-team")
     s.text(600, 505, "Workspaces never see each other or Self's memory.md.", 14.5, 600, t["text"], "middle")
     s.text(600, 527, "The guard keeps pay, health, HR, legal and money lines out of the team.", 14, 400, t["muted"], "middle")
+    return s
+
+
+def layers(t: dict) -> Svg:
+    s = Svg(1200, 740, t, "Layers: your AI tools, what they use, Atlas as the context layer, and your storage")
+    # 1. AI tools
+    s.panel(20, 20, 1160, 160, ORANGE, "1 · Your AI tools", "bot")
+    s.text(1160, 55, "any tool that speaks MCP", 14, 400, t["muted"], "end")
+    for i, (name, line, mark, color) in enumerate(ai_tiles(t)):
+        s.vtile(36 + i * 141, 66, 132, 92, ORANGE, name, line, mark, color)
+    s.arrow("M600 182 L600 208", t["line"], 2.5)
+    # 2. what they use
+    s.panel(20, 210, 1160, 140, TEAL, "2 · What they use", "plug")
+    s.text(1160, 245, "your tools' own connectors and skills", 14, 400, t["muted"], "end")
+    s.card(40, 262, 360, 72, TEAL, "Connectors", ["mail · chat · meetings · files", "the live source for events"], "plug")
+    s.card(420, 262, 360, 72, TEAL, "Skills", ["how to do a task well", "a brief, a report, a review"], "sparkle")
+    s.card(800, 262, 360, 72, TEAL, "Other MCP tools", ["search, code, data, apps", "anything the tool can call"], "tool")
+    s.arrow("M600 352 L600 378", t["line"], 2.5)
+    # 3. Atlas
+    s.panel(20, 380, 1160, 170, INDIGO, "3 · Atlas: the context layer", "chip")
+    s.text(1160, 415, "key facts and decisions · linked · every version kept · secrets blocked", 14, 400, t["muted"], "end")
+    s.card(40, 432, 360, 96, ORANGE, "You", ["Self: your profile, preferences", "and the rules every AI follows"], "user")
+    s.card(420, 432, 360, 96, INDIGO, "Your work and interests", ["one workspace per client,", "project, interest or bot"], "brief")
+    s.card(800, 432, 360, 96, GREEN, "Your team", ["team workspaces: shared decisions,", "written only when you say so"], "users")
+    # 4. storage
+    s.panel(20, 580, 1160, 140, GREEN, "4 · Where it is stored", "hdd")
+    s.card(40, 632, 740, 72, GREEN, "Your storage",
+           ["a folder on your disk or a synced drive (iCloud, OneDrive, Dropbox)",
+            "plus a local search index (atlas.db) on each machine"], "hdd")
+    s.card(800, 632, 360, 72, GREEN, "Team storage", ["a separate shared folder", "OneDrive, Google Drive, Dropbox"], "cloud")
+    s.arrow("M320 530 L320 630", ORANGE, 2.5)
+    s.arrow("M600 530 L600 630", INDIGO, 2.5)
+    s.arrow("M980 530 L980 630", GREEN, 2.5)
     return s
 
 
@@ -282,7 +337,7 @@ def day(t: dict) -> Svg:
     return s
 
 
-DIAGRAMS = {"architecture": architecture, "levels": levels, "visibility": visibility, "day": day}
+DIAGRAMS = {"layers": layers, "architecture": architecture, "levels": levels, "visibility": visibility, "day": day}
 
 
 def build(out: Path = OUT) -> list[Path]:
