@@ -185,6 +185,18 @@ def test_link_to_me_stays_for_personal_workspace(alpha):
     assert "[[me]]" in read(alpha / "memory.md")
 
 
+def test_fixed_files_are_not_link_targets(alpha, sample):
+    # alpha's memory.md is titled "Alpha" (the workspace name); CLAUDE.md and AGENTS.md exist too.
+    (sample / "self" / "CLAUDE.md").write_text("Rules for Claude.\n", encoding="utf-8")
+    brief = _page(sample / "self", "Areas/briefs/Brief one.md", "Brief one",
+                  "- [fact] Call with [[Alpha]] about Claude and the agents setup. Memory is fine.\n")
+    res = dream.dream(ws="self")
+    text = read(brief)
+    assert "[[Alpha]]" in text                       # a client link, not a cross-level link
+    assert "[[" not in text.replace("[[Alpha]]", "")  # Claude, agents, memory stay plain words
+    assert res["units"]["self"]["counts"].get("cross_level_links", 0) == 0
+
+
 # ---------------------------------------------------------------- overflow
 
 def test_overflow_moves_largest_subject(alpha):

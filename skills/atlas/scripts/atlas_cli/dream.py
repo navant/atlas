@@ -199,10 +199,21 @@ def _conflicts(u: _Unit) -> None:
         u.counts["conflict_lines_merged"] += added
 
 
+_NOT_TARGETS = {"agents.md", "claude.md", "memory.md", "history.md"}
+
+
+def _is_target(p: Path) -> bool:
+    """Fixed files are rules and logs, not pages to link to. Their titles (often the workspace
+    name) must not turn every mention of 'Claude' or a client into a link, or into a cross-level one."""
+    return p.name.lower() not in _NOT_TARGETS
+
+
 def _names(u: _Unit) -> dict[str, str]:
-    """lowercase title or alias -> display title, for every file in the unit."""
+    """lowercase title or alias -> display title, for every linkable file in the unit."""
     out: dict[str, str] = {}
     for p in u.md_files(include_archive=True):
+        if not _is_target(p):
+            continue
         got = u.read(p)
         if not got:
             continue
@@ -226,8 +237,8 @@ def _stems(u: _Unit) -> dict[str, str]:
         by_stem.setdefault(p.stem.lower(), []).append(p)
     out: dict[str, str] = {}
     for stem, paths in by_stem.items():
-        if len(paths) != 1:
-            continue  # memory.md, AGENTS.md and other repeated names are not link targets
+        if len(paths) != 1 or not _is_target(paths[0]):
+            continue  # repeated names and fixed files are not link targets
         got = u.read(paths[0])
         if not got:
             continue
@@ -242,7 +253,7 @@ def _stems(u: _Unit) -> dict[str, str]:
 
 
 def _file_names(u: _Unit) -> set[str]:
-    return {p.stem.lower() for p in u.md_files(include_archive=True)}
+    return {p.stem.lower() for p in u.md_files(include_archive=True) if _is_target(p)}
 
 
 def _front_matter(u: _Unit) -> None:
