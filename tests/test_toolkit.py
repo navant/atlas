@@ -194,3 +194,95 @@ def test_find_item_is_ambiguous_across_kinds(root, tmp_path):
     with pytest.raises(AtlasError) as e:
         toolkit.find_item("nope", None, None)
     assert e.value.code == "item_missing"
+
+
+# ---------------------------------------------------------------- task 4: discover, ids, hooks
+
+def _fake_claude(home):
+    (home / ".claude/skills/pdf-report").mkdir(parents=True)
+    (home / ".claude/skills/pdf-report/SKILL.md").write_text("---\nname: pdf-report\n---\nx\n")
+    (home / ".claude/CLAUDE.md").write_text("- Short answers.\n")
+    (home / ".claude/hooks").mkdir()
+    (home / ".claude/hooks/scan.sh").write_text("echo ok\n")
+    (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"PreToolUse": [
+        {"matcher": "Bash", "hooks": [{"type": "command", "command": "~/.claude/hooks/scan.sh"}]}]}}))
+
+
+@pytest.fixture
+def home(tmp_path, monkeypatch):
+    h = tmp_path / "h"
+    h.mkdir()
+    monkeypatch.setenv("ATLAS_TOOL_HOME", str(h))
+    return h
+
+
+def test_discover_lists_skills_rules_and_hooks(root, home):
+    _fake_claude(home)
+    memory.setup(root)
+    ids = {c["id"]: c["status"] for c in toolkit.discover(tool="claude-code")["candidates"]}
+    assert ids == {"claude-code:skills:pdf-report": "new", "claude-code:rules:claude": "new",
+                   "claude-code:hooks:PreToolUse:0": "new"}
+
+
+def test_discover_status_registered_then_changed(root, home):
+    _fake_claude(home)
+    memory.setup(root)
+    toolkit.register("claude-code:skills:pdf-report", "skills")
+
+    def status():
+        return {c["id"]: c["status"] for c in toolkit.discover(tool="claude-code")["candidates"]}
+
+    assert status()["claude-code:skills:pdf-report"] == "registered"
+    (home / ".claude/skills/pdf-report/SKILL.md").write_text("---\nname: pdf-report\n---\ny\n")
+    assert status()["claude-code:skills:pdf-report"] == "changed"
+
+
+def test_register_hook_by_id_with_its_script(root, home):
+    _fake_claude(home)
+    memory.setup(root)
+    r = toolkit.register("claude-code:hooks:PreToolUse:0", "hooks", with_files=[str(home / ".claude/hooks/scan.sh")])
+    sub = root / "self/AI-Toolkit/hooks/pretooluse-scan/claude-code"
+    assert r["name"] == "pretooluse-scan" and (sub / "scan.sh").exists()
+    assert "~/.claude/hooks/scan.sh" in (sub / "hook.md").read_text()
+    entry = json.loads((sub.parent / "toolkit.json").read_text())["conventions"]["claude-code"]
+    assert entry["event"] == "PreToolUse" and entry["matcher"] == "Bash"
+    assert entry["command"] == "~/.claude/hooks/scan.sh"
+    assert {c["id"]: c["status"] for c in toolkit.discover(tool="claude-code")["candidates"]}[
+        "claude-code:hooks:PreToolUse:0"] == "registered"
+
+
+def test_broken_settings_file_is_a_warning(root, home):
+    _fake_claude(home)
+    (home / ".claude/settings.json").write_text("{not json")
+    memory.setup(root)
+    r = toolkit.discover(tool="claude-code")
+    assert r["ok"] and not [c for c in r["candidates"] if c["kind"] == "hooks"]
+    assert len(r["warnings"]) == 1 and "settings.json" in r["warnings"][0]
+
+
+def test_with_file_outside_home_is_refused(root, home, tmp_path):
+    _fake_claude(home)
+    memory.setup(root)
+    other = tmp_path / "elsewhere.sh"
+    other.write_text("echo x\n")
+    with pytest.raises(AtlasError) as e:
+        toolkit.register("claude-code:hooks:PreToolUse:0", "hooks", with_files=[str(other)])
+    assert e.value.code == "bad_path"
+
+
+def test_unknown_id_is_refused(root, home):
+    memory.setup(root)
+    with pytest.raises(AtlasError) as e:
+        toolkit.register("claude-code:skills:nope", "skills")
+    assert e.value.code == "bad_id"
+
+
+def test_discover_project_rules_with_from(root, home, tmp_path):
+    proj = tmp_path / "proj"
+    (proj / ".cursor/rules").mkdir(parents=True)
+    (proj / ".cursor/rules/style.mdc").write_text("---\ndescription: style\n---\nUse tabs.\n")
+    memory.setup(root)
+    ids = [c["id"] for c in toolkit.discover(tool="cursor", from_path=str(proj))["candidates"]]
+    assert ids == ["cursor:rules:style"]
+    toolkit.register("cursor:rules:style", "rules", from_path=str(proj))
+    assert (root / "self/AI-Toolkit/rules/style/cursor/style.mdc").exists()

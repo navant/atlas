@@ -94,6 +94,14 @@ def tree_hash(folder: Path) -> str:
     return h.hexdigest()
 
 
+def found_hash(found: dict[str, bytes]) -> str:
+    """The same hash tree_hash gives for a folder holding exactly these files."""
+    h = hashlib.sha256()
+    for rel in sorted(found):
+        h.update(rel.encode("utf-8") + b"\0" + found[rel] + b"\0")
+    return h.hexdigest()
+
+
 # ---------------------------------------------------------------- file checks
 
 def collect(src: Path) -> dict[str, bytes]:
@@ -238,9 +246,159 @@ def find_item(name: str, kind: str | None, ws: str | None) -> tuple[Path, dict]:
     raise AtlasError("item_missing", f"No AI Toolkit item '{name}'. See: atlas ai list")
 
 
+_ID = re.compile(r"^([a-z0-9-]+):(" + "|".join(KINDS) + r"):(.+)$")
+
+
+def _expand(pattern: str, from_path: str | None) -> list[Path]:
+    if pattern.startswith("~/"):
+        base, rest = tool_home(), pattern[2:]
+    elif from_path:
+        base, rest = Path(from_path).expanduser(), pattern
+    else:
+        return []
+    if not any(ch in rest for ch in "*?["):
+        p = base / rest
+        return [p] if p.is_file() and not p.is_symlink() else []
+    return sorted(p for p in base.glob(rest) if p.is_file() and not p.is_symlink())
+
+
+def hook_text(name: str, tool: str, event: str, matcher: str, commands: list[str]) -> str:
+    cmds = "\n".join(commands)
+    return (f"# Hook: {name}\n\n- Event: {event}\n- Matcher: {matcher or '(any)'}\n- Tool: {tool}\n\n"
+            f"## Command\n\n```\n{cmds}\n```\n\n## What it does\n\n"
+            "(Say what this hook does before sharing it.)\n")
+
+
+def _hook_name(event: str, commands: list[str]) -> str:
+    first = commands[0].split()[0] if commands and commands[0].split() else "hook"
+    base = Path(first.replace("\\", "/")).stem or "hook"
+    name = re.sub(r"[^a-z0-9-]", "", re.sub(r"[\s_.]+", "-", f"{event}-{base}".lower())).strip("-")
+    return name[:64] or "hook"
+
+
+def _hook_candidates(conv: dict, warnings: list[str]) -> list[dict]:
+    spec = conv.get("hooks") or {}
+    if not spec.get("file") or spec.get("shape") != "claude-settings":
+        return []
+    paths = _expand(spec["file"], None)
+    if not paths:
+        return []
+    p = paths[0]
+    try:
+        raw = p.read_text(encoding="utf-8")
+        data = json.loads(raw) if raw.strip() else None
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        warnings.append(f"{_shown_path(p)} is empty or not valid JSON, so its hooks were skipped.")
+        return []
+    out = []
+    hooks = data.get("hooks") if isinstance(data.get("hooks"), dict) else {}
+    for event, groups in hooks.items():
+        if not isinstance(groups, list):
+            continue
+        for i, g in enumerate(groups):
+            if not isinstance(g, dict):
+                continue
+            commands = [h.get("command", "") for h in (g.get("hooks") or [])
+                        if isinstance(h, dict) and h.get("command")]
+            if not commands:
+                continue
+            name = _hook_name(event, commands)
+            matcher = str(g.get("matcher") or "")
+            hook = {"event": event, "matcher": matcher, "command": commands[0], "commands": commands}
+            text = hook_text(name, conv["tool"], event, matcher, commands)
+            out.append({"id": f"{conv['id']}:hooks:{event}:{i}", "kind": "hooks", "name": name, "tool": conv["id"],
+                        "path": _shown_path(p), "hook": hook, "found": {"hook.md": text.encode("utf-8")}})
+    return out
+
+
+def _candidates(tool: str | None, from_path: str | None, warnings: list[str]) -> list[dict]:
+    convs = [_convention(tool)] if tool else [c for c in _load_conventions() if c["id"] != "generic"]
+    out: list[dict] = []
+    for conv in convs:
+        ids: set[str] = set()
+        for kind in KINDS:
+            spec = conv.get(kind) or {}
+            if kind == "hooks":
+                out += _hook_candidates(conv, warnings)
+                continue
+            for pattern in spec.get("paths") or []:
+                for p in _expand(pattern, from_path):
+                    item = p.parent if kind == "skills" else p
+                    name = default_name(p) or "item"
+                    cid, n = f"{conv['id']}:{kind}:{name}", 1
+                    while cid in ids:
+                        n += 1
+                        cid = f"{conv['id']}:{kind}:{name}-{n}"
+                    ids.add(cid)
+                    out.append({"id": cid, "kind": kind, "name": cid.split(":", 2)[2], "tool": conv["id"],
+                                "path": _shown_path(item), "source": item, "hook": None})
+    return out
+
+
+def _status(levels: list[tuple[str, Path]], c: dict, warnings: list[str]) -> str:
+    try:
+        found = c["found"] if "found" in c else collect(c["source"])
+    except AtlasError as e:
+        warnings.append(f"{c['path']}: {e.message}")
+        return "skipped"
+    for _, d in levels:
+        m = read_manifest(toolkit_dir(d) / c["kind"] / c["name"])
+        if m:
+            entry = (m.get("conventions") or {}).get(c["tool"])
+            if not entry:
+                return "new"
+            seen = entry.get("source_sha256") or entry.get("sha256")
+            return "registered" if seen == found_hash(found) else "changed"
+    return "new"
+
+
+def discover(tool: str | None = None, from_path: str | None = None, ws: str | None = None) -> dict:
+    """What this machine's AI tools have that could go into the toolkit. Writes nothing."""
+    _, _, levels = _levels(ws)
+    warnings: list[str] = []
+    cands = _candidates(tool, from_path, warnings)
+    rows = []
+    for c in cands:
+        st = _status(levels, c, warnings)
+        if st != "skipped":
+            rows.append({"id": c["id"], "kind": c["kind"], "name": c["name"], "tool": c["tool"],
+                         "path": c["path"], "status": st})
+    lines = [f"{r['id']}  {r['status']}  {r['path']}" for r in rows] or ["Nothing found to register."]
+    lines += [f"warning: {w}" for w in warnings]
+    return {"ok": True, "candidates": rows, "warnings": warnings, "message": "\n".join(lines)}
+
+
+def resolve_id(item_id: str, from_path: str | None) -> dict:
+    m = _ID.match(item_id or "")
+    if not m:
+        raise AtlasError("bad_id", f"'{item_id}' is not a discover id.")
+    for c in _candidates(m.group(1), from_path, []):
+        if c["id"] == item_id:
+            return {"kind": c["kind"], "tool": c["tool"], "name": c["name"], "path": c.get("source"),
+                    "hook": c.get("hook"), "found": c.get("found")}
+    raise AtlasError("bad_id", f"No item with id '{item_id}' was found. Run: atlas ai discover")
+
+
+def _extra_files(paths: list[str], from_path: str | None) -> dict[str, bytes]:
+    allowed = [tool_home().resolve()] + ([Path(from_path).expanduser().resolve()] if from_path else [])
+    out: dict[str, bytes] = {}
+    for raw in paths:
+        p = Path(raw).expanduser()
+        rp = p.resolve()
+        if p.is_symlink() or not p.is_file() or not any(rp == a or a in rp.parents for a in allowed):
+            raise AtlasError("bad_path", f"{raw} must be a regular file in your home folder or the project folder.")
+        if p.name in out:
+            raise AtlasError("bad_path", f"Two extra files are both named {p.name}.")
+        out[p.name] = p.read_bytes()
+    return out
+
+
 def register(source: str | None, kind: str, *, name: str | None = None, tool: str | None = None,
              convention: str | None = None, description: str | None = None, with_files: list[str] | None = None,
-             text: str | None = None, ws: str | None = None, update: bool = False, share: bool = False) -> dict:
+             text: str | None = None, ws: str | None = None, update: bool = False, share: bool = False,
+             from_path: str | None = None) -> dict:
     """Copy one item into <level>/AI-Toolkit/<kind>/<name>/<convention>/ and record it in toolkit.json."""
     from atlas_cli import memory
 
@@ -248,7 +406,20 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
     root, target, _ = _levels(ws)
     conv = convention or tool
     source_path: Path | None = None
-    if text is not None:
+    hook = None
+    if source and _ID.match(source) and not Path(source).expanduser().exists():
+        r = resolve_id(source, from_path)
+        if r["kind"] != kind:
+            raise AtlasError("bad_arguments", f"{source} is a {r['kind']} item, not {kind}.")
+        conv = conv or r["tool"]
+        name = name or r["name"]
+        hook = r["hook"]
+        if r["found"] is not None:
+            found = dict(r["found"])
+        else:
+            source_path = Path(r["path"])
+            found = collect(source_path)
+    elif text is not None:
         if not text.strip():
             raise AtlasError("no_content", "Nothing to register: the text is empty.")
         if not name:
@@ -264,6 +435,14 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
         raise AtlasError("bad_arguments", "Say which tool this comes from: --tool <id> (or --convention <id>).")
     _convention(conv)
     check_name(name, "item")
+    source_hash = found_hash(found)
+    if with_files:
+        for rel, data in _extra_files(with_files, from_path).items():
+            if rel in found:
+                raise AtlasError("bad_path", f"{rel} is already part of this item.")
+            found[rel] = data
+    if len(found) > MAX_ITEM_FILES or sum(map(len, found.values())) > MAX_ITEM_BYTES:
+        raise AtlasError("too_big", f"{name} is over 1 MB or {MAX_ITEM_FILES} files. Register a smaller item.")
     check_files(found)
     if target.type == "team":
         found = {rel: memory.team_guard(root, target, data.decode("utf-8"), share).encode("utf-8")
@@ -294,7 +473,10 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
     entry: dict = {}
     if source_path is not None:
         entry["source_path"] = _shown_path(source_path)
-    entry.update({"registered": files.today(), "sha256": tree_hash(sub), "files": sorted(found)})
+    entry.update({"registered": files.today(), "sha256": tree_hash(sub), "source_sha256": source_hash,
+                  "files": sorted(found)})
+    if hook:
+        entry.update({"event": hook["event"], "matcher": hook["matcher"], "command": hook["command"]})
     manifest["conventions"][conv] = entry
     if description:
         manifest["description"] = description
