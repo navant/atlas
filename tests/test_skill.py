@@ -194,3 +194,10 @@ def test_manifest_files_have_no_banned_punctuation():
     for p in (PLUGIN, MCP_JSON):
         text = read(p)
         assert "\u2014" not in text and "\u2013" not in text and " -- " not in text
+
+
+def test_new_levels_are_filled_from_existing_context_and_confirmed():
+    body = section(read(SKILL), "First run")
+    assert "atlas admin init --json" in body and "atlas admin init --ws" in body and "--from" in body
+    assert "Save these?" in body and "atlas update" in body
+    assert "Fill a new level" in section(read(SKILL), "Flows")

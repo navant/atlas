@@ -44,9 +44,21 @@ Run this before anything else in a new conversation:
 
 1. Run `atlas admin status --json`.
 2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir>`. Do not ask about workspaces, bots, or anything else yet.
-3. Show the menu below once, in one short block, then carry on with what the user originally asked.
+3. Fill Self (see "Fill a new level" below), then show the menu below once, in one short block, then carry on with what the user originally asked.
 4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas create --root <new dir>`.
 5. Ready: carry on.
+
+Fill a new level. Run it right after `atlas create --root` (Self) and after `atlas create <name>` (a workspace). Never leave the starting files as bare templates.
+
+1. Self: run `atlas admin init --json`. It reads what Claude Code, Codex, Gemini CLI, opencode and Windsurf already hold about the user (including files a `CLAUDE.md` imports). Workspace: first ask one question, "What is this workspace for, and is there a folder (a repo, a client folder) with notes for it?", then run `atlas admin init --ws <name> --json`, adding `--from <folder>` if they gave one. The command writes nothing and replaces secrets with `<secret>`.
+2. For each entry in `files` whose `filled` is false, draft its new content from `sources`:
+   - Self `me.md`: who the user is and how they work, as `- [fact] ...` and `- [preference] ...` lines, under 80 lines.
+   - Self `AGENTS.md`: keep the default rules, add the standing rules the user gave other tools (`- Always ...`, `- Never ...`).
+   - Workspace `AGENTS.md`: what it is for, who it serves, its own rules.
+   - Workspace `memory.md`: only facts and decisions already settled, with `(src: ...)`. Leave it as is if there are none.
+   Use only what the sources say. Skip tool setup, file paths, install steps and coding rules for one repo. Never copy a `<secret>` line. Keep each file's front matter.
+3. Show all drafts in one block and ask: "Save these? Say yes, or tell me what to change." If `sources` is empty, ask instead, in one message, the few questions that fill the gaps (Self: role and organisation, main focus, how they like answers; workspace: purpose, people, rules), then draft from the answers and confirm the same way.
+4. Yes: `atlas update <file> --text "<whole new content>"` (add `--ws <name>` for a workspace). Changes: revise the draft and ask again. "Skip": leave the files as they are.
 
 Menu to show once after setup:
 
@@ -70,7 +82,8 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | The user says | You run |
 |---|---|
 | "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
-| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user) |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run) |
+| "Fill in my profile" or "fill workspace alpha" | "Fill a new level" (First run) for Self, or with `--ws alpha` |
 | "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids>`. Run the same command on each member's machine: the first creates it, the others join it. |
 | "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |

@@ -33,6 +33,7 @@ Every write is scanned first. A secret blocks it (nothing is written). A line wi
 | Command | Does | MCP tool |
 |---|---|---|
 | `atlas admin status` | Workspaces, sizes, problems | `atlas_admin_status` |
+| `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes. Lists which starting files of Self (`me.md`, `AGENTS.md`) or a workspace (`AGENTS.md`, `memory.md`) still hold only their template (`filled`), and returns what other AI tools already know (`sources`, secrets replaced by `<secret>`): for Self the user-level files of Claude Code, Codex, Gemini CLI, opencode and Windsurf plus `CLAUDE.md` imports; for a workspace only the files or folders in `--from`. The skill drafts from it and writes with `update` after the user confirms | `atlas_admin_init` |
 | `atlas admin dream [--ws <name>] [--dry-run]` | Runs dreaming: lock, index, scan (report only), clean duplicates and conflict copies, links and tags, overflow, log. Atlas never schedules it. | `atlas_admin_dream` |
 | `atlas admin ledger <ref>... [--record] [--by <bot>] [--ws <name>]` | Splits connector refs (`mail:<id>` ...) into `new` and `seen` (already read, with date and who). `--record` adds the new ones to `.atlas/ledger.md` of that workspace | `atlas_admin_ledger` |
 | `atlas admin undo <date>` | Restores lines dreaming moved to history on that date (YYYY-MM-DD) | `atlas_admin_undo` |

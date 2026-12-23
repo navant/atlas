@@ -252,6 +252,7 @@ Content comes from `--text` or standard input. `--ws <name>` picks a workspace. 
 | Task | Command |
 |---|---|
 | See workspaces, sizes and problems | `atlas admin status` |
+| Gather what other AI tools know, to fill `me.md` or a new workspace | `atlas admin init [--ws <name>] [--from <folder>]` |
 | Reindex now (picks up new or changed files) | `atlas admin index` |
 | Rebuild the index from scratch | `atlas admin index --force` |
 | Clean up (duplicates, links, tags, overflow) | `atlas admin dream` (try `--dry-run` first) |

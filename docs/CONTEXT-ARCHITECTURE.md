@@ -359,6 +359,7 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas admin dream [--ws <name>] [--dry-run]` | Runs every dreaming step (section 9) |
 | `atlas admin undo <date>` | Restores lines dreaming moved to `history.md` on that date |
 | `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
+| `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
 
 ---
 
@@ -637,7 +638,7 @@ allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
 
 | SKILL.md section | Content |
 |---|---|
-| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
+| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, fill Self (`atlas admin init`, draft `me.md` and `AGENTS.md`, save only after the user confirms), show the menu, then continue the request. A new workspace is filled the same way, after one question about its purpose. Folder missing: ask for the new location. Ready: continue. |
 | Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
 | Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |

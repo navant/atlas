@@ -142,6 +142,13 @@ def _register_core_admin(admin, common) -> None:
     ws_opt(s)
     s.set_defaults(run=lambda a: memory.ledger(a.refs, ws=a.ws, record=a.record, by=a.by))
 
+    s = admin.add_parser("init", parents=[common],
+                         help="read what other AI tools already know, to draft a new level's files (writes nothing)")
+    s.add_argument("--from", dest="from_paths", nargs="+", metavar="PATH",
+                   help="files or folders to read instead (a project folder, an export)")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.init_sources(ws=a.ws, from_paths=a.from_paths))
+
 
 # ================================================================ dream
 
@@ -203,7 +210,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     _register_core(sub, common)
     _register_mcp(sub, common)
-    admin = sub.add_parser("admin", help="upkeep and plumbing: status, dream, undo, index, scan")
+    admin = sub.add_parser("admin", help="upkeep and plumbing: status, init, ledger, dream, undo, index, scan")
     asub = admin.add_subparsers(dest="admin_cmd", required=True)
     _register_core_admin(asub, common)
     _register_dream_admin(asub, common)

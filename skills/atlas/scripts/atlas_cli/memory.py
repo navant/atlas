@@ -727,3 +727,109 @@ def ledger(refs: list[str], *, ws: str | None = None, record: bool = False, by: 
             "message": f"{verb}: {len(new)}. Already read: {len(seen)}."
                        + "".join(f"\n  new {r}" for r in new)
                        + "".join(f"\n  seen {s['ref']} ({s['date']}, {s['by']})" for s in seen)}
+
+
+# ---------------------------------------------------------------- init (fill a new level from what exists)
+
+# User-level instruction files other AI tools keep, relative to the home folder.
+INIT_SELF_SOURCES = [
+    ("Claude Code", ".claude/CLAUDE.md"),
+    ("Codex", ".codex/AGENTS.md"),
+    ("Gemini CLI", ".gemini/GEMINI.md"),
+    ("opencode", ".config/opencode/AGENTS.md"),
+    ("Windsurf", ".codeium/windsurf/memories/global_rules.md"),
+]
+# Files looked for inside a folder given with --from.
+INIT_FOLDER_FILES = ["CLAUDE.md", "AGENTS.md", "GEMINI.md", ".cursorrules", ".windsurfrules",
+                     ".github/copilot-instructions.md", "README.md"]
+INIT_FOLDER_GLOBS = [".cursor/rules/*.md", ".cursor/rules/*.mdc", ".claude/rules/*.md"]
+INIT_MAX_BYTES = 20_000
+INIT_MAX_SOURCES = 20
+_IMPORT = re.compile(r"^@(\S+\.md)\s*$", re.M)
+
+
+def _body_bullets(text: str) -> set[str]:
+    lines = text.replace("\r\n", "\n").split("\n")
+    return {ln.strip() for ln in lines[files.fm_end(lines):] if ln.strip().startswith("- ")}
+
+
+def _init_targets(root: Path, target: config.Target) -> list[dict]:
+    """The files init fills for this level, and whether each still holds only its template."""
+    if target.type == "self":
+        names = [("me.md", _template("me.md")), ("AGENTS.md", _template("self_AGENTS.md"))]
+    else:
+        names = [("AGENTS.md", _template("workspace_AGENTS.md")),
+                 ("memory.md", _render(note_template(root, "memory"), target.name, target.name.capitalize()))]
+    out = []
+    for name, tmpl in names:
+        p = target.dir / name
+        text = files.read_text(p)[0] if p.exists() else ""
+        out.append({"file": name, "path": str(p), "filled": bool(_body_bullets(text) - _body_bullets(tmpl)),
+                    "text": text})
+    return out
+
+
+def _init_source(path: Path, tool: str, root: Path, home: Path, seen: set, out: list, follow: bool) -> None:
+    try:
+        p = path.expanduser().resolve()
+    except (OSError, RuntimeError):
+        return
+    if p in seen or len(out) >= INIT_MAX_SOURCES or not p.is_file():
+        return
+    if p == root or root in p.parents:  # never feed Atlas its own files
+        return
+    seen.add(p)
+    try:
+        size = p.stat().st_size
+        with open(p, "rb") as f:
+            raw = f.read(INIT_MAX_BYTES)
+    except OSError:
+        return
+    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    clean = scan.redact(text)
+    out.append({"tool": tool, "path": str(p), "text": clean, "truncated": size > INIT_MAX_BYTES,
+                "secrets_removed": clean.count("<secret>") - text.count("<secret>")})
+    if follow:  # Claude Code style imports: a line "@path/to/file.md"
+        for m in _IMPORT.finditer(text):
+            ref = m.group(1)
+            ip = Path(ref.replace("~", str(home), 1)) if ref.startswith("~") else Path(ref)
+            _init_source(ip if ip.is_absolute() else p.parent / ip, tool, root, home, seen, out, False)
+
+
+def init_sources(*, ws: str | None = None, from_paths: list[str] | None = None,
+                 home: Path | None = None) -> dict:
+    """Read-only. What other AI tools already know, to draft a level's starting files.
+
+    Self: the user-level files of Claude Code, Codex, Gemini CLI, opencode and Windsurf, plus files a
+    CLAUDE.md imports. A workspace: only the files or folders given with from_paths. Secrets are
+    replaced by <secret>. Nothing is written: the caller drafts, the user confirms, then update writes.
+    """
+    root, target = _target(ws)
+    root = root.resolve()
+    home = Path(home) if home else Path.home()
+    seen: set = set()
+    sources: list[dict] = []
+    if target.type == "self" and not from_paths:
+        for tool, rel in INIT_SELF_SOURCES:
+            _init_source(home / rel, tool, root, home, seen, sources, follow=True)
+    for raw in from_paths or []:
+        base = Path(raw).expanduser()
+        if not base.exists():
+            raise AtlasError("not_found", f"'{raw}' does not exist.")
+        if base.is_dir():
+            for rel in INIT_FOLDER_FILES:
+                _init_source(base / rel, f"folder {base.name}", root, home, seen, sources, follow=True)
+            for pattern in INIT_FOLDER_GLOBS:
+                for p in sorted(base.glob(pattern)):
+                    _init_source(p, f"folder {base.name}", root, home, seen, sources, follow=False)
+        else:
+            _init_source(base, "file", root, home, seen, sources, follow=True)
+    targets = _init_targets(root, target)
+    todo = [t["file"] for t in targets if not t["filled"]]
+    lines = [f"Init for {target.name}. To fill: {', '.join(todo) or 'nothing, all filled'}.",
+             f"Sources found: {len(sources)}."]
+    lines += [f"  {s['tool']}: {s['path']}" + (" (cut at 20 KB)" if s["truncated"] else "")
+              + (f" ({s['secrets_removed']} secret(s) removed)" if s["secrets_removed"] else "")
+              for s in sources]
+    return {"ok": True, "target": target.name, "type": target.type, "files": targets,
+            "sources": sources, "message": "\n".join(lines)}

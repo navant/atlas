@@ -985,3 +985,81 @@ def test_ledger_cli_json(root, capsys):
     assert cli.main(["admin", "ledger", "mail:Q1", "mail:Q2", "--ws", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["new"] == ["mail:Q2"]
+
+
+# ======================================================================
+# admin init: draft a new level from what other AI tools already know
+# ======================================================================
+
+def _home(tmp_path):
+    home = tmp_path / "home"
+    (home / ".claude").mkdir(parents=True)
+    (home / ".codex").mkdir()
+    return home
+
+
+def test_init_self_reads_tool_files_and_claude_imports(ws, tmp_path):
+    home = _home(tmp_path)
+    (home / ".claude" / "CLAUDE.md").write_text("# Global\n- Short answers.\n@about-me.md\n@~/notes/role.md\n", encoding="utf-8")
+    (home / ".claude" / "about-me.md").write_text("I work at Example Co.\n", encoding="utf-8")
+    (home / "notes").mkdir()
+    (home / "notes" / "role.md").write_text("Role: analyst\n", encoding="utf-8")
+    (home / ".codex" / "AGENTS.md").write_text("Use pytest.\n", encoding="utf-8")
+    r = memory.init_sources(home=home)
+    paths = [Path(s["path"]).name for s in r["sources"]]
+    assert paths == ["CLAUDE.md", "about-me.md", "role.md", "AGENTS.md"]
+    assert r["target"] == "self"
+    assert {f["file"]: f["filled"] for f in r["files"]} == {"me.md": False, "AGENTS.md": False}
+
+
+def test_init_writes_nothing(ws, tmp_path):
+    home = _home(tmp_path)
+    (home / ".claude" / "CLAUDE.md").write_text("- Be brief.\n", encoding="utf-8")
+    before = {p: sha(p) for p in ws.rglob("*") if p.is_file()}
+    memory.init_sources(home=home)
+    memory.init_sources(ws="alpha", from_paths=[str(home / ".claude")])
+    assert {p: sha(p) for p in ws.rglob("*") if p.is_file()} == before
+
+
+def test_init_removes_secrets_from_sources(ws, tmp_path):
+    home = _home(tmp_path)
+    key = "AKIA" + "ABCDEFGHIJKLMNOP"
+    (home / ".claude" / "CLAUDE.md").write_text(f"- deploy key {key}\n", encoding="utf-8")
+    r = memory.init_sources(home=home)
+    [src] = r["sources"]
+    assert key not in src["text"] and "<secret>" in src["text"] and src["secrets_removed"] == 1
+    assert key not in json.dumps(r)
+
+
+def test_init_workspace_reads_only_from_paths(ws, tmp_path):
+    home = _home(tmp_path)
+    (home / ".claude" / "CLAUDE.md").write_text("- global rule\n", encoding="utf-8")
+    proj = tmp_path / "proj"
+    (proj / ".cursor" / "rules").mkdir(parents=True)
+    (proj / "AGENTS.md").write_text("- project rule\n", encoding="utf-8")
+    (proj / ".cursor" / "rules" / "style.mdc").write_text("- tabs\n", encoding="utf-8")
+    assert memory.init_sources(ws="alpha", home=home)["sources"] == []
+    r = memory.init_sources(ws="alpha", from_paths=[str(proj)], home=home)
+    assert [Path(s["path"]).name for s in r["sources"]] == ["AGENTS.md", "style.mdc"]
+    assert [f["file"] for f in r["files"]] == ["AGENTS.md", "memory.md"]
+    assert not any(f["filled"] for f in r["files"])
+
+
+def test_init_skips_atlas_own_files_and_reports_filled(ws, tmp_path):
+    memory.add("memory.md", "- [decision] Chose B. (src: mail:M1, 2026-12-01)\n", ws="alpha")
+    r = memory.init_sources(ws="alpha", from_paths=[str(ws / "workspaces" / "alpha")], home=_home(tmp_path))
+    assert r["sources"] == []
+    assert {f["file"]: f["filled"] for f in r["files"]}["memory.md"] is True
+
+
+def test_init_caps_file_size(ws, tmp_path):
+    home = _home(tmp_path)
+    (home / ".claude" / "CLAUDE.md").write_text("x" * (memory.INIT_MAX_BYTES + 500), encoding="utf-8")
+    [src] = memory.init_sources(home=home)["sources"]
+    assert src["truncated"] and len(src["text"]) == memory.INIT_MAX_BYTES
+
+
+def test_init_missing_from_path_fails(ws, tmp_path):
+    with pytest.raises(AtlasError) as e:
+        memory.init_sources(from_paths=[str(tmp_path / "nope")], home=_home(tmp_path))
+    assert e.value.code == "not_found"

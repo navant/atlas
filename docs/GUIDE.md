@@ -66,10 +66,12 @@ atlas create alpha --bot claude-code
 
 The first line creates your memory folder, Self, the settings file, the templates and the index. Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine. The second line creates a personal workspace called `alpha`.
 
-Then fill in two files by hand, once:
+Two files hold the most useful context:
 
 - `self\me.md`: who you are, your role, how you like answers.
 - `self\AGENTS.md`: rules every AI should follow ("Always answer in tables", "Never email clients directly").
+
+Through your AI you don't type these. Right after setup the skill runs `atlas admin init`, which reads what Claude Code, Codex, Gemini CLI, opencode and Windsurf already know about you (secrets removed, nothing written). It drafts both files, shows them to you, and saves them only after you say yes. If none of those tools has anything, it asks a few short questions instead. A new workspace works the same way: it asks what the workspace is for and whether a folder holds notes for it (`--from <folder>`), then drafts that workspace's `AGENTS.md` and `memory.md` for you to confirm.
 
 ## 5. Your memory folder
 
@@ -340,6 +342,7 @@ If you did not install the `atlas` command, use `"command": "python"` and `"args
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server |
 | `atlas admin status` | Workspaces, sizes and problems |
+| `atlas admin init [--ws <name>] [--from <path>...]` | What other AI tools already know, to fill a new level's starting files (writes nothing) |
 | `atlas admin dream [--ws <name>] [--dry-run]` | Run cleanup |
 | `atlas admin undo <date>` | Undo cleanup from that date |
 | `atlas admin index [--force]` | Rebuild the index from scratch (rarely needed) |
