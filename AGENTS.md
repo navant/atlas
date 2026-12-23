@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Built: files, index, search, secrets check, dreaming (`atlas admin dream`, `undo`), skill, MCP server and plugin. Everyday commands are seven: `create` (a workspace, a folder ending in `/`, a file ending in `.md`, or first-time setup with `--root`), then file-level `fetch`, `add` (append to an existing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. User guide: [docs/GUIDE.md](docs/GUIDE.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Built: files, index, search, secrets check, dreaming (`atlas admin dream`, `undo`), connector ledger, `admin init`, workspace pairing and the team guard, skill, MCP server and plugin (15 tools). Everyday commands are seven: `create` (a workspace, a folder ending in `/`, a file ending in `.md`, or first-time setup with `--root`), then file-level `fetch`, `add` (append to an existing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. User guide: [docs/GUIDE.md](docs/GUIDE.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON: `config.json` (machine, local app data) and `atlas.json` (memory root). Team workspaces also keep a `workspace.json`. Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -55,8 +55,8 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
 
 1. Skill and agents never open `atlas.db` or hand-edit memory files. Everything goes through the CLI or MCP tool.
 2. Writes: file first, then index, in one call. If the index update fails, the file is still correct and the next command reindexes.
-3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
-4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
+3. Reads: index first, then recheck each hit against its file. If the db is missing or stale, rebuild it from the files.
+4. Search always uses `atlas.db` and the result reports `method: sqlite`. A ripgrep or file-walk fallback is not built yet (spec 13.5). Using Obsidian CLI instead is the skill's choice, not a code fallback.
 5. The secret scan runs on every write (`add`, `update`). A secret blocks the write. A sensitive hit adds `[sensitive]`. A write into a team workspace also runs the team guard (spec 6.4a): personal or confidential new lines are blocked unless `--share`.
 6. Updating a file: copy the old file to `Archive\versions\`, add a row to `history.md`, write the new file, then reindex. Deleting a file: move it to `Archive\deleted\`, add a `history.md` row, reindex.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
