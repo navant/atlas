@@ -93,8 +93,8 @@ def test_archive_rejects_bad_paths(ws):
 
 def test_history_lists_deletes_and_updates_newest_first(ws):
     from atlas_cli import memory
-    memory.add("a.md", "one", ws="alpha")
-    memory.add("b.md", "two", ws="alpha")
+    memory.create_file("a.md", "one", ws="alpha")
+    memory.create_file("b.md", "two", ws="alpha")
     memory.delete("a.md", ws="alpha")
     memory.update("b.md", "three", ws="alpha")
     res = memory.show_history(ws="alpha", limit=1)
@@ -150,9 +150,26 @@ def test_fetch_without_path_is_the_session_start_bundle(alpha):
 # ---------------------------------------------------------------- new files (add)
 
 def test_new_file_writes_a_new_file_and_indexes_it(alpha):
-    r = memory.add("Notes/plan.md", "# Plan\n\n- [fact] Zebra launch is in May.\n", ws="alpha")
-    assert r["ok"] and read(alpha / "Notes" / "plan.md").startswith("# Plan")
+    r = memory.create_file("Notes/plan.md", "- [fact] Zebra launch is in May.\n", ws="alpha")
+    text = read(alpha / "Notes" / "plan.md")
+    assert r["ok"] and text.startswith("---\ntitle: Plan\ntype: note\n") and "# Plan" in text
+    assert text.endswith("- [fact] Zebra launch is in May.\n")
     assert memory.search("zebra", ws="alpha")["hits"]
+
+
+def test_create_file_refuses_existing_file(alpha):
+    with pytest.raises(AtlasError) as e:
+        memory.create_file("memory.md", "x", ws="alpha")
+    assert e.value.code == "file_exists"
+
+
+def test_create_folder(alpha):
+    r = memory.create_folder("Projects/website/", ws="alpha")
+    assert r["status"] == "created" and (alpha / "Projects" / "website").is_dir()
+    assert memory.create_folder("Projects/website", ws="alpha")["status"] == "exists"
+    for bad in ("Archive/x/", ".atlas/x/", "../out/"):
+        with pytest.raises(AtlasError):
+            memory.create_folder(bad, ws="alpha")
 
 
 @pytest.mark.parametrize("bad", ["../x.md", "notes.txt", ".atlas/x.md", "Archive/x.md", "Notes"])
@@ -163,15 +180,15 @@ def test_new_file_rejects_bad_paths(alpha, bad):
 
 def test_new_file_blocks_secret_and_writes_nothing(alpha):
     with pytest.raises(AtlasError) as e:
-        memory.add("Notes/s.md", f"- db password={PW}\n", ws="alpha")
+        memory.create_file("Notes/s.md", f"- db password={PW}\n", ws="alpha")
     assert e.value.code == "secret_detected" and PW not in e.value.message
     assert not (alpha / "Notes" / "s.md").exists()
 
 
 def test_new_file_tags_sensitive_lines(alpha):
-    memory.add("Notes/pay.md", "- [fact] salary band set\n- plain\n", ws="alpha")
+    memory.create_file("Notes/pay.md", "- [fact] salary band set\n- plain\n", ws="alpha")
     lines = read(alpha / "Notes" / "pay.md").splitlines()
-    assert lines[0].endswith("[sensitive]") and lines[1] == "- plain"
+    assert lines[-2].endswith("[sensitive]") and lines[-1] == "- plain"
 
 
 def test_new_file_cannot_write_the_registry_on_self(sample):
@@ -181,11 +198,12 @@ def test_new_file_cannot_write_the_registry_on_self(sample):
 
 # ---------------------------------------------------------------- add (append)
 
-def test_add_appends_and_creates_missing_file(alpha):
+def test_add_appends_and_refuses_missing_file(alpha):
     memory.add("memory.md", "- [fact] Appended line.", ws="alpha")
     assert read(alpha / "memory.md").endswith("- [fact] Appended line.\n")
-    memory.add("Notes/new.md", "first", ws="alpha")
-    assert read(alpha / "Notes" / "new.md") == "first\n"
+    with pytest.raises(AtlasError) as e:
+        memory.add("Notes/new.md", "first", ws="alpha")
+    assert e.value.code == "file_missing" and "create" in e.value.message
 
 
 def test_add_keeps_crlf_and_blocks_secret(alpha):
@@ -213,10 +231,10 @@ def test_update_same_content_is_a_noop(alpha):
     assert r["status"] == "unchanged" and not (alpha / "Archive" / "versions").exists()
 
 
-def test_update_missing_file_says_use_add(alpha):
+def test_update_missing_file_says_use_create(alpha):
     with pytest.raises(AtlasError) as e:
         memory.update("nope.md", "x", ws="alpha")
-    assert e.value.code == "file_missing" and "add" in e.value.message
+    assert e.value.code == "file_missing" and "create" in e.value.message
 
 
 def test_update_blocks_secret_and_leaves_file(alpha):
@@ -235,10 +253,10 @@ def test_two_updates_same_day_keep_both_versions(alpha):
 # ---------------------------------------------------------------- delete
 
 def test_delete_moves_file_to_archive_and_reindexes_as_past(alpha):
-    memory.add("Notes/old.md", "- [fact] Quokka facts.\n", ws="alpha")
+    memory.create_file("Notes/old.md", "- [fact] Quokka facts.\n", ws="alpha")
     r = memory.delete("Notes/old.md", ws="alpha")
     assert r["ok"] and not (alpha / "Notes" / "old.md").exists()
-    assert read(alpha / "Archive" / "deleted" / "Notes" / "old.md").startswith("- [fact] Quokka")
+    assert "- [fact] Quokka" in read(alpha / "Archive" / "deleted" / "Notes" / "old.md")
     assert memory.search("quokka", ws="alpha")["hits"] == []
     assert memory.search("quokka", ws="alpha", past=True)["hits"]
 
@@ -252,7 +270,7 @@ def test_delete_refuses_fixed_files_folders_and_archive(alpha):
 # ---------------------------------------------------------------- cli
 
 def test_cli_roundtrip(sample, capsys):
-    assert cli.main(["add", "Notes/a.md", "--text", "- [fact] Hello cli.", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["create", "Notes/a.md", "--text", "- [fact] Hello cli.", "--ws", "alpha", "--json"]) == 0
     capsys.readouterr()
     assert cli.main(["fetch", "Notes/a.md", "--ws", "alpha", "--json"]) == 0
     assert "Hello cli." in json.loads(capsys.readouterr().out)["text"]
@@ -266,14 +284,14 @@ def test_cli_roundtrip(sample, capsys):
 def test_cli_reads_content_from_stdin(sample, monkeypatch, capsys):
     import io
     monkeypatch.setattr("sys.stdin", io.StringIO("from stdin\n"))
-    assert cli.main(["add", "Notes/s.md", "--ws", "alpha"]) == 0
-    assert read(sample / "workspaces" / "alpha" / "Notes" / "s.md") == "from stdin\n"
+    assert cli.main(["create", "Notes/s.md", "--ws", "alpha"]) == 0
+    assert read(sample / "workspaces" / "alpha" / "Notes" / "s.md").endswith("from stdin\n")
 
 
 def test_cli_no_content_is_an_error(sample, monkeypatch, capsys):
     import io
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    assert cli.main(["add", "Notes/e.md", "--ws", "alpha", "--json"]) == 1
+    assert cli.main(["add", "memory.md", "--ws", "alpha", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "no_content"
 
 
@@ -666,26 +684,28 @@ def test_setup_again_keeps_user_edits_to_atlas_json_and_templates(root):
     assert (root / "templates" / "project.md").read_text(encoding="utf-8") == "# mine\n"
 
 
-def test_add_with_template_starts_new_file(root, capsys, monkeypatch):
+def test_create_with_template_starts_new_file(root, capsys, monkeypatch):
     import io
     from atlas_cli import memory
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
     memory.setup(root, ["alpha"])
     (root / "templates" / "project.md").write_text("---\ntitle: {{title}}\ntype: project\n---\n## Goal\n", encoding="utf-8")
-    memory.add("Projects/website-redesign.md", "- [decision] Launch in May.", ws="alpha", template="project")
+    memory.create_file("Projects/website-redesign.md", "- [decision] Launch in May.", ws="alpha", template="project")
     text = (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8")
     assert text.startswith("---\ntitle: Website redesign\n") and text.endswith("- [decision] Launch in May.\n")
-    memory.add("Projects/website-redesign.md", "- [fact] More.", ws="alpha", template="project")
+    memory.add("Projects/website-redesign.md", "- [fact] More.", ws="alpha")
     assert (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8").count("## Goal") == 1
-    assert cli.main(["add", "Projects/x.md", "--template", "person", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["create", "Projects/x.md", "--template", "person", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["create", "Projects/new-folder/", "--ws", "alpha", "--json"]) == 0
+    assert (root / "workspaces" / "alpha" / "Projects" / "new-folder").is_dir()
     assert "type: person" in (root / "workspaces" / "alpha" / "Projects" / "x.md").read_text(encoding="utf-8")
 
 
-def test_add_with_unknown_template_is_an_error(root):
+def test_create_with_unknown_template_is_an_error(root):
     from atlas_cli import memory
     memory.setup(root, ["alpha"])
     with pytest.raises(AtlasError) as e:
-        memory.add("a.md", "x", ws="alpha", template="nope")
+        memory.create_file("a.md", "x", ws="alpha", template="nope")
     assert e.value.code == "bad_template"
 
 
@@ -902,3 +922,18 @@ def test_keyed_secret_still_found_inside_src_tail():
 
 
 # ---------------------------------------------------------------- important 9: Windows blob size
+
+
+def test_second_member_joins_existing_team_workspace(root, tmp_path, monkeypatch):
+    shared = tmp_path / "shared drive"
+    memory.setup(root)
+    memory.create("team-one", type="team", path=shared, members=["ana", "ben"])
+    memory.create_file("Projects/launch.md", "- [decision] Launch in May.", ws="team-one")
+    before = (shared / "workspace.json").read_text(encoding="utf-8")
+    # member b: own machine data and own root, same shared folder
+    monkeypatch.setenv("ATLAS_HOME", str(tmp_path / "b-home"))
+    memory.setup(tmp_path / "b-root")
+    r = memory.create("team-one", type="team", path=shared)
+    assert r["status"] == "joined"
+    assert (shared / "workspace.json").read_text(encoding="utf-8") == before
+    assert memory.search("launch", ws="team-one")["hits"]

@@ -56,11 +56,13 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | The user says | You run |
 |---|---|
 | "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
-| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (add `--type team --path <dir>` for a team workspace) |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user) |
+| "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids>`. Run the same command on each member's machine: the first creates it, the others join it. |
+| "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json`, then add `--past` if nothing fits |
 | "Read the plan" | `atlas fetch Notes/plan.md --ws alpha` |
-| "Start a project page for X" | `atlas add Projects/x.md --template project --ws alpha` (types: project, area, person, memory), then `atlas add` lines to it |
+| "Start a project page for X" | `atlas create Projects/x.md --template project --ws alpha` (types: project, area, person, memory; `--text` adds lines). `add` only appends to a file that exists. |
 | "Change the plan" | `atlas fetch` the file, edit it, then `atlas update <path> --text "<whole new content>"`. The old version is kept. |
 | "Add this to the plan" | `atlas add <path> --text "<lines to append>"` (never rewrite a file just to add a line) |
 | "Remove that page" | `atlas delete <path> --ws alpha` (it moves to `Archive/deleted/`) |

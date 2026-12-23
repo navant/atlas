@@ -155,11 +155,14 @@ def create(name: str, type: str = "personal", bot: str | None = None, path: Path
         members: list[str] | None = None) -> dict:
     root = config.get_root()
     w = _Writer(root)
+    joined = type == "team" and path is not None and (Path(path) / "workspace.json").exists()
     d = _create_workspace(root, name, type, bot, path, members, w)
     conn = index.connect()
     index.reindex(conn, root)
     conn.close()
-    return {"ok": True, "message": f"Added {type} workspace '{name}' at {d}.",
+    msg = (f"Joined team workspace '{name}' at {d}. Its files were left as they are." if joined
+           else f"Added {type} workspace '{name}' at {d}.")
+    return {"ok": True, "status": "joined" if joined else "created", "message": msg,
             "name": name, "path": str(d), "created": w.created}
 
 
@@ -445,35 +448,58 @@ def _title(p: Path) -> str:
     return t[:1].upper() + t[1:]
 
 
-def add(path: str, text: str | None, *, ws: str | None = None, template: str | None = None) -> dict:
-    """Append to a file, creating it if missing. A new file can start from a note template."""
+def create_folder(path: str, *, ws: str | None = None) -> dict:
+    """Make a folder inside the workspace (never inside .atlas or Archive)."""
+    root, target = _target(ws)
+    clean = (path or "").strip().rstrip("/\\")
+    if not clean:
+        raise AtlasError("bad_file", "Give a folder path, for example Projects/website/.")
+    p = _target_path(root, target, clean)
+    rel = p.relative_to(target.dir.resolve())
+    if ".atlas" in rel.parts or rel.parts[0] == "Archive":
+        raise AtlasError("bad_file", "Archive and .atlas are managed by Atlas. Make the folder somewhere else.")
+    if p.exists() and not p.is_dir():
+        raise AtlasError("file_exists", f"{rel.as_posix()} is a file, not a folder.")
+    if p.is_dir():
+        return {"ok": True, "status": "exists", "path": str(p), "message": f"{rel.as_posix()}/ already exists."}
+    p.mkdir(parents=True)
+    return {"ok": True, "status": "created", "path": str(p), "message": f"Created folder {rel.as_posix()}/."}
+
+
+def create_file(path: str, text: str | None = None, *, ws: str | None = None, template: str | None = None) -> dict:
+    """Make a new Markdown file: from a note template, or a plain front matter header, plus any text."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
-    if template and not p.exists():
-        start = _render(note_template(root, template), target.name, _title(p))
-        extra = text.replace("\r\n", "\n") if text and text.strip() else ""
-        new = _ready(start + ("\n" if extra and not start.endswith("\n") else "") + extra, target)
-    else:
-        if template:
-            note_template(root, template)  # still reject an unknown template name
-        new = _ready(_body(text), target)
+    title = _title(p)
+    start = (_render(note_template(root, template), target.name, title) if template else
+             f"---\ntitle: {title}\ntype: note\ntags: []\naliases: []\n---\n# {title}\n")
     if p.exists():
-        old, nl = files.read_text(p)
-        files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
-        status = "appended"
-    else:
-        files.write_text(p, new)
-        status = "created"
+        raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use add to append or update to replace it.")
+    extra = text.replace("\r\n", "\n").strip("\n") if text and text.strip() else ""
+    body = _ready(start + ("\n" if not start.endswith("\n") else "") + (("\n" + extra) if extra else ""), target)
+    files.write_text(p, body)
     _reindex(root, p)
-    return {"ok": True, "status": status, "path": str(p),
-            "message": f"{'Appended to' if status == 'appended' else 'Created'} {rel.as_posix()}."}
+    return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
+
+
+def add(path: str, text: str | None, *, ws: str | None = None) -> dict:
+    """Append to an existing file. Use create_file to make a new one."""
+    root, target = _target(ws)
+    p, rel = _resolve(target, path, writing=True)
+    if not p.exists():
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
+    new = _ready(_body(text), target)
+    old, nl = files.read_text(p)
+    files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
+    _reindex(root, p)
+    return {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
 
 
 def update(path: str, text: str | None, *, ws: str | None = None) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
-        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use add to make it.")
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
     body = _ready(_body(text), target)
     old, nl = files.read_text(p)
     if old == body:

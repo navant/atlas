@@ -347,8 +347,9 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas search --backlinks <name>` | Everything that links to a thing |
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
-| `atlas add <path> --text <content>` | Appends to a file (creates it if missing). Scan runs first. |
-| `atlas add <path> --template project\|area\|person\|memory [--text <content>]` | Starts a new file from `templates\<type>.md`, then appends any text |
+| `atlas create <path/>` | Creates a folder |
+| `atlas create <path.md> [--template project\|area\|person\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. |
+| `atlas add <path> --text <content>` | Appends to a file that exists. Scan runs first. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
@@ -398,7 +399,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 2. `atlas create --root <dir>`. Creates Self, `atlas.json`, `templates\` and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
 4. Add a workspace: `atlas create alpha --type personal --bot bot-alpha`.
-5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`.
+5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`. Each other member runs the same command on their machine to join it; the shared folder is left as it is.
 6. Point each bot at its workspace: add the `atlas` MCP server with `ATLAS_WORKSPACE=alpha`.
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.

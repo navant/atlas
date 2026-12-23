@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, or first-time setup with `--root`), then file-level `fetch`, `add` (append, creates a missing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, a folder ending in `/`, a file ending in `.md`, or first-time setup with `--root`), then file-level `fetch`, `add` (append to an existing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON: `config.json` (machine, local app data) and `atlas.json` (memory root). Team workspaces also keep a `workspace.json`. Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -30,7 +30,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - Python, standard library only.
 - Cross-platform: Windows, macOS, Linux. No shell scripts. Start subprocesses with `sys.executable`. No hardcoded system paths (`/tmp`, `/usr`, `C:\...`).
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
-- The CLI has seven everyday verbs: `create` (workspace), file-level `fetch`, `add`, `update`, `delete`, plus `search` and `archive`. Do not add more top-level commands: new operations become flags or go under `atlas admin`.
+- The CLI has seven everyday verbs: `create` (workspace, folder or file), file-level `fetch`, `add`, `update`, `delete`, plus `search` and `archive`. Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
 - Layout: the repo is the plugin. Code lives in `skills/atlas/scripts/atlas_cli/`: `cli.py`, `config.py`, `files.py`, `index.py`, `memory.py`, `scan.py`, `dream.py`, `mcp_server.py`, plus `templates/`. `skills/atlas/scripts/atlas.py` runs it from the skill with no install; `pip install .` installs the same code as `atlas`. Keep it to these modules: add functions to the module that owns the job, not new files. Tests: one file per module in `tests/`.

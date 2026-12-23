@@ -20,8 +20,11 @@ def _content(a) -> str | None:
     """--text, else whatever is piped on stdin."""
     if a.text is not None:
         return a.text
-    if sys.stdin is not None and not sys.stdin.isatty():
-        return sys.stdin.read()
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            return sys.stdin.read()
+    except (OSError, ValueError):
+        pass
     return None
 
 
@@ -51,8 +54,14 @@ def _create(a) -> dict:
     if a.root:
         names = ([a.name] if a.name else []) + a.workspace
         return memory.setup(Path(a.root), names)
-    if not a.name:
-        raise AtlasError("bad_arguments", "Give a workspace name, or --root <dir> for first-time setup.")
+    target = (a.name or "").strip()
+    if not target:
+        raise AtlasError("bad_arguments", "Give a workspace name, a folder (ending in /), a file (.md), "
+                                          "or --root <dir> for first-time setup.")
+    if target.endswith(("/", "\\")):
+        return memory.create_folder(target, ws=a.ws)
+    if target.lower().endswith(".md"):
+        return memory.create_file(target, _content(a), ws=a.ws, template=a.template)
     return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
                         [m for m in a.members.split(",") if m] if a.members else None)
 
@@ -65,8 +74,13 @@ def _register_core(sub, common) -> None:
     s.set_defaults(run=lambda a: memory.fetch(a.path, ws=a.ws, sensitive=a.sensitive))
 
     s = sub.add_parser("create", parents=[common],
-                       help="create a workspace, or with --root do first-time setup")
-    s.add_argument("name", nargs="?", help="workspace name")
+                       help="create a workspace (name), a folder (path/) or a file (path.md); --root for first-time setup")
+    s.add_argument("name", nargs="?", metavar="target",
+                   help="workspace name, folder ending in /, or file ending in .md")
+    ws_opt(s)
+    _text_opt(s)
+    s.add_argument("--template", choices=list(memory.NOTE_TYPES),
+                   help="new file: start from <root>/templates/<type>.md")
     s.add_argument("--root", help="first-time setup: folder that holds your memory (any synced folder)")
     s.add_argument("--workspace", action="append", default=[],
                    help="with --root: personal workspace to create too (repeatable)")
@@ -76,13 +90,11 @@ def _register_core(sub, common) -> None:
     s.add_argument("--members", help="comma-separated member ids (team)")
     s.set_defaults(run=_create)
 
-    s = sub.add_parser("add", parents=[common], help="append to a file (creates it if missing)")
+    s = sub.add_parser("add", parents=[common], help="append to an existing file")
     s.add_argument("path")
     _text_opt(s)
     ws_opt(s)
-    s.add_argument("--template", choices=list(memory.NOTE_TYPES),
-                   help="start a new file from <root>/templates/<type>.md")
-    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, template=a.template))
+    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws))
 
     s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
     s.add_argument("path")
