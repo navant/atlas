@@ -106,8 +106,9 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
          json.dumps(aliases), st.st_mtime_ns, st.st_size, hashlib.sha256(raw).hexdigest(),
          archived, file_sensitive),
     )
-    for t in meta.get("tags") or []:
-        conn.execute("insert into tags values (?,?,NULL)", (str(t), sp))
+    ftags = meta.get("tags") or []
+    for t in ([ftags] if isinstance(ftags, str) else ftags):
+        conn.execute("insert into tags values (?,?,NULL)", (str(t).lstrip("#"), sp))
     lines = text.split("\n")
     section = ""
     state = "past" if archived else "current"
@@ -231,8 +232,10 @@ def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
     if not sensitive:
         where.append("l.sensitive=0")
     if tag:
-        where.append("l.id in (select line_id from tags where lower(tag)=lower(?) and line_id is not null)")
-        args.append(tag.lstrip("#"))
+        # a tag on the line itself, or in the front matter of the line's file
+        where.append("(l.id in (select line_id from tags where lower(tag)=lower(?) and line_id is not null)"
+                     " or l.file in (select file from tags where lower(tag)=lower(?) and line_id is null))")
+        args += [tag.lstrip("#")] * 2
     if category:
         where.append("l.category=?")
         args.append(category)

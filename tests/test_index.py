@@ -363,3 +363,18 @@ def test_plain_markdown_without_front_matter_tags_or_links_is_searchable(root):
     assert memory.search("Lisbon", ws="alpha")["hits"]
     assert memory.search("catering", ws="alpha")["hits"]
     assert memory.search("offsite", ws="alpha")["hits"]   # headings count too
+
+
+def test_tag_filter_finds_lines_of_files_tagged_in_front_matter(root):
+    from atlas_cli import memory
+    memory.setup(root, ["alpha"])
+    d = root / "workspaces" / "alpha"
+    (d / "Clippings").mkdir()
+    (d / "Clippings" / "price.md").write_text(
+        '---\ntitle: How to price\ntags:\n  - "clippings"\n---\nQuoted text on elasticity.\n', encoding="utf-8")
+    (d / "Clippings" / "one.md").write_text(
+        "---\ntitle: One\ntags: daily\n---\nMet vendor about renewal.\n", encoding="utf-8")
+    hits = memory.search("", ws="alpha", tag="clippings")["hits"]
+    assert any("elasticity" in h["text"] for h in hits)
+    assert any("renewal" in h["text"] for h in memory.search("", ws="alpha", tag="daily")["hits"])
+    assert not memory.search("", ws="alpha", tag="d")["hits"]   # a single tag is not split into letters
