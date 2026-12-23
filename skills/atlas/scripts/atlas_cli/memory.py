@@ -1,13 +1,19 @@
-"""Command implementations. Each returns a dict with `ok` and `message`."""
+"""Memory operations: setup and workspaces, file reads and writes, search, archive, graph queries.
+
+Each public function returns a dict with `ok` and `message`. The CLI and MCP server call these.
+"""
 from __future__ import annotations
 
-import json
-import shutil
-import re
 from pathlib import Path
+import json
+import re
+import shutil
 
-from atlas_cli import config, db, files, scan
-from atlas_cli.errors import AtlasError
+from atlas_cli import config, files, index, scan
+from atlas_cli.config import AtlasError
+
+
+# ================================================================ commands
 
 TEMPLATES = Path(__file__).parent / "templates"
 NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
@@ -102,14 +108,14 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     cfg = config.read_config()
     cfg["root"] = str(root)
     config.write_config(cfg)
-    conn = db.connect()
+    conn = index.connect()
     existing = {x.name for x in config.load_workspaces(root)}
     for name in workspaces or []:
         if name in existing:
             w.skipped.append(f"workspaces/{name}/")
         else:
             _create_workspace(root, name, "personal", None, None, None, w)
-    db.reindex(conn, root)
+    index.reindex(conn, root)
     conn.close()
     return {
         "ok": True,
@@ -145,13 +151,13 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
     return d
 
 
-def add(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
+def create(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
         members: list[str] | None = None) -> dict:
     root = config.get_root()
     w = _Writer(root)
     d = _create_workspace(root, name, type, bot, path, members, w)
-    conn = db.connect()
-    db.reindex(conn, root)
+    conn = index.connect()
+    index.reindex(conn, root)
     conn.close()
     return {"ok": True, "message": f"Added {type} workspace '{name}' at {d}.",
             "name": name, "path": str(d), "created": w.created}
@@ -168,8 +174,8 @@ def _memory_lines(base: Path) -> int:
 
 def status() -> dict:
     root = config.get_root()
-    conn = db.connect()
-    db.ensure_fresh(conn, root)
+    conn = index.connect()
+    index.ensure_fresh(conn, root)
     nfiles = conn.execute("select count(*) from files").fetchone()[0]
     nlines = conn.execute("select count(*) from lines").fetchone()[0]
     conn.close()
@@ -206,10 +212,10 @@ def _target_path(root: Path, target: config.Target, file: str) -> Path:
 
 
 def _reindex(root: Path, *paths: Path | None, force: bool = False) -> None:
-    conn = db.connect()
+    conn = index.connect()
     try:
         for p in paths:
-            db.reindex(conn, root, only=p, force=force) if p else db.reindex(conn, root)
+            index.reindex(conn, root, only=p, force=force) if p else index.reindex(conn, root)
     finally:
         conn.close()
 
@@ -343,7 +349,7 @@ def load(ws: str | None = None) -> dict:
 def _search_levels(root: Path, ws: str | None) -> list[str]:
     target = config.resolve_target(root, ws)
     if target.type == "self":
-        return ["self", "me"] + [db.level_for(w) for w in config.load_workspaces(root)]
+        return ["self", "me"] + [index.level_for(w) for w in config.load_workspaces(root)]
     level = f"team:{target.name}" if target.type == "team" else target.name
     return [level] + (["me"] if _reads_me(target) else [])
 
@@ -359,16 +365,16 @@ def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: b
            tag: str | None = None, category: str | None = None, limit: int = 50) -> dict:
     root = config.get_root()
     levels = _search_levels(root, ws)
-    conn = db.connect()
+    conn = index.connect()
     try:
-        db.ensure_fresh(conn, root)
-        raw_hits = db.query(conn, text, levels=levels, past=past, sensitive=sensitive,
+        index.ensure_fresh(conn, root)
+        raw_hits = index.query(conn, text, levels=levels, past=past, sensitive=sensitive,
                             tag=tag, category=category, limit=limit)
     finally:
         conn.close()
     hits = []
     for h in raw_hits:
-        if db.recheck(h, root):
+        if index.recheck(h, root):
             h["rel"] = _rel(root, h["file"])
             hits.append(h)
         else:
@@ -376,3 +382,278 @@ def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: b
     lines = [f"{h['rel']}:{h['line_no']}: {h['raw']}" for h in hits]
     return {"ok": True, "method": "sqlite", "hits": hits,
             "message": "\n".join(lines) if lines else "No matches."}
+
+
+# ================================================================ fileops
+
+FIXED = {"AGENTS.md", "memory.md", "me.md", "CLAUDE.md"}
+
+
+def _resolve(target: config.Target, path: str, *, writing: bool) -> tuple[Path, Path]:
+    """The absolute file and its path relative to the workspace. Markdown only, never internal."""
+    if not path or not path.strip():
+        raise AtlasError("bad_file", "Give a file path, for example Notes/plan.md.")
+    root = config.get_root()
+    p = _target_path(root, target, path.strip())
+    rel = p.relative_to(target.dir.resolve())
+    if p.suffix.lower() != ".md" or ".atlas" in rel.parts or p.is_dir():
+        raise AtlasError("bad_file", f"'{path}' is not a Markdown file Atlas can use. Only .md files, never inside .atlas.")
+    if writing and rel.parts[0] == "Archive":
+        raise AtlasError("bad_file", "Archive is managed by Atlas. Write somewhere else.")
+    return p, rel
+
+
+def _target(ws: str | None) -> tuple[Path, config.Target]:
+    root = config.get_root()
+    return root, config.resolve_target(root, ws)
+
+
+def _unique(dest: Path) -> Path:
+    n, cand = 1, dest
+    while cand.exists():
+        n += 1
+        cand = dest.with_name(f"{dest.stem}-{n}{dest.suffix}")
+    return cand
+
+
+def _body(text: str | None) -> str:
+    if text is None or not text.strip():
+        raise AtlasError("no_content", "Nothing to write. Pass --text, or pipe the content on stdin.")
+    return text.replace("\r\n", "\n")
+
+
+def _ready(text: str, target: config.Target) -> str:
+    out = scan.check_file_text(text, target.dir)
+    return out if out.endswith("\n") else out + "\n"
+
+
+def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = False) -> dict:
+    if not path:
+        return load(ws)
+    root, target = _target(ws)
+    p, rel = _resolve(target, path, writing=False)
+    if not p.exists():
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}.")
+    text, _ = files.read_text(p)
+    if not sensitive:
+        text = _without_sensitive(text)
+    return {"ok": True, "path": str(p), "text": text, "message": text}
+
+
+def _title(p: Path) -> str:
+    t = p.stem.replace("-", " ").replace("_", " ").strip()
+    return t[:1].upper() + t[1:]
+
+
+def add(path: str, text: str | None, *, ws: str | None = None, template: str | None = None) -> dict:
+    """Append to a file, creating it if missing. A new file can start from a note template."""
+    root, target = _target(ws)
+    p, rel = _resolve(target, path, writing=True)
+    if template and not p.exists():
+        start = _render(note_template(root, template), target.name, _title(p))
+        extra = text.replace("\r\n", "\n") if text and text.strip() else ""
+        new = _ready(start + ("\n" if extra and not start.endswith("\n") else "") + extra, target)
+    else:
+        if template:
+            note_template(root, template)  # still reject an unknown template name
+        new = _ready(_body(text), target)
+    if p.exists():
+        old, nl = files.read_text(p)
+        files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
+        status = "appended"
+    else:
+        files.write_text(p, new)
+        status = "created"
+    _reindex(root, p)
+    return {"ok": True, "status": status, "path": str(p),
+            "message": f"{'Appended to' if status == 'appended' else 'Created'} {rel.as_posix()}."}
+
+
+def update(path: str, text: str | None, *, ws: str | None = None) -> dict:
+    root, target = _target(ws)
+    p, rel = _resolve(target, path, writing=True)
+    if not p.exists():
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use add to make it.")
+    body = _ready(_body(text), target)
+    old, nl = files.read_text(p)
+    if old == body:
+        return {"ok": True, "status": "unchanged", "path": str(p), "message": f"{rel.as_posix()} is already up to date."}
+    keep = _unique(target.dir.resolve() / "Archive" / "versions"
+                   / f"{rel.as_posix()[:-3].replace('/', '__')}-{files.today()}.md")
+    keep.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(p, keep)
+    files.write_text(p, body, nl)
+    files.history_append(_history_file(target), started=None, ended=files.today(), file=rel.as_posix(),
+                         text=f"file updated, old version in Archive/versions/{keep.name}", reason="updated by user")
+    _reindex(root, None)
+    return {"ok": True, "status": "updated", "path": str(p), "old_version": str(keep),
+            "message": f"Updated {rel.as_posix()}. Old version kept at Archive/versions/{keep.name}."}
+
+
+def delete(path: str, *, ws: str | None = None) -> dict:
+    root, target = _target(ws)
+    p, rel = _resolve(target, path, writing=True)
+    if not p.exists():
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}.")
+    if len(rel.parts) == 1 and rel.name in FIXED:
+        raise AtlasError("bad_file", f"{rel.name} is a fixed file and cannot be deleted. Use update to change it.")
+    dest = _unique(target.dir.resolve() / "Archive" / "deleted" / rel)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(p), str(dest))
+    files.history_append(_history_file(target), started=None, ended=files.today(), file=rel.as_posix(),
+                         text=f"file deleted, moved to Archive/deleted/{dest.relative_to(dest.parents[len(rel.parts) - 1]).as_posix()}",
+                         reason="deleted by user")
+    _reindex(root, None)
+    return {"ok": True, "status": "deleted", "from": str(p), "to": str(dest),
+            "message": f"Deleted {rel.as_posix()}. It is in Archive/deleted/ if you need it back."}
+
+
+# ================================================================ graph
+
+def _open(ws: str | None):
+    root = config.get_root()
+    levels = _search_levels(root, ws)
+    conn = index.connect()
+    try:
+        index.ensure_fresh(conn, root)
+    except Exception:
+        conn.close()
+        raise
+    return root, levels, conn
+
+
+def _marks(levels: list[str]) -> str:
+    return ",".join("?" * len(levels))
+
+
+def _name_forms(conn, levels: list[str], name: str) -> set[str]:
+    """The name plus the title and aliases of every visible file the name identifies."""
+    key = name.strip().lower()
+    forms = {key}
+    rows = conn.execute(
+        f"select title, aliases from files where workspace in ({_marks(levels)})", levels).fetchall()
+    for r in rows:
+        names = [str(r["title"]).lower()] + [str(a).lower() for a in json.loads(r["aliases"] or "[]")]
+        if key in names:
+            forms.update(names)
+    return forms
+
+
+def tags(*, ws: str | None = None) -> dict:
+    root, levels, conn = _open(ws)
+    try:
+        counts: dict[str, int] = {}
+        if levels:
+            m = _marks(levels)
+            line_tags = conn.execute(
+                f"select t.tag from tags t join lines l on l.id=t.line_id"
+                f" where l.workspace in ({m}) and l.state='current' and l.sensitive=0", levels)
+            file_tags = conn.execute(
+                f"select t.tag from tags t join files f on f.path=t.file"
+                f" where t.line_id is null and f.workspace in ({m}) and f.archived=0 and f.sensitive=0", levels)
+            for (tag,) in list(line_tags) + list(file_tags):
+                counts[tag] = counts.get(tag, 0) + 1
+    finally:
+        conn.close()
+    out = [{"tag": t, "count": c} for t, c in sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))]
+    msg = "\n".join(f"{t['count']:>4}  #{t['tag']}" for t in out) or "No tags."
+    return {"ok": True, "message": msg, "tags": out}
+
+
+def backlinks(name: str, *, ws: str | None = None, past: bool = False, sensitive: bool = False) -> dict:
+    root, levels, conn = _open(ws)
+    try:
+        hits = []
+        if levels:
+            forms = sorted(_name_forms(conn, levels, name))
+            where = [f"l.workspace in ({_marks(levels)})", f"lower(k.target_name) in ({_marks(forms)})"]
+            if not past:
+                where.append("l.state='current'")
+            if not sensitive:
+                where.append("l.sensitive=0")
+            sql = ("select distinct l.file, l.workspace, l.line_no, l.raw, l.state, k.relation"
+                   " from links k join lines l on l.file=k.from_file and l.line_no=k.from_line"
+                   f" where {' and '.join(where)}"
+                   " order by (l.state='past'), l.file, l.line_no, k.relation")
+            for r in conn.execute(sql, levels + forms):
+                hits.append({"file": r["file"], "rel": _rel(root, r["file"]),
+                             "level": r["workspace"], "line_no": r["line_no"], "raw": r["raw"],
+                             "relation": r["relation"], "state": r["state"]})
+    finally:
+        conn.close()
+    if hits:
+        msg = "\n".join(f"{h['rel']}:{h['line_no']}: {h['raw']}" for h in hits)
+    else:
+        msg = f"Nothing links to {name}."
+    return {"ok": True, "message": msg, "name": name, "hits": hits}
+
+
+def related(name: str, *, depth: int = 2, relation: str | None = None, ws: str | None = None,
+            past: bool = False, sensitive: bool = False) -> dict:
+    if not isinstance(depth, int) or not 1 <= depth <= 5:
+        raise AtlasError("bad_depth", f"Depth must be between 1 and 5, not {depth}.")
+    root, levels, conn = _open(ws)
+    try:
+        canon: dict[str, str] = {}   # lowercase title or alias -> lowercase title
+        shown: dict[str, str] = {}   # lowercase title -> title as written
+        edges = []
+        if levels:
+            m = _marks(levels)
+            for r in conn.execute(f"select title, aliases from files where workspace in ({m})", levels):
+                t = str(r["title"])
+                canon.setdefault(t.lower(), t.lower())
+                shown.setdefault(t.lower(), t)
+                for a in json.loads(r["aliases"] or "[]"):
+                    canon.setdefault(str(a).lower(), t.lower())
+            where = [f"l.workspace in ({m})"]
+            if not past:
+                where.append("l.state='current'")
+            if not sensitive:
+                where.append("l.sensitive=0")
+            sql = ("select distinct f.title, k.target_name, k.relation, l.file, l.workspace, l.line_no, l.raw, l.state"
+                   " from links k join lines l on l.file=k.from_file and l.line_no=k.from_line"
+                   " join files f on f.path=k.from_file"
+                   f" where {' and '.join(where)} order by l.file, l.line_no")
+            for r in conn.execute(sql, levels):
+                src = str(r["title"]).lower()
+                dst = canon.get(r["target_name"].lower(), r["target_name"].lower())
+                shown.setdefault(dst, r["target_name"])
+                if relation and r["relation"].lower() != relation.lower():
+                    continue
+                edges.append((src, dst, r))
+    finally:
+        conn.close()
+
+    start = canon.get(name.strip().lower(), name.strip().lower())
+    adj: dict[str, list] = {}
+    for e in edges:
+        adj.setdefault(e[0], []).append(e)
+        adj.setdefault(e[1], []).append(e)
+    dist: dict[str, int] = {}
+    walked: dict[tuple, dict] = {}
+    if start in adj or start in shown:
+        dist[start] = 0
+        frontier = [start]
+        for d in range(depth):
+            nxt = []
+            for node in frontier:
+                for src, dst, r in adj.get(node, []):
+                    key = (r["file"], r["line_no"], r["relation"], src, dst)
+                    walked.setdefault(key, {
+                        "file": r["file"], "rel": _rel(root, r["file"]), "level": r["workspace"],
+                        "line_no": r["line_no"], "raw": r["raw"], "relation": r["relation"],
+                        "from_thing": shown.get(src, src), "to_thing": shown.get(dst, dst), "state": r["state"]})
+                    other = dst if src == node else src
+                    if other not in dist:
+                        dist[other] = d + 1
+                        nxt.append(other)
+            frontier = nxt
+    things = [{"name": shown.get(k, k), "distance": v} for k, v in sorted(dist.items(), key=lambda kv: (kv[1], shown.get(kv[0], kv[0]).lower()))]
+    lines = list(walked.values())
+    if things:
+        msg = "\n".join(f"{t['distance']}  {t['name']}" for t in things)
+        if lines:
+            msg += "\n\n" + "\n".join(f"{l['rel']}:{l['line_no']}: {l['raw']}" for l in lines)
+    else:
+        msg = f"Nothing related to {name}."
+    return {"ok": True, "message": msg, "name": name, "depth": depth, "things": things, "lines": lines}

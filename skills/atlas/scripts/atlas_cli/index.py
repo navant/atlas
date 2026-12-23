@@ -1,6 +1,7 @@
 """SQLite cache: schema, incremental reindex, and queries. Files stay the truth."""
 from __future__ import annotations
 
+from pathlib import Path
 import dataclasses
 import hashlib
 import json
@@ -8,9 +9,9 @@ import os
 import re
 import sqlite3
 import time
-from pathlib import Path
 
 from atlas_cli import config, files
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS workspaces (name TEXT PRIMARY KEY, type TEXT, path TEXT, bot TEXT, last_indexed REAL);

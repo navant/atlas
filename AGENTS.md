@@ -33,7 +33,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 - The CLI has seven everyday verbs: `create` (workspace), file-level `fetch`, `add`, `update`, `delete`, plus `search` and `archive`. Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `dream.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Layout: the repo is the plugin. Code lives in `skills/atlas/scripts/atlas_cli/`: `cli.py`, `config.py`, `files.py`, `index.py`, `memory.py`, `scan.py`, `dream.py`, `mcp_server.py`, plus `templates/`. `skills/atlas/scripts/atlas.py` runs it from the skill with no install; `pip install .` installs the same code as `atlas`. Keep it to these modules: add functions to the module that owns the job, not new files. Tests: one file per module in `tests/`.
 
 ## Data model invariants
 

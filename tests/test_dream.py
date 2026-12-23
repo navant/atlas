@@ -6,7 +6,7 @@ import time
 import pytest
 
 from atlas_cli import config, dream, files
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 
 @pytest.fixture
@@ -50,9 +50,9 @@ def test_dead_lock_is_taken_over(alpha):
 
 
 def test_team_dream_runner_other_member_skips(sample, tmp_path):
-    from atlas_cli import commands
+    from atlas_cli import memory
     team = tmp_path / "shared"
-    commands.add("team-one", "team", None, team, ["ann"])
+    memory.create("team-one", "team", None, team, ["ann"])
     cfg = json.loads(read(team / "workspace.json"))
     cfg["dream_runner"] = "someone-else"
     (team / "workspace.json").write_text(json.dumps(cfg))

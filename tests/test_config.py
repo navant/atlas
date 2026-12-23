@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 
 from atlas_cli import config
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 
 def test_local_dir_honors_atlas_home(atlas_env):

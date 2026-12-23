@@ -649,29 +649,29 @@ type: history
 <h2 id="13-how-we-build-it">13. How we build it</h2>
 <p>Atlas is one Python CLI that does all the work, with a skill and an MCP server on top.</p>
 <h3 id="13-1-plugin-layout">13.1 Plugin layout</h3>
-<pre class="code" data-lang=""><code>atlas-plugin\
-+-- .claude-plugin\plugin.json        plugin manifest (name, version, skill, MCP)
-+-- .mcp.json                         starts the MCP server: atlas mcp
+<pre class="code" data-lang=""><code>atlas\                                the repo is the plugin
++-- .claude-plugin\plugin.json        plugin manifest (name, version, skills, MCP)
++-- .mcp.json                         starts the MCP server: python skills\atlas\scripts\atlas.py mcp
 +-- skills\atlas\
-|   +-- SKILL.md                      under 250 lines: first run, menu, flows, rules, gotchas
+|   +-- SKILL.md                      under 250 lines: which tool, first run, flows, rules, gotchas
 |   +-- references\
-|       +-- formats.md                line, front matter, relation formats (loaded when writing)
-|       +-- commands.md               full CLI reference (loaded when needed)
-+-- atlas_cli\                        Python package, standard library only
-|   +-- __main__.py  cli.py           argument parsing, JSON or text output
-|   +-- config.py                     atlas.json, team workspace.json, config.json
-|   +-- files.py                      front matter, lines, replace, history
-|   +-- index.py                      SQLite schema, freshness, FTS5
-|   +-- links.py                      [[links]], #tags, relations, related, backlinks
-|   +-- search.py                     the four-step search order
-|   +-- scan.py                       pattern and entropy checks
-|   +-- dream.py                      dreaming steps, undo
-|   +-- schedule.py                   Task Scheduler, cron, launchd registration
-|   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
-+-- templates\                        AGENTS.md, me.md, notes\ (memory, project, area, person)
-+-- tests\                            unit tests plus the sample workspace from section 11
-+-- pyproject.toml                    console script: atlas = atlas_cli.cli:main</code></pre>
-<p>Build rules: cross-platform Python only (no shell scripts), started with <code>sys.executable</code>, no fixed system paths, no third-party packages (the <code>age</code> binary is optional for team secrets).</p>
+|   |   +-- formats.md                line, front matter, relation formats (loaded when writing)
+|   |   +-- commands.md               full CLI reference (loaded when needed)
+|   +-- scripts\
+|       +-- atlas.py                  runs the CLI from the skill with no install
+|       +-- atlas_cli\                Python package, standard library only
+|           +-- cli.py                every command, argument parsing, JSON or text output
+|           +-- config.py             errors, config.json, atlas.json, team workspace.json
+|           +-- files.py              front matter, lines, history
+|           +-- index.py              atlas.db: schema, freshness, FTS5, search order
+|           +-- memory.py             setup, workspaces, fetch, add, update, delete, search, archive, links
+|           +-- scan.py               secret and sensitive checks
+|           +-- dream.py              dreaming steps, undo
+|           +-- mcp_server.py         MCP over stdio, calls the same functions as the CLI
+|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person)
++-- tests\                            one test file per module, plus the sample workspace from section 11
++-- pyproject.toml                    pip install . gives the same CLI as the `atlas` command</code></pre>
+<p>Build rules: cross-platform Python only (no shell scripts), started with <code>sys.executable</code>, no fixed system paths, no third-party packages. The CLI runs two ways with the same code: from the skill (<code>python &lt;skill&gt;/scripts/atlas.py ...</code>, no install) or installed (<code>atlas ...</code>).</p>
 <h3 id="13-2-how-the-skill-works">13.2 How the skill works</h3>
 <pre class="code" data-lang="yaml"><code>---
 name: atlas
@@ -680,7 +680,7 @@ description: &gt;
   SQLite index. Trigger on: &quot;set up my context&quot;, &quot;set up atlas&quot;, &quot;new workspace&quot;,
   &quot;remember that&quot;, &quot;record decision&quot;, &quot;what do we know about&quot;, &quot;search atlas&quot;,
   &quot;what is related to&quot;, &quot;atlas admin status&quot;, &quot;store this secret&quot;, &quot;undo last cleanup&quot;.
-allowed-tools: Bash(atlas *), Read
+allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
 ---</code></pre>
 <table><thead><tr><th>SKILL.md section</th><th>Content</th></tr></thead><tbody><tr><td>First run</td><td>Run <code>atlas admin status --json</code>. Not set up: ask for one folder, run <code>atlas create --root &lt;dir&gt;</code>, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue.</td></tr><tr><td>Session start</td><td><code>atlas fetch --ws &lt;name&gt;</code> and follow the AGENTS.md it returns</td></tr><tr><td>Flows</td><td>remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls</td></tr><tr><td>Session end</td><td>The capture question from section 3.1: decision, correction, preference, or nothing</td></tr><tr><td>Rules</td><td>The memory bar, connector first, never write secrets</td></tr><tr><td>Gotchas</td><td>Filled in as real use finds problems</td></tr></tbody></table>
 <p>The MCP server exposes the same operations as tools (<code>atlas_search</code>, <code>atlas_remember</code>, <code>atlas_related</code>, and so on), so tools without a skill system get the same behavior. The rules travel in <code>AGENTS.md</code>.</p>

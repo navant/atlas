@@ -50,7 +50,7 @@ Any tool that supports MCP can use Atlas. Every command above becomes a tool (`a
 
 ## Install as a Claude plugin
 
-This repository is also a Claude plugin that bundles the Atlas skill and the MCP server. The plugin manifest is in `.claude-plugin/plugin.json`, the MCP server is declared in `.mcp.json`, and the skill is in `skills/atlas/`. Install the `atlas` command first (step one above), then add this folder as a plugin in Claude. Say "set up my context" and the skill walks you through the rest.
+This repository is a Claude plugin (manifest in `.claude-plugin/plugin.json`, MCP server in `.mcp.json`). The skill is in `skills/atlas/`, and the code ships inside it in `skills/atlas/scripts/`, so the plugin works with no separate install: the skill and the MCP server run `python skills/atlas/scripts/atlas.py`. Add this folder as a plugin in Claude. Installing with pipx (step one above) is only needed to use `atlas` from your own terminal. Say "set up my context" and the skill walks you through the rest.
 
 ## Where your data lives
 

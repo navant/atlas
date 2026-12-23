@@ -32,7 +32,7 @@ def section(text, name):
 
 
 def skill_files():
-    return [p for p in SKILL_DIR.rglob("*") if p.is_file()]
+    return [p for p in SKILL_DIR.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
 
 
 def leaf_paths(parser, prefix=()):
@@ -56,7 +56,7 @@ def test_front_matter_has_all_trigger_phrases_and_allowed_tools():
     assert re.search(r"^name: atlas$", fm, re.M)
     for phrase in TRIGGERS:
         assert f'"{phrase}"' in fm, phrase
-    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Bash\(obsidian \*\), Read$", fm, re.M)
+    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Bash\(python \*\), Bash\(obsidian \*\), Read$", fm, re.M)
 
 
 def test_skill_sections_present_in_order():
@@ -162,7 +162,8 @@ def test_plugin_manifest_valid_json_with_required_fields():
 def test_mcp_json_points_at_atlas_mcp():
     import json
     cfg = json.loads(read(MCP_JSON))
-    assert cfg == {"mcpServers": {"atlas": {"command": "atlas", "args": ["mcp"]}}}
+    assert cfg == {"mcpServers": {"atlas": {"command": "python",
+                                          "args": ["${CLAUDE_PLUGIN_ROOT}/skills/atlas/scripts/atlas.py", "mcp"]}}}
 
 
 def test_plugin_version_matches_package_version():

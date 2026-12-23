@@ -6,12 +6,12 @@ description: >
   Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup".
-allowed-tools: Bash(atlas *), Bash(obsidian *), Read
+allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
 ---
 
 # Atlas
 
-Atlas is one shared memory for every AI tool the user works with. Memory is plain Markdown files in folders the user chose. You work on whole files: read a file, write a file. A local search index (`atlas.db`) makes search fast. Add `--json` to any `atlas` call for short structured output. The same operations exist as MCP tools (`atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`).
+Atlas is one shared memory for every AI tool the user works with. Memory is plain Markdown files in folders the user chose. You work on whole files: read a file, write a file. A local search index (`atlas.db`) makes search fast. Add `--json` to any `atlas` call for short structured output. If the `atlas` command is not installed, run the same thing as `python <this skill's folder>/scripts/atlas.py <args>`; everything below works the same. The same operations exist as MCP tools (`atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`).
 
 Full command list: `references/commands.md`. Line, tag, link and source formats: `references/formats.md`. Read the format file before you write anything.
 

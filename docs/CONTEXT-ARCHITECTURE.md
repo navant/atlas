@@ -593,30 +593,31 @@ Atlas is one Python CLI that does all the work, with a skill and an MCP server o
 ### 13.1 Plugin layout
 
 ```
-atlas-plugin\
-+-- .claude-plugin\plugin.json        plugin manifest (name, version, skill, MCP)
-+-- .mcp.json                         starts the MCP server: atlas mcp
+atlas\                                the repo is the plugin
++-- .claude-plugin\plugin.json        plugin manifest (name, version, skills, MCP)
++-- .mcp.json                         starts the MCP server: python skills\atlas\scripts\atlas.py mcp
 +-- skills\atlas\
-|   +-- SKILL.md                      under 250 lines: first run, menu, flows, rules, gotchas
+|   +-- SKILL.md                      under 250 lines: which tool, first run, flows, rules, gotchas
 |   +-- references\
-|       +-- formats.md                line, front matter, relation formats (loaded when writing)
-|       +-- commands.md               full CLI reference (loaded when needed)
-+-- atlas_cli\                        Python package, standard library only
-|   +-- __main__.py  cli.py           argument parsing, JSON or text output
-|   +-- config.py                     atlas.json, team workspace.json, config.json
-|   +-- files.py                      front matter, lines, replace, history
-|   +-- index.py                      SQLite schema, freshness, FTS5
-|   +-- links.py                      [[links]], #tags, relations, related, backlinks
-|   +-- search.py                     the four-step search order
-|   +-- scan.py                       pattern and entropy checks
-|   +-- dream.py                      dreaming steps, undo
-|   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
-+-- templates\                        AGENTS.md, me.md, notes\ (memory, project, area, person)
-+-- tests\                            unit tests plus the sample workspace from section 11
-+-- pyproject.toml                    console script: atlas = atlas_cli.cli:main
+|   |   +-- formats.md                line, front matter, relation formats (loaded when writing)
+|   |   +-- commands.md               full CLI reference (loaded when needed)
+|   +-- scripts\
+|       +-- atlas.py                  runs the CLI from the skill with no install
+|       +-- atlas_cli\                Python package, standard library only
+|           +-- cli.py                every command, argument parsing, JSON or text output
+|           +-- config.py             errors, config.json, atlas.json, team workspace.json
+|           +-- files.py              front matter, lines, history
+|           +-- index.py              atlas.db: schema, freshness, FTS5, search order
+|           +-- memory.py             setup, workspaces, fetch, add, update, delete, search, archive, links
+|           +-- scan.py               secret and sensitive checks
+|           +-- dream.py              dreaming steps, undo
+|           +-- mcp_server.py         MCP over stdio, calls the same functions as the CLI
+|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person)
++-- tests\                            one test file per module, plus the sample workspace from section 11
++-- pyproject.toml                    pip install . gives the same CLI as the `atlas` command
 ```
 
-Build rules: cross-platform Python only (no shell scripts), started with `sys.executable`, no fixed system paths, no third-party packages (the `age` binary is optional for team secrets).
+Build rules: cross-platform Python only (no shell scripts), started with `sys.executable`, no fixed system paths, no third-party packages. The CLI runs two ways with the same code: from the skill (`python <skill>/scripts/atlas.py ...`, no install) or installed (`atlas ...`).
 
 ### 13.2 How the skill works
 
@@ -628,7 +629,7 @@ description: >
   SQLite index. Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas admin status", "store this secret", "undo last cleanup".
-allowed-tools: Bash(atlas *), Read
+allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
 ---
 ```
 

@@ -6,13 +6,20 @@ A team workspace on a shared drive also keeps its own workspace.json, which wins
 """
 from __future__ import annotations
 
+from dataclasses import dataclass, field
+from pathlib import Path
 import json
 import os
 import sys
-from dataclasses import dataclass, field
-from pathlib import Path
 
-from atlas_cli.errors import AtlasError
+
+class AtlasError(Exception):
+    """A domain error with a stable machine-readable code and a human message."""
+
+    def __init__(self, code: str, message: str):
+        super().__init__(message)
+        self.code = code
+        self.message = message
 
 
 def local_dir() -> Path:

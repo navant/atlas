@@ -1,7 +1,7 @@
 """MCP server over stdio (JSON-RPC 2.0, one JSON object per line).
 
 The tool list is generated from the argparse parser in cli.build_parser(), so every
-command in atlas_cli/cmds becomes a tool with no change here. A tool call builds argv,
+command in cli.py becomes a tool with no change here. A tool call builds argv,
 parses it with the same parser and runs args.run(args): CLI and MCP share all logic.
 Nothing but protocol messages may be written to stdout.
 """
@@ -15,7 +15,7 @@ import os
 import sys
 
 from atlas_cli import __version__
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 SUPPORTED_VERSIONS = ("2024-11-05", "2025-03-26", "2025-06-18")
 FALLBACK_VERSION = "2025-03-26"

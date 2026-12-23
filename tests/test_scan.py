@@ -4,8 +4,8 @@ import json
 import pytest
 
 import conftest
-from atlas_cli import commands, scan, fileops
-from atlas_cli.errors import AtlasError
+from atlas_cli import memory, scan
+from atlas_cli.config import AtlasError
 
 # ---------------------------------------------------------------- fake values
 
@@ -19,7 +19,7 @@ AIZA = "AIza" + "FAKEfake1234FAKEfake1234FAKEfake123"
 GLPAT = "glpat-" + "FAKEfake1234FAKEfake"
 PEM = ("-----BEGIN " + "RSA PRIVATE KEY-----\nMIIFAKEFAKEFAKE\nZmFrZWZha2U=\n-----END " + "RSA PRIVATE KEY-----")
 JWT = "eyJ" + "hbGciOiJIUzI1NiJ9" + "." + "eyJ" + "zdWIiOiJmYWtlIn0" + "." + "fakesig_value-1"
-CONN = "postgres://" + "appuser:" + "pa55w0rdfake" + "@db.example.com:5432/app"
+CONN = "postgres://" + "appuser:" + "pa55w0rdfake" + "@index.example.com:5432/app"
 CARD = "4111 1111 " + "1111 1111"
 SSN = "123-45-" + "6789"
 ENTROPY = "q7Zk2Xv9Lm4Rt8Wp3Hc6Bn1J"
@@ -114,7 +114,7 @@ NORMAL_LINES = [
     "- 2026-12-10 to 2026-12-22 | memory.md | text | superseded_by mail:M009",
     "- slug 2026-12-22-initiative-review-notes-final is a file",
     "- supercalifragilisticexpialidocious is a plain long word",
-    "- ref secret:auto-0001 and secret:db.password_prod",
+    "- ref secret:auto-0001 and secret:index.password_prod",
 ]
 
 
@@ -187,7 +187,7 @@ def test_check_write_leaves_existing_sensitive_alone(pricing_dir):
 
 @pytest.fixture
 def ws(root):
-    commands.setup(root, ["alpha"])
+    memory.setup(root, ["alpha"])
     (root / "workspaces" / "alpha" / "workspace.json").write_text(
         json.dumps({"name": "alpha", "type": "personal", "sensitive_words": ["pricing"]}), encoding="utf-8")
     return root
@@ -197,13 +197,13 @@ def test_add_blocks_secret_and_writes_nothing(ws):
     mem = ws / "workspaces" / "alpha" / "memory.md"
     before = mem.read_bytes()
     with pytest.raises(AtlasError) as e:
-        fileops.add("memory.md", "- [fact] token=" + "hunter2x", ws="alpha")
+        memory.add("memory.md", "- [fact] token=" + "hunter2x", ws="alpha")
     assert e.value.code == "secret_detected"
     assert mem.read_bytes() == before
 
 
 def test_add_tags_sensitive_word_line(ws):
-    fileops.add("memory.md", "- [fact] Pricing agreed", ws="alpha")
+    memory.add("memory.md", "- [fact] Pricing agreed", ws="alpha")
     text = (ws / "workspaces" / "alpha" / "memory.md").read_text(encoding="utf-8")
     assert "Pricing agreed [sensitive]" in text and text.count("[sensitive]") == 1
 
@@ -217,7 +217,7 @@ from atlas_cli import cli, config
 
 @pytest.fixture
 def two(root):
-    commands.setup(root, ["alpha", "beta"])
+    memory.setup(root, ["alpha", "beta"])
     for n in ("alpha", "beta"):
         p = root / "workspaces" / n / "workspace.json"
         p.write_text(json.dumps({"name": n, "type": "personal", "sensitive_words": ["pricing", "salary"]}),
@@ -320,7 +320,7 @@ def test_scan_tree_unknown_workspace_errors(two):
 def test_scan_tree_reindexes_touched_files(two):
     put(two, ALPHA_MEM, "- [fact] zebra salary\n")
     scan.scan_tree(ws="alpha")
-    hits = commands.search("zebra", ws="alpha", sensitive=True)["hits"]
+    hits = memory.search("zebra", ws="alpha", sensitive=True)["hits"]
     assert len(hits) == 1 and "[sensitive]" in hits[0]["raw"]
 
 

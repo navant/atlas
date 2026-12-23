@@ -1,8 +1,11 @@
 {
   "mcpServers": {
     "atlas": {
-      "command": "atlas",
-      "args": ["mcp"]
+      "command": "python",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/skills/atlas/scripts/atlas.py",
+        "mcp"
+      ]
     }
   }
 }

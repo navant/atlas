@@ -1,16 +1,26 @@
+from pathlib import Path
 import hashlib
 import json
+import os
+import pytest
 import re
 
-import pytest
+from atlas_cli import cli, config, files, index, memory
+from atlas_cli import cli, config, files, index, memory, scan
+from atlas_cli import cli, config, files, memory
+from atlas_cli import cli, memory
+from atlas_cli import config, index, memory
+from atlas_cli import memory, scan
+from atlas_cli.config import AtlasError
 
-from atlas_cli import cli, commands, config, db, files, scan
-from atlas_cli.errors import AtlasError
 
+# ======================================================================
+# from test_memory.py
+# ======================================================================
 
 @pytest.fixture
 def ws(root):
-    commands.setup(root, ["alpha"])
+    memory.setup(root, ["alpha"])
     return root
 
 
@@ -29,16 +39,16 @@ def sha(p):
 def q(root, text, **kw):
     args = dict(levels=["alpha"], past=False, sensitive=False, tag=None, category=None, limit=50)
     args.update(kw)
-    conn = db.connect()
+    conn = index.connect()
     try:
-        return db.query(conn, text, **args)
+        return index.query(conn, text, **args)
     finally:
         conn.close()
 
 
 def _seed_review(ws, monkeypatch):
     monkeypatch.setenv("ATLAS_TODAY", "2026-12-10")
-    commands.remember("[decision] Review meeting on 14 Jan. [[Initiative one]]", src="mail:M001", ws="alpha")
+    memory.remember("[decision] Review meeting on 14 Jan. [[Initiative one]]", src="mail:M001", ws="alpha")
     monkeypatch.setenv("ATLAS_TODAY", "2026-12-22")
 
 
@@ -47,15 +57,15 @@ def test_archive_moves_folder_whole_and_reindexes_as_past(ws):
     d.mkdir(parents=True)
     (d / "brief.md").write_text("---\ntitle: Initiative one\ntype: brief\n---\n- [goal] ship it\n", encoding="utf-8")
     (d / "notes.txt").write_text("keep me", encoding="utf-8")
-    from atlas_cli import fileops
-    fileops.add("memory.md", "- [decision] see [[Initiative one]]", ws="alpha")
-    res = commands.archive("Initiatives/initiative-one", ws="alpha")
+    from atlas_cli import memory
+    memory.add("memory.md", "- [decision] see [[Initiative one]]", ws="alpha")
+    res = memory.archive("Initiatives/initiative-one", ws="alpha")
     dest = ws / "workspaces" / "alpha" / "Archive" / "Initiatives" / "initiative-one"
     assert not d.exists() and (dest / "brief.md").exists() and (dest / "notes.txt").read_text(encoding="utf-8") == "keep me"
     assert res["to"].endswith("initiative-one")
     assert q(ws, "ship it") == []
     assert [h["state"] for h in q(ws, "ship it", past=True)] == ["past"]
-    conn = db.connect()
+    conn = index.connect()
     [(target,)] = conn.execute("select distinct target_file from links where target_name='Initiative one'").fetchall()
     assert target.replace("\\", "/").endswith("Archive/Initiatives/initiative-one/brief.md")
 
@@ -64,7 +74,7 @@ def test_archive_writes_history_row(ws):
     d = ws / "workspaces" / "alpha" / "Initiatives" / "x"
     d.mkdir(parents=True)
     (d / "brief.md").write_text("- [goal] g\n", encoding="utf-8")
-    commands.archive("Initiatives/x", ws="alpha")
+    memory.archive("Initiatives/x", ws="alpha")
     [row] = files.history_read(hist(ws))
     assert (row["file"], row["text"], row["reason"]) == ("Initiatives/x", "folder archived", "archived by user")
 
@@ -76,21 +86,819 @@ def test_archive_rejects_bad_paths(ws):
     (base / "afile.md").write_text("x", encoding="utf-8")
     for bad in ["Missing", "../beta", "Archive", "Archive/Initiatives/x", ".", "afile.md", "Initiatives/x"]:
         with pytest.raises(AtlasError) as e:
-            commands.archive(bad, ws="alpha")
+            memory.archive(bad, ws="alpha")
         assert e.value.code == "bad_archive_path", bad
     assert (base / "Initiatives" / "x").exists()
 
 
 def test_history_lists_deletes_and_updates_newest_first(ws):
-    from atlas_cli import fileops
-    fileops.add("a.md", "one", ws="alpha")
-    fileops.add("b.md", "two", ws="alpha")
-    fileops.delete("a.md", ws="alpha")
-    fileops.update("b.md", "three", ws="alpha")
-    res = commands.show_history(ws="alpha", limit=1)
+    from atlas_cli import memory
+    memory.add("a.md", "one", ws="alpha")
+    memory.add("b.md", "two", ws="alpha")
+    memory.delete("a.md", ws="alpha")
+    memory.update("b.md", "three", ws="alpha")
+    res = memory.show_history(ws="alpha", limit=1)
     assert len(res["entries"]) == 1 and res["entries"][0]["file"] == "b.md"
-    assert [r["file"] for r in commands.show_history(ws="alpha")["entries"]] == ["b.md", "a.md"]
+    assert [r["file"] for r in memory.show_history(ws="alpha")["entries"]] == ["b.md", "a.md"]
 
 
 def test_cli_archive_unknown_folder_fails(ws, capsys):
     assert cli.main(["archive", "Nope", "--ws", "alpha"]) == 1
+
+
+# ======================================================================
+# from test_fileops.py
+# ======================================================================
+
+PW = "hunter2" + "Xq9"
+
+
+@pytest.fixture
+def alpha(sample):
+    return sample / "workspaces" / "alpha"
+
+
+def read(p):
+    return p.read_text(encoding="utf-8")
+
+
+# ---------------------------------------------------------------- fetch
+
+def test_fetch_reads_a_file(alpha):
+    r = memory.fetch("Initiatives/initiative-one/brief.md", ws="alpha")
+    assert r["ok"] and "Two hands-on sessions" in r["text"] and r["text"] == r["message"]
+
+
+def test_fetch_hides_sensitive_lines_unless_asked(alpha):
+    assert "Pricing agreed" not in memory.fetch("memory.md", ws="alpha")["text"]
+    assert "Pricing agreed" in memory.fetch("memory.md", ws="alpha", sensitive=True)["text"]
+
+
+def test_fetch_missing_and_outside_and_internal(alpha):
+    for path, code in (("nope.md", "file_missing"), ("../beta/memory.md", "path_outside_target"),
+                       (".atlas/lock", "bad_file")):
+        with pytest.raises(AtlasError) as e:
+            memory.fetch(path, ws="alpha")
+        assert e.value.code == code, path
+
+
+def test_fetch_without_path_is_the_session_start_bundle(alpha):
+    r = memory.fetch(None, ws="alpha")
+    assert "=== memory.md ===" in r["message"] and "agents" in r
+
+
+# ---------------------------------------------------------------- new files (add)
+
+def test_new_file_writes_a_new_file_and_indexes_it(alpha):
+    r = memory.add("Notes/plan.md", "# Plan\n\n- [fact] Zebra launch is in May.\n", ws="alpha")
+    assert r["ok"] and read(alpha / "Notes" / "plan.md").startswith("# Plan")
+    assert memory.search("zebra", ws="alpha")["hits"]
+
+
+@pytest.mark.parametrize("bad", ["../x.md", "notes.txt", ".atlas/x.md", "Archive/x.md", "Notes"])
+def test_new_file_rejects_bad_paths(alpha, bad):
+    with pytest.raises(AtlasError):
+        memory.add(bad, "x", ws="alpha")
+
+
+def test_new_file_blocks_secret_and_writes_nothing(alpha):
+    with pytest.raises(AtlasError) as e:
+        memory.add("Notes/s.md", f"- db password={PW}\n", ws="alpha")
+    assert e.value.code == "secret_detected" and PW not in e.value.message
+    assert not (alpha / "Notes" / "s.md").exists()
+
+
+def test_new_file_tags_sensitive_lines(alpha):
+    memory.add("Notes/pay.md", "- [fact] salary band set\n- plain\n", ws="alpha")
+    lines = read(alpha / "Notes" / "pay.md").splitlines()
+    assert lines[0].endswith("[sensitive]") and lines[1] == "- plain"
+
+
+def test_new_file_cannot_write_the_registry_on_self(sample):
+    with pytest.raises(AtlasError):
+        memory.add("workspaces.json", "x")
+
+
+# ---------------------------------------------------------------- add (append)
+
+def test_add_appends_and_creates_missing_file(alpha):
+    memory.add("memory.md", "- [fact] Appended line.", ws="alpha")
+    assert read(alpha / "memory.md").endswith("- [fact] Appended line.\n")
+    memory.add("Notes/new.md", "first", ws="alpha")
+    assert read(alpha / "Notes" / "new.md") == "first\n"
+
+
+def test_add_keeps_crlf_and_blocks_secret(alpha):
+    p = alpha / "crlf.md"
+    p.write_bytes(b"a\r\nb\r\n")
+    memory.add("crlf.md", "c", ws="alpha")
+    assert p.read_bytes() == b"a\r\nb\r\nc\r\n"
+    with pytest.raises(AtlasError):
+        memory.add("crlf.md", f"token={PW}", ws="alpha")
+    assert PW.encode() not in p.read_bytes()
+
+
+# ---------------------------------------------------------------- update
+
+def test_update_overwrites_and_keeps_the_old_version(alpha):
+    old = read(alpha / "memory.md")
+    r = memory.update("memory.md", "# Alpha memory\n\n- [fact] Fresh start.\n", ws="alpha")
+    assert r["status"] == "updated" and read(alpha / "memory.md").endswith("Fresh start.\n")
+    kept = list((alpha / "Archive" / "versions").iterdir())
+    assert len(kept) == 1 and read(kept[0]) == old
+
+
+def test_update_same_content_is_a_noop(alpha):
+    r = memory.update("memory.md", read(alpha / "memory.md"), ws="alpha")
+    assert r["status"] == "unchanged" and not (alpha / "Archive" / "versions").exists()
+
+
+def test_update_missing_file_says_use_add(alpha):
+    with pytest.raises(AtlasError) as e:
+        memory.update("nope.md", "x", ws="alpha")
+    assert e.value.code == "file_missing" and "add" in e.value.message
+
+
+def test_update_blocks_secret_and_leaves_file(alpha):
+    before = read(alpha / "memory.md")
+    with pytest.raises(AtlasError):
+        memory.update("memory.md", f"- key {'AKIA' + 'ABCDEFGHIJKLMNOP'}\n", ws="alpha")
+    assert read(alpha / "memory.md") == before and not (alpha / "Archive" / "versions").exists()
+
+
+def test_two_updates_same_day_keep_both_versions(alpha):
+    memory.update("memory.md", "one\n", ws="alpha")
+    memory.update("memory.md", "two\n", ws="alpha")
+    assert len(list((alpha / "Archive" / "versions").iterdir())) == 2
+
+
+# ---------------------------------------------------------------- delete
+
+def test_delete_moves_file_to_archive_and_reindexes_as_past(alpha):
+    memory.add("Notes/old.md", "- [fact] Quokka facts.\n", ws="alpha")
+    r = memory.delete("Notes/old.md", ws="alpha")
+    assert r["ok"] and not (alpha / "Notes" / "old.md").exists()
+    assert read(alpha / "Archive" / "deleted" / "Notes" / "old.md").startswith("- [fact] Quokka")
+    assert memory.search("quokka", ws="alpha")["hits"] == []
+    assert memory.search("quokka", ws="alpha", past=True)["hits"]
+
+
+def test_delete_refuses_fixed_files_folders_and_archive(alpha):
+    for path in ("AGENTS.md", "workspace.json", "Initiatives", "Archive/history.md", "nope.md"):
+        with pytest.raises(AtlasError):
+            memory.delete(path, ws="alpha")
+
+
+# ---------------------------------------------------------------- cli
+
+def test_cli_roundtrip(sample, capsys):
+    assert cli.main(["add", "Notes/a.md", "--text", "- [fact] Hello cli.", "--ws", "alpha", "--json"]) == 0
+    capsys.readouterr()
+    assert cli.main(["fetch", "Notes/a.md", "--ws", "alpha", "--json"]) == 0
+    assert "Hello cli." in json.loads(capsys.readouterr().out)["text"]
+    assert cli.main(["update", "Notes/a.md", "--text", "- [fact] Changed.", "--ws", "alpha"]) == 0
+    assert cli.main(["add", "Notes/a.md", "--text", "- [fact] More.", "--ws", "alpha"]) == 0
+    assert cli.main(["delete", "Notes/a.md", "--ws", "alpha"]) == 0
+    capsys.readouterr()
+    assert cli.main(["fetch", "Notes/a.md", "--ws", "alpha"]) == 1
+
+
+def test_cli_reads_content_from_stdin(sample, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO("from stdin\n"))
+    assert cli.main(["add", "Notes/s.md", "--ws", "alpha"]) == 0
+    assert read(sample / "workspaces" / "alpha" / "Notes" / "s.md") == "from stdin\n"
+
+
+def test_cli_no_content_is_an_error(sample, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    assert cli.main(["add", "Notes/e.md", "--ws", "alpha", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "no_content"
+
+
+# ======================================================================
+# from test_load_search.py
+# ======================================================================
+
+@pytest.fixture
+def team(sample, tmp_path):
+    shared = tmp_path / "shared drive"
+    memory.create("team-one", type="team", path=shared, members=["member-a"])
+    (shared / "memory.md").write_text("# Team\n\n- [decision] Team zebra rollout approved.\n", encoding="utf-8")
+    return shared
+
+
+# ---------------------------------------------------------------- load
+
+def test_load_orders_self_then_workspace_agents(sample):
+    res = memory.load("alpha")
+    assert [(a["level"], "Never write secrets" in a["text"] or "Short answers" in a["text"]) for a in res["agents"]] == [("self", True), ("alpha", True)]
+    assert "Never write secrets" in res["agents"][0]["text"] and "Short answers" in res["agents"][1]["text"]
+
+
+def test_load_personal_includes_me_when_reads_self(sample):
+    res = memory.load("alpha")
+    assert res["me"] and "Role: Manager" in res["me"]["text"]
+
+
+def test_load_excludes_me_when_reads_self_empty(sample):
+    p = sample / "atlas.json"
+    cfg = json.loads(p.read_text(encoding="utf-8"))
+    cfg["workspaces"][0]["reads_self"] = []
+    p.write_text(json.dumps(cfg), encoding="utf-8")
+    assert memory.load("alpha")["me"] is None
+
+
+def test_load_team_never_includes_me_or_self_memory(sample, team):
+    res = memory.load("team-one")
+    assert res["me"] is None
+    everything = json.dumps(res)
+    assert "Zebra project is confidential" not in everything and "Role: Manager" not in everything
+    assert "Team zebra rollout" in res["memory"]["text"]
+
+
+def test_load_self_returns_me_and_memory(sample):
+    res = memory.load(None)
+    assert len(res["agents"]) == 1 and res["agents"][0]["level"] == "self"
+    assert "Role: Manager" in res["me"]["text"] and "Zebra project" in res["memory"]["text"]
+
+
+def test_load_lists_skills_with_description(sample):
+    skills = {s["name"]: s for s in memory.load("alpha")["skills"]}
+    assert skills["session-prep"]["description"].startswith("Prepare a session pack")
+    assert skills["session-prep"]["level"] == "alpha"
+
+
+def test_load_workspace_includes_self_skills_and_workspace_wins_on_name_clash(sample):
+    names = [s["name"] for s in memory.load("alpha")["skills"]]
+    assert "weekly-status" in names
+    clash = sample / "workspaces" / "alpha" / "Skills" / "weekly-status" / "SKILL.md"
+    clash.parent.mkdir(parents=True)
+    clash.write_text("---\nname: weekly-status\ndescription: Alpha version.\n---\nx\n", encoding="utf-8")
+    [s] = [x for x in memory.load("alpha")["skills"] if x["name"] == "weekly-status"]
+    assert s["level"] == "alpha" and s["description"] == "Alpha version."
+
+
+def test_load_team_includes_self_skills_but_not_self_memory(sample, team):
+    res = memory.load("team-one")
+    assert "weekly-status" in [s["name"] for s in res["skills"]]
+
+
+def test_load_missing_memory_warns(sample):
+    (sample / "workspaces" / "alpha" / "memory.md").unlink()
+    res = memory.load("alpha")
+    assert res["memory"]["text"] == "" and any("memory.md" in w for w in res["warnings"])
+
+
+def test_load_unknown_ws_error(sample):
+    with pytest.raises(AtlasError) as e:
+        memory.load("nope")
+    assert e.value.code == "workspace_not_found"
+
+
+def test_load_uses_env_workspace(sample, monkeypatch):
+    monkeypatch.setenv("ATLAS_WORKSPACE", "alpha")
+    assert memory.load()["target"] == "alpha"
+
+
+def test_cli_load_text_prints_files(sample, capsys):
+    assert cli.main(["fetch", "--ws", "alpha"]) == 0
+    out = capsys.readouterr().out
+    assert "Never write secrets" in out and "Alpha memory" in out and "session-prep" in out
+
+
+# ---------------------------------------------------------------- search
+
+def test_search_finds_memory_line(sample):
+    res = memory.search("budget", ws="alpha")
+    assert res["method"] == "sqlite" and len(res["hits"]) == 1
+    assert res["hits"][0]["rel"] == "workspaces/alpha/memory.md"
+
+
+def test_search_case_insensitive(sample):
+    assert len(memory.search("VENUE CAPACITY", ws="alpha")["hits"]) == 1
+
+
+def test_search_skips_archive_unless_past(sample):
+    assert memory.search("Four sessions planned", ws="alpha")["hits"] == []
+    hits = memory.search("Four sessions planned", ws="alpha", past=True)["hits"]
+    assert [h["state"] for h in hits] == ["past"]
+
+
+def test_search_category_decision_in_alpha(sample):
+    hits = memory.search("", ws="alpha", category="decision")["hits"]
+    assert len(hits) == 2
+
+
+def test_search_tag_filter(sample):
+    assert len(memory.search("", ws="alpha", tag="people")["hits"]) == 1
+
+
+def test_search_sensitive_hidden_then_shown_with_flag(sample):
+    assert memory.search("pricing", ws="alpha")["hits"] == []
+    [hit] = memory.search("pricing", ws="alpha", sensitive=True)["hits"]
+    assert hit["sensitive"] is True
+
+
+def test_search_sees_hand_edit_without_reindex_command(sample):
+    memory.search("budget", ws="alpha")
+    files.append_line(sample / "workspaces" / "alpha" / "memory.md", "- [fact] handwritten kumquat note")
+    assert len(memory.search("kumquat", ws="alpha")["hits"]) == 1
+
+
+def test_search_drops_hit_whose_line_was_edited_out(sample, monkeypatch):
+    memory.search("sponsor", ws="alpha")
+    monkeypatch.setattr(index, "ensure_fresh", lambda conn, root: None)
+    p = sample / "workspaces" / "alpha" / "memory.md"
+    p.write_text(p.read_text(encoding="utf-8").replace("is sponsor", "is NOT sponsor"), encoding="utf-8")
+    hits = memory.search("Head of Operations", ws="alpha")["hits"]
+    assert hits == []
+    assert len(memory.search("NOT sponsor", ws="alpha")["hits"]) == 1
+
+
+def test_search_after_db_deleted(sample):
+    before = [h["raw"] for h in memory.search("session", ws="alpha")["hits"]]
+    assert before
+    (config.local_dir() / "atlas.db").unlink()
+    assert [h["raw"] for h in memory.search("session", ws="alpha")["hits"]] == before
+
+
+def test_search_from_self_spans_all_workspaces_with_level_on_each_hit(sample, team):
+    res = memory.search("zebra")
+    levels = {h["level"] for h in res["hits"]}
+    assert levels == {"self", "team:team-one"}
+
+
+def test_search_ws_flag_narrows_to_one_workspace(sample, team):
+    hits = memory.search("zebra", ws="team-one")["hits"]
+    assert {h["level"] for h in hits} == {"team:team-one"}
+
+
+def test_search_as_workspace_never_returns_other_workspace_or_self_memory(sample, team):
+    assert memory.search("zebra", ws="alpha")["hits"] == []
+    assert memory.search("confidential", ws="alpha")["hits"] == []
+
+
+def test_search_workspace_sees_me_when_reads_self(sample):
+    hits = memory.search("Manager", ws="alpha")["hits"]
+    assert [h["level"] for h in hits] == ["me"]
+
+
+def test_search_team_never_sees_me(sample, team):
+    assert memory.search("Manager", ws="team-one")["hits"] == []
+
+
+def test_search_from_self_includes_team_workspace(sample, team):
+    assert any(h["level"] == "team:team-one" for h in memory.search("rollout")["hits"])
+
+
+def test_search_missing_fixed_file_no_crash(sample):
+    (sample / "workspaces" / "alpha" / "AGENTS.md").unlink()
+    (sample / "workspaces" / "alpha" / "Archive" / "history.md").unlink()
+    assert len(memory.search("budget", ws="alpha")["hits"]) == 1
+
+
+def test_search_limit(sample):
+    assert len(memory.search("", ws="alpha", category="decision", limit=1)["hits"]) == 1
+
+
+def test_search_unicode_query(sample):
+    from atlas_cli import memory
+    memory.add("memory.md", "- [fact] caf\u00e9 au lait", ws="alpha")
+    assert len(memory.search("CAF\u00c9", ws="alpha")["hits"]) == 1
+
+
+def test_search_message_lines_and_cli(sample, capsys):
+    assert cli.main(["search", "budget", "--ws", "alpha"]) == 0
+    out = capsys.readouterr().out
+    assert out.startswith("workspaces/alpha/memory.md:9: - [decision] Deliver two sessions")
+    assert cli.main(["search", "pricing", "--ws", "alpha", "--sensitive", "--json"]) == 0
+    assert json.loads(capsys.readouterr().out)["hits"][0]["sensitive"] is True
+    assert cli.main(["search", "nothing-here-xyz", "--ws", "alpha"]) == 0
+    assert "No matches" in capsys.readouterr().out
+
+
+# ======================================================================
+# from test_setup.py
+# ======================================================================
+
+WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
+
+
+def test_setup_creates_self_layout_and_db(root, atlas_env):
+    res = memory.setup(root)
+    s = root / "self"
+    for rel in ["AGENTS.md", "me.md", "memory.md", "CLAUDE.md", "Archive/history.md", ".atlas"]:
+        assert (s / rel).exists(), rel
+    assert (root / "atlas.json").exists() and not (s / "workspaces.json").exists()
+    assert (atlas_env / "atlas.db").exists()
+    assert not list(root.rglob("atlas.db"))
+    assert res["ok"] and "nightly" not in res
+    assert config.get_root() == root
+    assert (s / "CLAUDE.md").read_text(encoding="utf-8").strip() == "See AGENTS.md."
+
+
+def test_setup_with_workspaces_flag(root):
+    res = memory.setup(root, ["alpha", "beta"])
+    for name in ("alpha", "beta"):
+        for rel in WS_FIXED:
+            assert (root / "workspaces" / name / rel).exists(), (name, rel)
+    assert [w.name for w in config.load_workspaces(root)] == ["alpha", "beta"]
+    assert any(p.endswith("alpha/memory.md") for p in res["created"])
+
+
+def test_setup_twice_keeps_user_edits(root):
+    memory.setup(root, ["alpha"])
+    me = root / "self" / "me.md"
+    me.write_text("---\ntitle: me\n---\n- [fact] I edited this\n", encoding="utf-8")
+    res = memory.setup(root, ["alpha"])
+    assert "I edited this" in me.read_text(encoding="utf-8")
+    assert "self/me.md" in res["skipped"]
+    assert [w.name for w in config.load_workspaces(root)] == ["alpha"]
+
+
+def test_setup_indexes_everything(root):
+    memory.setup(root, ["alpha"])
+    st = memory.status()
+    assert st["db"]["exists"] and st["db"]["files"] >= 8
+
+
+def test_add_personal_creates_five_fixed_items(root):
+    memory.setup(root)
+    res = memory.create("alpha", bot="bot-alpha")
+    d = root / "workspaces" / "alpha"
+    for rel in WS_FIXED:
+        assert (d / rel).exists(), rel
+    assert not (d / "workspace.json").exists()
+    [cfg] = json.loads((root / "atlas.json").read_text(encoding="utf-8"))["workspaces"]
+    assert cfg["type"] == "personal" and cfg["bot"] == "bot-alpha" and cfg["reads_self"] == ["me.md"]
+    assert res["path"] == str(d)
+
+
+def test_add_team_with_members_and_external_path(root, tmp_path):
+    memory.setup(root)
+    shared = tmp_path / "shared drive"
+    memory.create("team-one", type="team", path=shared, members=["member-a", "member-b"])
+    cfg = json.loads((shared / "workspace.json").read_text(encoding="utf-8"))
+    assert cfg["type"] == "team" and [m["id"] for m in cfg["members"]] == ["member-a", "member-b"]
+    assert cfg["dream_runner"] == ""
+    [ws] = config.load_workspaces(root)
+    assert ws.path == shared and ws.type == "team"
+
+
+def test_add_registers_and_indexes(root):
+    from atlas_cli import index
+    memory.setup(root)
+    memory.create("alpha")
+    conn = index.connect()
+    assert conn.execute("select count(*) from workspaces where name='alpha'").fetchone()[0] == 1
+    assert conn.execute("select count(*) from files where workspace='alpha'").fetchone()[0] >= 2
+
+
+@pytest.mark.parametrize("bad", ["Alpha", "-x", "a b", "", "a/b"])
+def test_add_bad_name(root, bad):
+    memory.setup(root)
+    with pytest.raises(AtlasError) as e:
+        memory.create(bad)
+    assert e.value.code == "bad_name"
+
+
+def test_add_duplicate(root):
+    memory.setup(root)
+    memory.create("alpha")
+    with pytest.raises(AtlasError) as e:
+        memory.create("alpha")
+    assert e.value.code == "workspace_exists"
+
+
+def test_status_before_setup_not_set_up():
+    with pytest.raises(AtlasError) as e:
+        memory.status()
+    assert e.value.code == "not_set_up"
+
+
+def test_status_lists_workspaces_and_counts(root):
+    memory.setup(root, ["alpha"])
+    files.append_line(root / "workspaces" / "alpha" / "memory.md", "- [fact] one")
+    st = memory.status()
+    [alpha] = st["workspaces"]
+    assert alpha["name"] == "alpha" and alpha["memory_lines"] == 1 and alpha["missing"] == []
+    assert st["self"]["missing"] == []
+
+
+def test_status_reports_missing_fixed_file_without_crash(root):
+    memory.setup(root, ["alpha"])
+    (root / "workspaces" / "alpha" / "memory.md").unlink()
+    st = memory.status()
+    assert st["workspaces"][0]["missing"] == ["memory.md"]
+    assert st["workspaces"][0]["memory_lines"] == 0
+
+
+def test_status_reports_missing_workspace_folder(root):
+    import shutil
+    memory.setup(root, ["alpha"])
+    shutil.rmtree(root / "workspaces" / "alpha")
+    st = memory.status()
+    assert st["workspaces"][0]["missing"] == ["<workspace folder>"]
+
+
+def test_cli_setup_json_and_error_exit_codes(root, capsys):
+    assert cli.main(["create", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is True and (root / "workspaces" / "alpha").exists()
+    assert cli.main(["create", "alpha", "--json"]) == 1
+    err = json.loads(capsys.readouterr().out)
+    assert err == {"ok": False, "error": "workspace_exists", "message": err["message"]}
+    assert cli.main(["admin", "status"]) == 0
+    assert "alpha" in capsys.readouterr().out
+
+
+def test_cli_create_makes_a_workspace_and_needs_a_name(root, capsys):
+    assert cli.main(["create", "--root", str(root), "--json"]) == 0
+    capsys.readouterr()
+    assert cli.main(["create", "beta", "--json"]) == 0
+    assert (root / "workspaces" / "beta" / "memory.md").exists()
+    capsys.readouterr()
+    assert cli.main(["create", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "bad_arguments"
+
+
+# ---------------------------------------------------------------- atlas.json folders and note templates
+
+def test_setup_creates_para_folders_from_atlas_json(root):
+    memory.setup(root, ["alpha"])
+    for base in (root / "self", root / "workspaces" / "alpha"):
+        for d in ["Projects", "Areas", "Resources", "Archive", "Skills"]:
+            assert (base / d).is_dir(), (base, d)
+
+
+def test_new_workspace_uses_edited_folder_list(root):
+    memory.setup(root)
+    cfg = config.read_atlas(root)
+    cfg["folders"] = ["Clients", "Archive"]
+    config.write_atlas(root, cfg)
+    memory.create("alpha")
+    d = root / "workspaces" / "alpha"
+    assert (d / "Clients").is_dir() and not (d / "Projects").exists()
+
+
+def test_setup_writes_one_template_per_type(root):
+    memory.setup(root)
+    for kind in ("memory", "project", "area", "person"):
+        assert (root / "templates" / f"{kind}.md").exists(), kind
+
+
+def test_memory_md_comes_from_template_with_name_filled(root):
+    memory.setup(root, ["alpha"])
+    mem = (root / "workspaces" / "alpha" / "memory.md").read_text(encoding="utf-8")
+    assert "title: Alpha" in mem and "{{" not in mem
+
+
+def test_setup_again_keeps_user_edits_to_atlas_json_and_templates(root):
+    memory.setup(root)
+    cfg = config.read_atlas(root)
+    cfg["folders"] = ["Mine"]
+    config.write_atlas(root, cfg)
+    (root / "templates" / "project.md").write_text("# mine\n", encoding="utf-8")
+    memory.setup(root)
+    assert config.read_atlas(root)["folders"] == ["Mine"]
+    assert (root / "templates" / "project.md").read_text(encoding="utf-8") == "# mine\n"
+
+
+def test_add_with_template_starts_new_file(root, capsys, monkeypatch):
+    import io
+    from atlas_cli import memory
+    monkeypatch.setattr("sys.stdin", io.StringIO(""))
+    memory.setup(root, ["alpha"])
+    (root / "templates" / "project.md").write_text("---\ntitle: {{title}}\ntype: project\n---\n## Goal\n", encoding="utf-8")
+    memory.add("Projects/website-redesign.md", "- [decision] Launch in May.", ws="alpha", template="project")
+    text = (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8")
+    assert text.startswith("---\ntitle: Website redesign\n") and text.endswith("- [decision] Launch in May.\n")
+    memory.add("Projects/website-redesign.md", "- [fact] More.", ws="alpha", template="project")
+    assert (root / "workspaces" / "alpha" / "Projects" / "website-redesign.md").read_text(encoding="utf-8").count("## Goal") == 1
+    assert cli.main(["add", "Projects/x.md", "--template", "person", "--ws", "alpha", "--json"]) == 0
+    assert "type: person" in (root / "workspaces" / "alpha" / "Projects" / "x.md").read_text(encoding="utf-8")
+
+
+def test_add_with_unknown_template_is_an_error(root):
+    from atlas_cli import memory
+    memory.setup(root, ["alpha"])
+    with pytest.raises(AtlasError) as e:
+        memory.add("a.md", "x", ws="alpha", template="nope")
+    assert e.value.code == "bad_template"
+
+
+def test_templates_folder_is_not_indexed(root):
+    memory.setup(root)
+    assert not any("templates" in h["file"] for h in memory.search("decisions", limit=50)["hits"])
+
+
+# ======================================================================
+# from test_golden.py
+# ======================================================================
+
+def test_load_alpha_matches_spec(sample):
+    res = memory.load("alpha")
+    assert [a["level"] for a in res["agents"]] == ["self", "alpha"]
+    assert res["me"]["text"].count("[fact]") == 2
+    assert "session-prep" in [s["name"] for s in res["skills"]]
+    assert "Decisions" in res["memory"]["text"]
+
+
+def test_search_pricing_hidden_without_sensitive_flag(sample):
+    assert memory.search("Pricing agreed", ws="alpha")["hits"] == []
+    assert len(memory.search("Pricing agreed", ws="alpha", sensitive=True)["hits"]) == 1
+
+
+def test_decisions_in_alpha_returns_two_lines(sample):
+    texts = [h["text"] for h in memory.search("", ws="alpha", category="decision")["hits"]]
+    assert len(texts) == 2 and any("two sessions, not four" in t for t in texts)
+
+
+def test_search_past_finds_four_sessions_decision(sample):
+    [hit] = memory.search("Four sessions planned", ws="alpha", past=True)["hits"]
+    assert hit["state"] == "past" and hit["file"].endswith("history.md")
+
+
+def test_person_x_is_linked_in_several_files_with_no_page(sample):
+    conn = index.connect()
+    index.reindex(conn, sample)
+    rows = conn.execute("select from_file, relation, target_file from links where target_name='Person X'").fetchall()
+    assert {r["relation"] for r in rows} == {"relates_to", "sponsored_by"}
+    assert {r["from_file"].replace("\\", "/").rsplit("/", 1)[1] for r in rows} == {"memory.md", "brief.md"}
+    assert all(r["target_file"] is None for r in rows)
+    assert not list(sample.rglob("Person X.md"))
+
+
+def test_status_lists_three_workspaces(sample, tmp_path):
+    memory.create("beta", bot="bot-beta")
+    memory.create("team-one", type="team", path=tmp_path / "shared", members=["member-a", "member-b"])
+    st = memory.status()
+    assert [w["name"] for w in st["workspaces"]] == ["alpha", "beta", "team-one"]
+    assert [w["type"] for w in st["workspaces"]] == ["personal", "personal", "team"]
+
+
+# ======================================================================
+# from test_review_fixes.py
+# ======================================================================
+
+def test_stale_index_heals_when_mtime_and_size_unchanged(sample):
+    p = sample / "workspaces" / "alpha" / "memory.md"
+    assert len(memory.search("Head of Operations", ws="alpha")["hits"]) == 1
+    st = p.stat()
+    p.write_text(p.read_text(encoding="utf-8").replace("sponsor,", "sponsoX,"), encoding="utf-8")
+    os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns))
+    assert p.stat().st_size == st.st_size
+    assert memory.search("Head of Operations", ws="alpha")["hits"] == []
+    assert len(memory.search("sponsoX", ws="alpha")["hits"]) == 1
+
+
+@pytest.mark.parametrize("name", ["me", "self"])
+def test_reserved_workspace_names(sample, name):
+    with pytest.raises(AtlasError) as e:
+        memory.create(name)
+    assert e.value.code == "bad_name"
+
+
+def test_non_utf8_file_does_not_break_other_commands(sample):
+    memory.create("beta")
+    old = sample / "workspaces" / "beta" / "Resources" / "old.md"
+    old.parent.mkdir(parents=True, exist_ok=True)
+    old.write_bytes("- [fact] caf\u00e9 legacyterm\n".encode("cp1252"))
+    assert len(memory.search("budget", ws="alpha")["hits"]) == 1
+    assert memory.status()["ok"]
+    assert len(memory.search("legacyterm", ws="beta")["hits"]) == 1
+    before = old.read_bytes()
+    with pytest.raises(AtlasError) as e:
+        memory.add("Resources/old.md", "x", ws="beta")
+    assert e.value.code == "bad_encoding" and old.read_bytes() == before
+
+
+@pytest.mark.parametrize("bad", ["workspace.json", ".atlas/ledger/a.jsonl", "Archive", "notes.txt", ".atlas/x.md"])
+def test_file_option_only_allows_markdown_outside_atlas_dir(sample, bad):
+    before = (sample / "atlas.json").read_bytes()
+    with pytest.raises(AtlasError) as e:
+        memory.add(bad, "x", ws="alpha")
+    assert e.value.code == "bad_file"
+    assert (sample / "atlas.json").read_bytes() == before
+
+
+def test_file_option_blocks_registry_on_self(sample):
+    before = (sample / "atlas.json").read_bytes()
+    with pytest.raises(AtlasError) as e:
+        memory.add("workspaces.json", "x")
+    assert e.value.code == "bad_file" and (sample / "atlas.json").read_bytes() == before
+
+
+def test_unexpected_exception_still_returns_json_error(sample, monkeypatch, capsys):
+    def boom():
+        raise RuntimeError("disk exploded")
+    monkeypatch.setattr(memory, "status", boom)
+    assert cli.main(["admin", "status", "--json"]) == 1
+    out = json.loads(capsys.readouterr().out)
+    assert out["ok"] is False and out["error"] == "internal" and "disk exploded" in out["message"]
+
+
+def test_load_hides_sensitive_lines_and_files(sample):
+    memory.add("memory.md", "- [fact] Salary is 100k [sensitive]", ws="alpha")
+    hr = sample / "workspaces" / "alpha" / "hr.md"
+    hr.write_text("---\ntitle: HR\nsensitive: true\n---\n- [fact] bonus walrus\n", encoding="utf-8")
+    res = memory.load("alpha")
+    blob = json.dumps(res)
+    assert "Salary" not in blob and "Pricing agreed" not in blob
+    assert "Decisions" in res["memory"]["text"]
+
+
+@pytest.mark.parametrize("value", ["true", "True", "TRUE", "yes", "on"])
+def test_front_matter_sensitive_flag_is_case_and_yaml_tolerant(sample, value):
+    hr = sample / "workspaces" / "alpha" / "hr.md"
+    hr.write_text(f"---\ntitle: HR\nsensitive: {value}\n---\n- Bonus pool walrus\n", encoding="utf-8")
+    assert memory.search("walrus", ws="alpha")["hits"] == []
+    assert len(memory.search("walrus", ws="alpha", sensitive=True)["hits"]) == 1
+
+
+def test_search_finds_prose_and_numbered_steps(sample):
+    [hit] = memory.search("Links section", ws="alpha")["hits"]
+    assert hit["category"] == "text" and hit["file"].endswith("SKILL.md")
+    assert hit["raw"].startswith("2. Open the plan file")
+
+
+def test_prose_in_archive_is_past_and_headings_are_not_indexed(sample):
+    arch = sample / "workspaces" / "alpha" / "Archive" / "old-notes.md"
+    arch.write_text("# Heading xylophone\n\nThe quarterly review prose marimba.\n", encoding="utf-8")
+    assert memory.search("marimba", ws="alpha")["hits"] == []
+    assert [h["state"] for h in memory.search("marimba", ws="alpha", past=True)["hits"]] == ["past"]
+    assert memory.search("xylophone", ws="alpha", past=True)["hits"] == []
+
+
+def test_add_resolves_relative_path_against_cwd(sample, tmp_path, monkeypatch):
+    cwd = tmp_path / "a" / "b"
+    cwd.mkdir(parents=True)
+    monkeypatch.chdir(cwd)
+    memory.create("team-one", type="team", path=Path("../../shared/tm"), members=["a"])
+    expected = (tmp_path / "shared" / "tm").resolve()
+    assert (expected / "workspace.json").exists()
+    [ws] = [w for w in config.load_workspaces(sample) if w.name == "team-one"]
+    assert ws.path.resolve() == expected
+    assert memory.search("", ws="team-one", category="rule")["ok"]
+
+
+# ======================================================================
+# from test_review_fixes2.py
+# ======================================================================
+
+AWS_SECRET = "wJalrXUtnFEMI/K7MDENG/" + "bPxRfiCYEXAMPLEKEY"
+SK_TEST = "sk_" + "test_" + "4eC39HqLyjWDarjtT1zdp7dc"
+SLACK_HOOK = "https://hooks.slack.com/" + "services/T024BE7LD/B01ABCDEF12/aB3dE5fG7hI9jK1lM3nO5pQ7"
+BEARER = "Authorization: Bearer " + "7f3a9c2b8e1d4f6a0b5c7e9d2a4f6b8c"
+HEX64 = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+GRAPH_ID = "AAMkADk0ZWYwNjFmLTAxNDQtNDk3Ny1iZWJkLTQ1MjYzMTAwYjQ2ZgBGAAAAAAC"
+
+
+# ---------------------------------------------------------------- critical 1: src and section
+
+
+# ---------------------------------------------------------------- important 3: forget and update
+
+
+# ---------------------------------------------------------------- important 4 and 5: detector
+
+@pytest.mark.parametrize("text", [
+    f"AWS_SECRET_ACCESS_KEY={AWS_SECRET}", AWS_SECRET, SK_TEST, SLACK_HOOK, BEARER,
+    f"api_secret={HEX64}", "the wifi password is Tr0ub4dor&3", f"client_secret: {PW}",
+])
+def test_detector_catches_real_world_secrets(text):
+    assert scan.find_secrets(text), text
+
+
+@pytest.mark.parametrize("text", [
+    "API token: needed before Friday", "Password: reset by IT on Monday",
+    "token = rotate quarterly per policy",
+    f"- Budget (src: mail:{GRAPH_ID}, 2026-12-18)",
+    "- Thread (src: chat:19:meeting_NjA5ZTk2ZmQtYzI2Ny00NWQ1@thread.v2, 2026-12-18)",
+    "- Doc (src: file:1A2b3C4d5E6f7G8h9I0jKlMnOpQrStUvWxYz, 2026-12-18)",
+    "See https://contoso.sharepoint.com/sites/x/Shared%20Documents/Q3Budget2026Final.xlsx for it",
+    "- [[Some Long Title With Words]] and secret:ticket-token",
+])
+def test_detector_leaves_ordinary_text_alone(text):
+    assert scan.find_secrets(text) == [], text
+
+
+def test_keyed_secret_still_found_inside_src_tail():
+    assert scan.find_secrets(f"- x (src: url:https://a:{PW}@h.example.com, 2026-12-18)")
+
+
+# ---------------------------------------------------------------- important 6: spans keep the label
+
+
+# ---------------------------------------------------------------- important 7: concurrent edit
+
+
+# ---------------------------------------------------------------- important 8: store_auto never overwrites
+
+
+# ---------------------------------------------------------------- important 11 and 12: MCP
+
+
+# ---------------------------------------------------------------- important 9: Windows blob size

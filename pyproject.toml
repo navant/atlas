@@ -16,11 +16,12 @@ dev = ["pytest"]
 atlas = "atlas_cli.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["skills/atlas/scripts"]
 include = ["atlas_cli*"]
 
 [tool.setuptools.package-data]
-atlas_cli = ["templates/**/*", "templates/**/.keep"]
+atlas_cli = ["templates/*.md", "templates/notes/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["."]
+pythonpath = ["skills/atlas/scripts"]

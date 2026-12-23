@@ -3,7 +3,7 @@ import re
 import pytest
 
 from atlas_cli import files
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 SPEC_LINE = "- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)"
 

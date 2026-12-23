@@ -7,7 +7,7 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 
 def today() -> str:

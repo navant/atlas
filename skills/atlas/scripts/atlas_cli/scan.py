@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Iterable
 
 from atlas_cli import config
-from atlas_cli.errors import AtlasError
+from atlas_cli.config import AtlasError
 
 
 @dataclass
@@ -267,7 +267,7 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
     A secret is only reported (file, line, kind), never changed and never echoed: remove it by hand and
     keep the value in a password manager. Sensitive lines get a [sensitive] tag unless fix is False.
     """
-    from atlas_cli import config, db, files
+    from atlas_cli import config, files, index
 
     root = config.get_root()
     out_secrets: list[dict] = []
@@ -324,10 +324,10 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
                 touched.append(path)
 
     if touched:
-        conn = db.connect()
+        conn = index.connect()
         try:
             for p in touched:
-                db.reindex(conn, root, only=p)
+                index.reindex(conn, root, only=p)
         finally:
             conn.close()
 

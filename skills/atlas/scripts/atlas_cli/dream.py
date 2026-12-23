@@ -17,8 +17,8 @@ import time
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from atlas_cli import commands, config, db, files, scan
-from atlas_cli.errors import AtlasError
+from atlas_cli import config, files, index, memory, scan
+from atlas_cli.config import AtlasError
 
 LOCK_TTL = 3 * 3600
 LIMITS = {"memory.md": 150, "brief.md": 30, "me.md": 80}
@@ -435,7 +435,7 @@ def _units(root: Path, ws: str | None):
 def _runner_ok(target: config.Target) -> str | None:
     if target.type != "team":
         return None
-    runner = str(commands._workspace_cfg(target).get("dream_runner") or "")
+    runner = str(memory._workspace_cfg(target).get("dream_runner") or "")
     if runner and runner not in (_machine(), _person()):
         return f"dream_runner is {runner}"
     return None
@@ -477,9 +477,9 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
         try:
             say(f"lock {name}" if not dry_run else f"dry run {name}")
             if not dry_run:
-                conn = db.connect()
+                conn = index.connect()
                 try:
-                    r = db.reindex(conn, root)
+                    r = index.reindex(conn, root)
                 finally:
                     conn.close()
                 say(f"index: {r['files']} files changed, {r['removed']} removed")
@@ -494,7 +494,7 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
             _front_matter(u)
             own = _names(u)
             elsewhere = {n for k, v in all_names.items() if k != name for n in v} - set(own)
-            allowed = set(own) | ({"me"} if commands._reads_me(target) and typ != "self" else set())
+            allowed = set(own) | ({"me"} if memory._reads_me(target) and typ != "self" else set())
             _cross_level(u, allowed, elsewhere)
             _add_links(u, _names(u))
             _canon_tags(u)
@@ -510,9 +510,9 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
             if not dry_run:
                 release(base)
     if not dry_run:
-        conn = db.connect()
+        conn = index.connect()
         try:
-            db.reindex(conn, root)
+            index.reindex(conn, root)
         finally:
             conn.close()
     say("done" + (" (dry run, nothing changed)" if dry_run else ", unlocked"))
@@ -575,9 +575,9 @@ def undo(date: str, *, ws: str | None = None) -> dict:
             touched.append(path)
             restored += 1
     if touched:
-        conn = db.connect()
+        conn = index.connect()
         try:
-            db.reindex(conn, root)
+            index.reindex(conn, root)
         finally:
             conn.close()
     msg = f"Restored {restored} lines that dreaming moved to history on {date}." + "".join(f"\n{n}" for n in notes)

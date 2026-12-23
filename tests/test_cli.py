@@ -1,16 +1,56 @@
+from pathlib import Path
 import io
 import json
 import os
+import pytest
 import subprocess
 import sys
-from pathlib import Path
 
-import pytest
+from atlas_cli import __version__, mcp_server
 
-from atlas_cli import __version__, cmds, mcp_server
+
+# ======================================================================
+# from test_e2e_cli.py
+# ======================================================================
 
 REPO = Path(__file__).resolve().parents[1]
 
+
+def test_new_user_flow(tmp_path):
+    home, root = tmp_path / "home", tmp_path / "my notes \u00fc"
+    env = {**os.environ, "ATLAS_HOME": str(home), "ATLAS_TODAY": "2026-12-22", "PYTHONIOENCODING": "utf-8"}
+    env.pop("ATLAS_WORKSPACE", None)
+
+    def atlas(*args, ok=True):
+        p = subprocess.run([sys.executable, str(REPO / "skills" / "atlas" / "scripts" / "atlas.py"), *args, "--json"], cwd=REPO, env=env,
+                           capture_output=True, text=True, encoding="utf-8")
+        assert (p.returncode == 0) == ok, p.stdout + p.stderr
+        return json.loads(p.stdout)
+
+    assert atlas("create", "--root", str(root), "--workspace", "alpha")["ok"]
+    assert (home / "atlas.db").exists() and not list(root.rglob("atlas.db"))
+
+    assert atlas("add", "Notes/plan.md", "--text", "- [decision] Pick option B", "--ws", "alpha")["status"] == "created"
+    [hit] = atlas("search", "option B", "--ws", "alpha")["hits"]
+    assert hit["category"] == "decision"
+
+    assert atlas("update", "Notes/plan.md", "--text", "- [decision] Pick option C", "--ws", "alpha")["status"] == "updated"
+    assert atlas("search", "option B", "--ws", "alpha")["hits"] == []
+    assert "Pick option C" in atlas("fetch", "Notes/plan.md", "--ws", "alpha")["text"]
+    [row] = atlas("search", "--history", "--ws", "alpha")["entries"]
+    assert row["file"] == "Notes/plan.md" and row["reason"] == "updated by user"
+
+    loaded = atlas("fetch", "--ws", "alpha")
+    assert [a["level"] for a in loaded["agents"]] == ["self", "alpha"]
+
+    assert atlas("admin", "status")["workspaces"][0]["name"] == "alpha"
+    err = atlas("add", "x.md", "--text", "x", "--ws", "nope", ok=False)
+    assert err["error"] == "workspace_not_found"
+
+
+# ======================================================================
+# from test_mcp.py
+# ======================================================================
 
 def rpc(method, params=None, id=1):
     msg = {"jsonrpc": "2.0", "method": method}
@@ -99,7 +139,7 @@ def test_build_argv_maps_types_and_repeats():
 
 
 def test_build_argv_rejects_unknown_and_missing_arguments():
-    from atlas_cli.errors import AtlasError
+    from atlas_cli.config import AtlasError
     with pytest.raises(AtlasError) as e:
         mcp_server.build_argv(tool("atlas_admin_status"), {"nope": 1})
     assert e.value.code == "bad_arguments"
@@ -147,11 +187,11 @@ def test_call_tool_bad_arguments(sample):
 
 
 def test_unexpected_exception_is_internal_error(sample, monkeypatch):
-    from atlas_cli import commands
+    from atlas_cli import memory
 
     def boom():
         raise RuntimeError("kaput")
-    monkeypatch.setattr(commands, "status", boom)
+    monkeypatch.setattr(memory, "status", boom)
     res, body = call("atlas_admin_status")
     assert res["isError"] is True and body["error"] == "internal" and "kaput" in body["message"]
 
@@ -170,14 +210,14 @@ def test_invalid_json_returns_32700_with_null_id():
 
 
 def test_serve_never_writes_non_protocol_output(sample, capsys, monkeypatch):
-    from atlas_cli import commands
+    from atlas_cli import memory
 
-    real = commands.status
+    real = memory.status
 
     def noisy():
         print("stray print")
         return real()
-    monkeypatch.setattr(commands, "status", noisy)
+    monkeypatch.setattr(memory, "status", noisy)
     out = io.StringIO()
     msg = rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}})
     mcp_server.serve(io.StringIO(json.dumps(msg) + "\n"), out)
@@ -188,39 +228,17 @@ def test_serve_never_writes_non_protocol_output(sample, capsys, monkeypatch):
 
 
 def test_command_reading_stdin_gets_nothing(sample, monkeypatch):
-    from atlas_cli import commands
+    from atlas_cli import memory
 
     seen = []
 
     def reader():
         seen.append(sys.stdin.read())
         return {"ok": True, "message": "x"}
-    monkeypatch.setattr(commands, "status", reader)
+    monkeypatch.setattr(memory, "status", reader)
     monkeypatch.setattr(sys, "stdin", io.StringIO("PROTOCOL DATA"))
     call("atlas_admin_status")
     assert seen == [""]
-
-
-def test_new_command_module_appears_as_tool(tmp_path, monkeypatch):
-    pkg = tmp_path / "extra"
-    pkg.mkdir()
-    (pkg / "zz_demo.py").write_text(
-        "def register(sub, common):\n"
-        "    g = sub.add_parser('demo-group', parents=[common], help='demo group')\n"
-        "    s = g.add_argument('--n', type=int, default=1)\n"
-        "    g.set_defaults(run=lambda a: {'ok': True, 'message': 'n=%d' % a.n})\n",
-        encoding="utf-8")
-    monkeypatch.setattr(cmds, "__path__", [*cmds.__path__, str(pkg)])
-    monkeypatch.delitem(sys.modules, "atlas_cli.cmds.zz_demo", raising=False)
-    import importlib
-    importlib.invalidate_caches()
-    try:
-        names = {t["name"] for t in mcp_server.handle(rpc("tools/list"))["result"]["tools"]}
-        assert "atlas_demo_group" in names
-        res, body = call("atlas_demo_group", {"n": 4})
-        assert res["isError"] is False and body["message"] == "n=4"
-    finally:
-        sys.modules.pop("atlas_cli.cmds.zz_demo", None)
 
 
 def test_subprocess_stdio_smoke(tmp_path):
@@ -234,7 +252,7 @@ def test_subprocess_stdio_smoke(tmp_path):
         rpc("tools/list", id=2),
         rpc("tools/call", {"name": "atlas_admin_status", "arguments": {}}, id=3),
     ]
-    p = subprocess.run([sys.executable, "-m", "atlas_cli", "mcp"], cwd=REPO, env=env, capture_output=True,
+    p = subprocess.run([sys.executable, str(REPO / "skills" / "atlas" / "scripts" / "atlas.py"), "mcp"], cwd=REPO, env=env, capture_output=True,
                        text=True, encoding="utf-8", input="".join(json.dumps(m) + "\n" for m in msgs),
                        timeout=60)
     assert p.returncode == 0, p.stderr
