@@ -40,6 +40,8 @@ ICONS = {
              '<path d="M8.3 7l7.4.6M7 8.3l2.2 7.4M16.6 10l-5 6"/>',
     "book": '<path d="M4 4.5A1.5 1.5 0 0 1 5.5 3H20v15H5.5A1.5 1.5 0 0 0 4 19.5z"/><path d="M4 19.5A1.5 1.5 0 0 0 5.5 21H20v-3"/>'
             '<path d="M9 7h7M9 11h5"/>',
+    "monitor": '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
+    "code": '<path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/>',
     "terminal": '<rect x="2" y="4" width="20" height="16" rx="2"/><path d="M6 9l3 3-3 3M12 15h6"/>',
     "user": '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1"/>',
     "users": '<circle cx="9" cy="8" r="3.5"/><path d="M2 21v-1a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v1"/>'
@@ -130,9 +132,9 @@ def architecture(t: dict) -> Svg:
     s = Svg(1200, 600, t, "How Atlas works: your AI tools, Atlas on your machine, your memory folder")
     # tools
     s.panel(20, 20, 330, 400, ORANGE, "Your AI tools", "bot")
-    s.card(40, 80, 290, 88, ORANGE, "Claude", ["Claude Code · Desktop · Cowork"], "bot")
-    s.card(40, 190, 290, 88, ORANGE, "Editors", ["Cursor · VS Code · Windsurf"], "terminal")
-    s.card(40, 300, 290, 98, ORANGE, "CLIs and bots", ["Codex · Gemini · Grok", "your bots · any MCP tool"], "bot")
+    s.card(40, 74, 290, 98, ORANGE, "Desktop apps", ["Claude Desktop · Cowork", "Codex app · Grok Bot"], "monitor")
+    s.card(40, 188, 290, 98, ORANGE, "Editors", ["Cursor · VS Code", "Windsurf · Copilot"], "code")
+    s.card(40, 302, 290, 98, ORANGE, "CLIs and bots", ["Claude Code · Codex · Gemini", "your bots · any MCP tool"], "terminal")
     # engine
     s.panel(435, 20, 330, 400, INDIGO, "Atlas, on your machine", "chip")
     s.card(455, 80, 290, 88, INDIGO, "Skill", ["when to save, what to search"], "book")
@@ -149,7 +151,7 @@ def architecture(t: dict) -> Svg:
     s.card(455, 490, 290, 90, AMBER, "atlas.db", ["local search index, never synced"], "db")
     s.card(870, 490, 290, 90, VIOLET, "Obsidian (optional)", ["graph · backlinks · editor"], "graph", dashed=True)
     # arrows
-    for y in (124, 234, 349):
+    for y in (123, 237, 351):
         s.arrow(f"M330 {y} C 395 {y}, 395 255, 453 255", ORANGE, 2)
     s.arrow("M600 168 L600 198", INDIGO, 2)
     s.arrow("M745 255 C 800 255, 800 234, 868 234", GREEN, 3.5, label="read / write", lx=807, ly=212)
