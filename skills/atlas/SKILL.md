@@ -19,10 +19,24 @@ Full command list: `references/commands.md`. Line, tag, link and source formats:
 
 Pick once per session, then stay with it.
 
-1. Run `obsidian --version`. If it works and the memory folder is an Obsidian vault, use the Obsidian CLI to read, create, append to and search notes. It keeps links and the open app in sync. Check `obsidian help` for the exact commands. Do not guess flags.
-2. If `obsidian` is not installed, or it fails, or the folder is not a vault: use `atlas` for everything. Do not stop and do not ask the user to install it.
-3. Whichever tool writes, the same rules apply: no secrets, `[sensitive]` tags, the formats in `references/formats.md`. The Obsidian CLI does not check for secrets. After you write with it, run `atlas admin scan` and fix what it reports.
-4. These always go through `atlas`, because only Atlas has them: session start (`atlas fetch`), `--past`, `--related` and `--backlinks` search, `archive`, `admin dream` and `admin undo`.
+1. Run `obsidian version` and `obsidian vaults`. If both work and the Atlas root (or the workspace folder) is one of the vaults, Obsidian is available: the app is running and keeps links, properties and the open notes in sync. Otherwise (not installed, not running, or not a vault) use `atlas` for everything, and do not ask the user to install Obsidian.
+2. With Obsidian available, use it only for these, always with `vault=<name>` and an exact `path=` (paths are relative to the vault):
+
+| Job | Obsidian CLI | Same job in atlas |
+|---|---|---|
+| Read a file | `obsidian read path=<p>` | `atlas fetch <p>` |
+| New file | `obsidian create path=<p> content="..."` (never `overwrite`) | `atlas create <p>.md` |
+| Append | `obsidian append path=<p> content="..."` (`heading=<h>` to target a section) | `atlas add <p>` |
+| Search text | `obsidian search query="..." format=json` | `atlas search "..."` |
+| Links | `obsidian backlinks path=<p>`, `obsidian links path=<p>`, `obsidian tags`, `obsidian unresolved` | `atlas search --backlinks/--tags` |
+
+3. Always use `atlas` for these, even with Obsidian available, because Obsidian does them differently:
+   - Replace a file: `atlas update` keeps the old version in `Archive/versions/`. Obsidian `create ... overwrite` keeps nothing.
+   - Delete: `atlas delete` moves the file to `Archive/deleted/` and logs it. Obsidian `delete` sends it to its trash.
+   - Session start (`atlas fetch`), `search --past`, `search --related`, `create` for workspaces and folders, `archive`, `admin dream`, `admin undo`.
+4. Obsidian does not check for secrets. After any Obsidian write, run `atlas admin scan` and fix what it reports. The same line, tag and source formats apply either way (`references/formats.md`).
+5. In Obsidian, `\n` in `content=` is a newline. Quote values with spaces: `content="- [decision] Chose B (src: mail:M1, 2026-12-23)"`.
+6. MCP clients other than this skill only see the `atlas_*` tools, so they always use Atlas.
 
 ## First run
 

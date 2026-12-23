@@ -95,7 +95,7 @@ def test_skill_never_tells_agent_to_edit_files_or_db_by_hand():
 
 def test_skill_prefers_obsidian_cli_when_present_and_falls_back_to_atlas():
     body = section(read(SKILL), "Which tool")
-    assert "obsidian --version" in body
+    assert "obsidian version" in body and "obsidian vaults" in body
     assert "not installed" in body and "use `atlas` for everything" in body
     assert "atlas admin scan" in body
 
