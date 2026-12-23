@@ -5,7 +5,8 @@ description: >
   with a local search index. Read and write memory files, search them, keep them tidy.
   Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
-  "what is related to", "atlas status", "undo last cleanup".
+  "what is related to", "atlas status", "undo last cleanup", "atlas remember",
+  "atlas find", "atlas search", "tell the team", "share with the team".
 allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
 ---
 
@@ -77,6 +78,18 @@ Menu to show once after setup:
 
 ## Flows
 
+Where a line goes. "Remember ...", "atlas remember ..." and "note ..." all mean the same. Run `atlas admin status --json` once per session to know the workspaces, then pick the file by what the line is and where it is aimed:
+
+| The line is | It goes to |
+|---|---|
+| About the user: a preference, how they work | Self `me.md` as `[preference]` |
+| A rule for every bot ("always", "never") | Self `AGENTS.md` |
+| About a client or project that has a workspace | That **personal** workspace's `memory.md` (or its `AGENTS.md` for a rule) |
+| Anything else that meets the bar | Self `memory.md` |
+| Asked for the team: "tell the team", "share with the team", "in acme-team", "team note" | The personal workspace's paired team: the `team` field in `atlas admin status --json` (or in `fetch`). No pair: ask which team workspace, then offer `atlas admin pair <personal> <team>` |
+
+Team writes only when the user says team, never by default. Atlas itself blocks a team write that holds pay, health, HR, legal, money (amounts, fees, budgets, pricing), contact details, a `[sensitive]` tag or Self's sensitive words: the error is `team_sensitive`. Also hold back a personal view of a named person, which Atlas cannot detect. On either, write the line to the paired personal workspace instead and say so in one line ("Kept this in acme, it names a fee. Say 'share it anyway' to send it to the team."). Only an explicit "share it anyway" for that one line lets you retry with `--share`. Never copy a line from Self or a personal workspace into a team workspace on your own. Tell the user where each line went ("Saved to acme/memory.md").
+
 Paths are relative to the workspace. Add `--ws <name>` when the work belongs to one workspace. Pass file content with `--text "..."`, or pipe it on stdin for anything long.
 
 | The user says | You run |
@@ -84,7 +97,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
 | "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run) |
 | "Fill in my profile" or "fill workspace alpha" | "Fill a new level" (First run) for Self, or with `--ws alpha` |
-| "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids>`. Run the same command on each member's machine: the first creates it, the others join it. |
+| "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids> --pair <personal>` (`--pair` when it goes with a personal workspace). Run the same command on each member's machine: the first creates it, the others join it. |
 | "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json`, then add `--past` if nothing fits |

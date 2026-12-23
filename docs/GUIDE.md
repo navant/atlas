@@ -239,6 +239,8 @@ Things to know:
 - Each member has their own `atlas.db`. Only the Markdown files are shared.
 - Set `dream_runner` in the team's `workspace.json` to one member's id so only that machine runs cleanup. If it is empty, whoever gets the lock first runs it.
 - A team workspace never sees anyone's `me.md` or `memory.md`, and nothing personal is ever written into it.
+- Pair it with your personal workspace for the same client: `atlas create acme-team --type team --path <shared> --pair acme`, or later `atlas admin pair acme acme-team`. Your AI then writes client notes to `acme` by default and to `acme-team` only when you say "tell the team".
+- The team guard blocks any new line about pay, health, HR, legal matters, money (amounts, fees, budgets, pricing), contact details, or your own sensitive words from going into a team workspace. The error names your personal workspace. Add `--share` (or tell your AI "share it anyway") to write it to the team, tagged `[sensitive]`.
 
 ## 10. Obsidian
 
@@ -342,6 +344,7 @@ If you did not install the `atlas` command, use `"command": "python"` and `"args
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server |
 | `atlas admin status` | Workspaces, sizes and problems |
+| `atlas admin pair <personal> <team>` | Link a personal workspace with its team one (`--clear` to remove) |
 | `atlas admin init [--ws <name>] [--from <path>...]` | What other AI tools already know, to fill a new level's starting files (writes nothing) |
 | `atlas admin dream [--ws <name>] [--dry-run]` | Run cleanup |
 | `atlas admin undo <date>` | Undo cleanup from that date |

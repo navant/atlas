@@ -193,6 +193,35 @@ def add_sensitive_tag(text: str) -> str:
     return text.rstrip() + " [sensitive]"
 
 
+# ---------------------------------------------------------------- team guard
+
+# Content that belongs to one person, not a team: checked on every write to a team workspace.
+_TEAM_RULES = [
+    ("pay", r"salar(?:y|ies)|payroll|payslip|\bpay (?:rise|raise|cut)\b|compensation|\bbonus(?:es)?\b|stock options?"),
+    ("health", r"medical|diagnos\w*|illness|sick leave|maternity|paternity|pregnan\w*|therapy|disabilit\w*"),
+    ("HR", r"\bHR\b|performance review|\bPIP\b|disciplinary|grievance|termination|\bfired\b|laid off|layoffs?|redundanc\w*"),
+    ("legal", r"\blegal\b|lawsuit|litigation|\bsued\b|settlement|\bprivileged\b"),
+    ("money", r"[$\u20ac\u00a3\u00a5\u20b9]\s?\d|\b\d+(?:\.\d+)?\s?(?:k|m|bn|million|billion)\b"
+              r"|\bfees?\b|\bbudgets?\b|\bpricing\b|rate card|contract value|\bmargins?\b"),
+    ("contact", r"[\w.+-]+@[\w-]+\.[\w.-]+|\+\d[\d ().-]{7,}\d|\(\d{3}\)\s?\d{3}[-\s]\d{4}|\b\d{3}[-.\s]\d{3}[-.\s]\d{4}\b"),
+]
+_TEAM_RES = [(kind, re.compile(rx, re.I if kind != "HR" else 0)) for kind, rx in _TEAM_RULES]
+
+
+def team_flags(text: str, extra_words: Iterable[str] = ()) -> list[str]:
+    """Kinds of personal or confidential content in the text that a team workspace should not get unasked."""
+    kinds: list[str] = []
+    for line in text.split("\n"):
+        body = _SRC_TAIL.sub("", line)
+        found = [k for k, rx in _TEAM_RES if rx.search(body)]
+        if "[sensitive]" in body:
+            found.append("tagged sensitive")
+        if find_sensitive(body, extra_words):
+            found.append("your sensitive words")
+        kinds += [k for k in found if k not in kinds]
+    return kinds
+
+
 def check_write(text: str, target_dir: Path | None = None) -> str:
     """Block a write that holds a secret; tag a sensitive one. Never echoes a value."""
     found = find_secrets(text)

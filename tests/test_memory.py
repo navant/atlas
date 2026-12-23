@@ -1063,3 +1063,113 @@ def test_init_missing_from_path_fails(ws, tmp_path):
     with pytest.raises(AtlasError) as e:
         memory.init_sources(from_paths=[str(tmp_path / "nope")], home=_home(tmp_path))
     assert e.value.code == "not_found"
+
+
+# ======================================================================
+# pairing (personal <-> team) and the team guard
+# ======================================================================
+
+@pytest.fixture
+def paired(root):
+    memory.setup(root, ["acme"])
+    memory.create("acme-team", type="team", pair_with="acme")
+    return root
+
+
+def test_create_with_pair_records_team_on_personal_entry(paired):
+    [entry] = [w for w in config.read_atlas(paired)["workspaces"] if w["name"] == "acme"]
+    assert entry["team"] == "acme-team"
+    st = memory.status()
+    assert [w for w in st["workspaces"] if w["name"] == "acme"][0]["team"] == "acme-team"
+    assert "team: acme-team" in st["message"]
+
+
+def test_pair_needs_the_right_types_and_makes_nothing_on_error(root):
+    memory.setup(root, ["acme", "beta"])
+    with pytest.raises(AtlasError) as e:
+        memory.create("x-team", type="team", pair_with="nope")
+    assert e.value.code == "bad_pair"
+    assert "x-team" not in [w.name for w in config.load_workspaces(root)]
+    with pytest.raises(AtlasError):
+        memory.pair("acme", "beta")  # beta is personal
+
+
+def test_admin_pair_and_clear(root):
+    memory.setup(root, ["acme"])
+    memory.create("acme-team", type="team")
+    assert memory.pair("acme", "acme-team")["team"] == "acme-team"
+    assert memory.fetch(ws="acme")["team"] == "acme-team"
+    memory.pair("acme", clear=True)
+    assert memory.fetch(ws="acme")["team"] is None
+
+
+def test_personal_create_can_pair_with_existing_team(root):
+    memory.setup(root)
+    memory.create("acme-team", type="team")
+    memory.create("acme", pair_with="acme-team")
+    assert memory.fetch(ws="acme")["team"] == "acme-team"
+
+
+@pytest.mark.parametrize("line", [
+    "- [fact] SOW is an $85k fixed fee.",
+    "- [fact] Budget approved at 140k.",
+    "- [fact] Ana is on sick leave until May.",
+    "- [fact] Ben's performance review is due.",
+    "- [fact] Reach Ana at ana@example.com.",
+    "- [fact] Ana's salary band is changing.",
+    "- [fact] Legal is reviewing the contract.",
+    "- [fact] Something private. [sensitive]",
+])
+def test_team_guard_blocks_personal_or_confidential_lines(paired, line):
+    mem_file = paired / "teams" / "acme-team" / "memory.md"
+    before = mem_file.read_text(encoding="utf-8")
+    with pytest.raises(AtlasError) as e:
+        memory.add("memory.md", line, ws="acme-team")
+    assert e.value.code == "team_sensitive"
+    assert "'acme'" in e.value.message and "--share" in e.value.message
+    assert mem_file.read_text(encoding="utf-8") == before
+
+
+def test_team_guard_lets_plain_team_facts_through(paired):
+    r = memory.add("memory.md", "- [decision] Kickoff moved to Monday. #plan (src: mail:M12, 2026-12-20)",
+                   ws="acme-team")
+    assert r["status"] == "appended"
+
+
+def test_team_guard_share_writes_and_tags_sensitive(paired):
+    memory.add("memory.md", "- [fact] SOW is an $85k fixed fee.", ws="acme-team", share=True)
+    text = (paired / "teams" / "acme-team" / "memory.md").read_text(encoding="utf-8")
+    assert "- [fact] SOW is an $85k fixed fee. [sensitive]" in text
+
+
+def test_team_guard_only_checks_new_lines_on_update(paired):
+    memory.add("memory.md", "- [fact] SOW is an $85k fixed fee.", ws="acme-team", share=True)
+    p = paired / "teams" / "acme-team" / "memory.md"
+    memory.update("memory.md", p.read_text(encoding="utf-8") + "- [decision] Weekly sync on Tuesdays.\n", ws="acme-team")
+    with pytest.raises(AtlasError):
+        memory.update("memory.md", p.read_text(encoding="utf-8") + "- [fact] Margin is thin.\n", ws="acme-team")
+
+
+def test_team_guard_on_create_file_and_never_on_personal(paired):
+    with pytest.raises(AtlasError):
+        memory.create_file("Notes/fees.md", "- [fact] Fee is $10k.", ws="acme-team")
+    assert not (paired / "teams" / "acme-team" / "Notes" / "fees.md").exists()
+    memory.add("memory.md", "- [fact] SOW is an $85k fixed fee.", ws="acme")
+
+
+def test_team_guard_ignores_source_refs_and_dates(paired):
+    memory.add("memory.md", "- [status] Sync held. (src: meeting:2026-12-20-555-1234, 2026-12-20)", ws="acme-team")
+
+
+def test_team_guard_uses_self_sensitive_words(paired):
+    data = config.read_atlas(paired)
+    data["self"]["sensitive_words"] = ["Project Falcon"]
+    config.write_atlas(paired, data)
+    with pytest.raises(AtlasError):
+        memory.add("memory.md", "- [fact] Project Falcon starts soon.", ws="acme-team")
+
+
+def test_cli_share_flag_and_admin_pair(paired, capsys):
+    assert cli.main(["add", "memory.md", "--ws", "acme-team", "--text", "- [fact] Fee is $5k."]) == 1
+    assert cli.main(["add", "memory.md", "--ws", "acme-team", "--share", "--text", "- [fact] Fee is $5k."]) == 0
+    assert cli.main(["admin", "pair", "acme", "--clear"]) == 0

@@ -305,6 +305,10 @@ Runs on every write (`add`, `update`) and during dreaming over all files.
 - Kept in `history.md` with the tag, so it stays restricted after it is replaced.
 - A whole file can be marked with front matter `sensitive: true`.
 
+### 6.4a Team guard
+
+A personal workspace can name its team workspace (`"team"` in its `atlas.json` entry, set with `atlas admin pair` or `create --pair`). Every `create`, `add` and `update` into a team workspace checks each new line for content that belongs to one person: pay, health, HR, legal, money (amounts, fees, budgets, pricing, margins), contact details, a `[sensitive]` tag, or a word in Self's `sensitive_words`. A hit blocks the write (`team_sensitive`) and names the paired personal workspace. `--share` writes it anyway, tagged `[sensitive]`. Lines already in the file are not checked again. This runs in the CLI and MCP server, so it holds for every tool, not only the skill.
+
 ### 6.5 Storage protection
 
 - `atlas.db` lives in local app data, protected by your OS profile, never synced. It holds no secrets. Sensitive lines are kept in its `lines` table only, never in `text_fts`, so `--sensitive` search works on this machine.
@@ -359,6 +363,7 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 | `atlas admin dream [--ws <name>] [--dry-run]` | Runs every dreaming step (section 9) |
 | `atlas admin undo <date>` | Restores lines dreaming moved to `history.md` on that date |
 | `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
+| `atlas admin pair <personal> <team>` | Links a personal workspace with its team workspace (`--clear` removes it) |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
 
 ---

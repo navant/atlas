@@ -57,7 +57,7 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
 2. Writes: file first, then index, in one call. If the index update fails, the file is still correct and the next command reindexes.
 3. Reads: index first, then recheck each hit against its file. If the db is missing, fall back down the search order and rebuild.
 4. Search order: SQLite, then Obsidian CLI, then ripgrep, then plain file walk. Result reports which method answered.
-5. The secret scan runs on every write (`add`, `update`). A secret blocks the write. A sensitive hit adds `[sensitive]`.
+5. The secret scan runs on every write (`add`, `update`). A secret blocks the write. A sensitive hit adds `[sensitive]`. A write into a team workspace also runs the team guard (spec 6.4a): personal or confidential new lines are blocked unless `--share`.
 6. Updating a file: copy the old file to `Archive\versions\`, add a row to `history.md`, write the new file, then reindex. Deleting a file: move it to `Archive\deleted\`, add a `history.md` row, reindex.
 7. Sensitive lines are excluded from `text_fts` and never copied across levels. Secrets are never copied to `history.md`.
 

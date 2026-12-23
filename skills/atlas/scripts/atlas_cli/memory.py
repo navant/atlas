@@ -152,16 +152,25 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
 
 
 def create(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
-        members: list[str] | None = None) -> dict:
+        members: list[str] | None = None, pair_with: str | None = None) -> dict:
     root = config.get_root()
     w = _Writer(root)
+    if pair_with:  # check before anything is made
+        other = {x.name: x for x in config.load_workspaces(root)}.get(pair_with)
+        want = "personal" if type == "team" else "team"
+        if not other or other.type != want:
+            raise AtlasError("bad_pair", f"--pair needs an existing {want} workspace, not '{pair_with}'.")
     joined = type == "team" and path is not None and (Path(path) / "workspace.json").exists()
     d = _create_workspace(root, name, type, bot, path, members, w)
+    if pair_with:
+        pair(*((pair_with, name) if type == "team" else (name, pair_with)))
     conn = index.connect()
     index.reindex(conn, root)
     conn.close()
     msg = (f"Joined team workspace '{name}' at {d}. Its files were left as they are." if joined
            else f"Added {type} workspace '{name}' at {d}.")
+    if pair_with:
+        msg += f" Paired with '{pair_with}'."
     return {"ok": True, "status": "joined" if joined else "created", "message": msg,
             "name": name, "path": str(d), "created": w.created}
 
@@ -193,11 +202,14 @@ def status() -> dict:
         else:
             wss.append({"name": ws.name, "type": ws.type, "path": str(ws.path),
                         "memory_lines": _memory_lines(ws.path), "missing": _missing(ws.path, WS_FIXED)})
+        if ws.type == "personal" and ws.settings.get("team"):
+            wss[-1]["team"] = ws.settings["team"]
     out = [f"Root: {root}", f"Index: {nfiles} files, {nlines} lines ({dbpath})",
            f"self: {self_info['memory_lines']} memory lines"
            + (f", missing: {', '.join(self_info['missing'])}" if self_info["missing"] else "")]
     for x in wss:
         out.append(f"{x['name']} ({x['type']}): {x['memory_lines']} memory lines"
+                   + (f", team: {x['team']}" if x.get("team") else "")
                    + (f", missing: {', '.join(x['missing'])}" if x["missing"] else ""))
     return {"ok": True, "message": "\n".join(out), "root": str(root),
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
@@ -338,14 +350,17 @@ def load(ws: str | None = None) -> dict:
         skills.update({s["name"]: s for s in _skills(target.dir, target.name)})
     skills = sorted(skills.values(), key=lambda s: s["name"])
 
+    team = _workspace_cfg(target).get("team") if target.type == "personal" else None
     parts = [f"=== {a['level']} AGENTS.md ===\n{a['text'].rstrip()}" for a in agents]
+    if team:
+        parts.append(f"=== Team workspace ===\n{team} (write there only when the user asks for the team)")
     if me:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
-    return {"ok": True, "target": target.name, "agents": agents, "me": me, "memory": memory,
+    return {"ok": True, "target": target.name, "team": team, "agents": agents, "me": me, "memory": memory,
             "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
 
 
@@ -430,6 +445,41 @@ def _ready(text: str, target: config.Target) -> str:
     return out if out.endswith("\n") else out + "\n"
 
 
+def _paired_personal(root: Path, team: str) -> str | None:
+    for w in config.load_workspaces(root):
+        if w.type == "personal" and w.settings.get("team") == team:
+            return w.name
+    return None
+
+
+def _team_guard(root: Path, target: config.Target, text: str, share: bool, old: str = "") -> str:
+    """A team workspace never gets personal or confidential lines unless the user said share.
+
+    Only lines that are new (not already in the old file) are checked. With share, the flagged
+    new bullet lines are written with a [sensitive] tag.
+    """
+    if target.type != "team":
+        return text
+    words = scan.sensitive_words(config.self_dir(root))
+    before = set(old.split("\n"))
+    fresh = [ln for ln in text.split("\n") if ln not in before]
+    kinds = scan.team_flags("\n".join(fresh), words)
+    if not kinds:
+        return text
+    if not share:
+        home = _paired_personal(root, target.name)
+        where = f"the personal workspace '{home}'" if home else "a personal workspace"
+        raise AtlasError("team_sensitive",
+                         f"This looks personal or confidential for team workspace '{target.name}' "
+                         f"({', '.join(kinds)}). Nothing was written. Keep it in {where}, "
+                         "or pass --share to write it to the team anyway.")
+    lines = text.split("\n")
+    for i, ln in enumerate(lines):
+        if ln not in before and ln.startswith("- ") and scan.team_flags(ln, words):
+            lines[i] = scan.add_sensitive_tag(ln)
+    return "\n".join(lines)
+
+
 def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = False) -> dict:
     if not path:
         return load(ws)
@@ -466,7 +516,8 @@ def create_folder(path: str, *, ws: str | None = None) -> dict:
     return {"ok": True, "status": "created", "path": str(p), "message": f"Created folder {rel.as_posix()}/."}
 
 
-def create_file(path: str, text: str | None = None, *, ws: str | None = None, template: str | None = None) -> dict:
+def create_file(path: str, text: str | None = None, *, ws: str | None = None, template: str | None = None,
+                share: bool = False) -> dict:
     """Make a new Markdown file: from a note template, or a plain front matter header, plus any text."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
@@ -476,32 +527,33 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
     if p.exists():
         raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use add to append or update to replace it.")
     extra = text.replace("\r\n", "\n").strip("\n") if text and text.strip() else ""
+    extra = _team_guard(root, target, extra, share) if extra else extra
     body = _ready(start + ("\n" if not start.endswith("\n") else "") + (("\n" + extra) if extra else ""), target)
     files.write_text(p, body)
     _reindex(root, p)
     return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
 
 
-def add(path: str, text: str | None, *, ws: str | None = None) -> dict:
+def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
     """Append to an existing file. Use create_file to make a new one."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
-    new = _ready(_body(text), target)
     old, nl = files.read_text(p)
+    new = _ready(_team_guard(root, target, _body(text), share), target)
     files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
     _reindex(root, p)
     return {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
 
 
-def update(path: str, text: str | None, *, ws: str | None = None) -> dict:
+def update(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
-    body = _ready(_body(text), target)
     old, nl = files.read_text(p)
+    body = _ready(_team_guard(root, target, _body(text), share, old), target)
     if old == body:
         return {"ok": True, "status": "unchanged", "path": str(p), "message": f"{rel.as_posix()} is already up to date."}
     keep = _unique(target.dir.resolve() / "Archive" / "versions"
@@ -833,3 +885,26 @@ def init_sources(*, ws: str | None = None, from_paths: list[str] | None = None,
               for s in sources]
     return {"ok": True, "target": target.name, "type": target.type, "files": targets,
             "sources": sources, "message": "\n".join(lines)}
+
+
+# ---------------------------------------------------------------- pairing (personal workspace <-> its team)
+
+def pair(personal: str, team: str | None = None, *, clear: bool = False) -> dict:
+    """Record which team workspace goes with a personal one, in the personal entry of atlas.json."""
+    root = config.get_root()
+    items = config.load_workspaces(root)
+    by = {x.name: x for x in items}
+    p = by.get(personal)
+    if not p or p.type != "personal":
+        raise AtlasError("bad_pair", f"'{personal}' is not a personal workspace.")
+    if clear:
+        p.settings.pop("team", None)
+        config.save_workspaces(root, items)
+        return {"ok": True, "personal": personal, "team": None, "message": f"'{personal}' has no team workspace now."}
+    t = by.get(team or "")
+    if not t or t.type != "team":
+        raise AtlasError("bad_pair", f"'{team}' is not a team workspace.")
+    p.settings["team"] = team
+    config.save_workspaces(root, items)
+    return {"ok": True, "personal": personal, "team": team,
+            "message": f"Paired personal '{personal}' with team '{team}'."}

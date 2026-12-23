@@ -32,6 +32,11 @@ def _text_opt(p) -> None:
     p.add_argument("--text", help="the file content (otherwise read from stdin)")
 
 
+def _share_opt(p) -> None:
+    p.add_argument("--share", action="store_true",
+                   help="team workspace: write lines that look personal or confidential anyway (tagged [sensitive])")
+
+
 def _search(a) -> dict:
     modes = [m for m in ("tags", "history", "backlinks", "related") if getattr(a, m)]
     if len(modes) > 1:
@@ -61,9 +66,9 @@ def _create(a) -> dict:
     if target.endswith(("/", "\\")):
         return memory.create_folder(target, ws=a.ws)
     if target.lower().endswith(".md"):
-        return memory.create_file(target, _content(a), ws=a.ws, template=a.template)
+        return memory.create_file(target, _content(a), ws=a.ws, template=a.template, share=a.share)
     return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
-                        [m for m in a.members.split(",") if m] if a.members else None)
+                        [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair)
 
 
 def _register_core(sub, common) -> None:
@@ -88,19 +93,23 @@ def _register_core(sub, common) -> None:
     s.add_argument("--bot")
     s.add_argument("--path", help="folder for the workspace (team workspaces live on a shared drive)")
     s.add_argument("--members", help="comma-separated member ids (team)")
+    s.add_argument("--pair", help="workspace: the personal workspace this team one goes with (or the team one for a personal)")
+    _share_opt(s)
     s.set_defaults(run=_create)
 
     s = sub.add_parser("add", parents=[common], help="append to an existing file")
     s.add_argument("path")
     _text_opt(s)
     ws_opt(s)
-    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws))
+    _share_opt(s)
+    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, share=a.share))
 
     s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
     s.add_argument("path")
     _text_opt(s)
     ws_opt(s)
-    s.set_defaults(run=lambda a: memory.update(a.path, _content(a), ws=a.ws))
+    _share_opt(s)
+    s.set_defaults(run=lambda a: memory.update(a.path, _content(a), ws=a.ws, share=a.share))
 
     s = sub.add_parser("delete", parents=[common], help="remove a file, it moves to Archive")
     s.add_argument("path")
@@ -141,6 +150,13 @@ def _register_core_admin(admin, common) -> None:
     s.add_argument("--by", help="who read them (default: the workspace's bot)")
     ws_opt(s)
     s.set_defaults(run=lambda a: memory.ledger(a.refs, ws=a.ws, record=a.record, by=a.by))
+
+    s = admin.add_parser("pair", parents=[common],
+                         help="record which team workspace goes with a personal one (--clear to remove)")
+    s.add_argument("personal", help="personal workspace name")
+    s.add_argument("team", nargs="?", help="team workspace name")
+    s.add_argument("--clear", action="store_true", help="remove the pairing")
+    s.set_defaults(run=lambda a: memory.pair(a.personal, a.team, clear=a.clear))
 
     s = admin.add_parser("init", parents=[common],
                          help="read what other AI tools already know, to draft a new level's files (writes nothing)")
@@ -210,7 +226,7 @@ def build_parser() -> argparse.ArgumentParser:
     sub = p.add_subparsers(dest="cmd", required=True)
     _register_core(sub, common)
     _register_mcp(sub, common)
-    admin = sub.add_parser("admin", help="upkeep and plumbing: status, init, ledger, dream, undo, index, scan")
+    admin = sub.add_parser("admin", help="upkeep and plumbing: status, init, pair, ledger, dream, undo, index, scan")
     asub = admin.add_subparsers(dest="admin_cmd", required=True)
     _register_core_admin(asub, common)
     _register_dream_admin(asub, common)
