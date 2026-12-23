@@ -90,6 +90,8 @@ Do not start a phase before the previous one passes its tests.
 
 - `dist/atlas.plugin` is the hand-upload copy of the plugin. After changing anything it ships (`skills/`, `.claude-plugin/`, `.mcp.json`, `README.md`, `LICENSE`), run `python3 scripts/build_plugin.py` and commit the result. `tests/test_skill.py` fails when it is out of date.
 
+- The README diagrams are drawn by `scripts/build_diagrams.py` (a light and a dark SVG each, in `docs/images/`). Change the script, not the SVGs, then run it and commit both. `tests/test_skill.py` fails when they are out of date.
+
 - Plain, short writing. No em dashes or en dashes as punctuation. Use commas, periods or parentheses.
 - Spec examples use mock names, paths and IDs. Do not replace them with real user data.
 - Keep the Markdown and HTML versions of the spec in sync when editing either.

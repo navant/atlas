@@ -9,11 +9,40 @@ Plain Markdown on your own disk. A local index for fast search. Every AI tool re
 <img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <img src="https://img.shields.io/badge/-Cursor-000000?logo=cursor&logoColor=white" height="20" alt="Cursor"> <img src="https://img.shields.io/badge/-VS_Code_%2B_Copilot-007ACC?logo=githubcopilot&logoColor=white" height="20" alt="VS Code + Copilot"> <img src="https://img.shields.io/badge/-Windsurf-0B100F?logo=windsurf&logoColor=white" height="20" alt="Windsurf"> <img src="https://img.shields.io/badge/-Codex-412991" height="20" alt="Codex"> <img src="https://img.shields.io/badge/-Gemini-8E75B2?logo=googlegemini&logoColor=white" height="20" alt="Gemini"> <img src="https://img.shields.io/badge/-Grok_and_your_bots-000000?logo=x&logoColor=white" height="20" alt="Grok and your bots"> <img src="https://img.shields.io/badge/-Any_MCP_tool-444444?logo=modelcontextprotocol&logoColor=white" height="20" alt="Any MCP tool"><br>
 <img src="https://img.shields.io/badge/Obsidian-optional-7C3AED?logo=obsidian&logoColor=white" height="20" alt="Obsidian"> <img src="https://img.shields.io/badge/-Windows-0078D4" height="20" alt="Windows"> <img src="https://img.shields.io/badge/-macOS-555555?logo=apple&logoColor=white" height="20" alt="macOS"> <img src="https://img.shields.io/badge/-Linux-333333?logo=linux&logoColor=white" height="20" alt="Linux"> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" height="20" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" height="20" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" height="20" alt="Apache 2.0">
 
-[Set it up with your agent](#set-it-up-with-your-coding-agent) · [Quick start](#1-quick-start) · [How it works](#how-it-works) · [After you install](#4-after-you-install) · [Full guide](docs/GUIDE.md)
+[How it works](#how-it-works) · [Set it up with your agent](#set-it-up-with-your-coding-agent) · [Quick start](#1-quick-start) · [After you install](#4-after-you-install) · [Full guide](docs/GUIDE.md)
 
 </div>
 
 ---
+
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img alt="Your AI tools talk to Atlas on your machine. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture-light.svg" width="100%">
+</picture>
+
+- **Markdown is the truth.** `atlas.db` is only a cache. Delete it and Atlas rebuilds it.
+- **Any Markdown works.** Notes, clippings and daily notes you drop into a workspace are searchable too, with or without front matter, tags or links.
+- **The index keeps itself current.** Every search reindexes changed files first. You can also run it on a schedule (see [Routines](#3-routines-you-can-set-up)).
+
+### Who sees what
+
+Visibility only goes down: a workspace sees itself and your `me.md`, never another workspace. A team workspace never sees anything personal.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/visibility-dark.svg">
+  <img alt="Self shares only me.md with personal workspaces, and only AGENTS.md and Skills with team workspaces. A personal workspace and its team workspace are paired, with a guard on what reaches the team." src="docs/images/visibility-light.svg" width="100%">
+</picture>
+
+### A day with Atlas
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/day-dark.svg">
+  <img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="docs/images/day-light.svg" width="100%">
+</picture>
+
+## Why Atlas
 
 | | |
 |---|---|
@@ -27,7 +56,10 @@ Plain Markdown on your own disk. A local index for fast search. Every AI tool re
 
 ## Set it up with your coding agent
 
-The fastest way: paste this into Claude Code, Codex, Gemini CLI or any coding agent that can run commands. It checks what you have, installs Atlas, registers it in every AI tool it finds and asks you before anything it should not decide alone.
+The fastest way to install: give your coding agent (Claude Code, Codex, Gemini CLI or any agent that can run commands) one prompt. It checks what you have, installs Atlas with uv, pipx or pip, registers it in every AI tool it finds, and asks you before anything it should not decide alone.
+
+<details>
+<summary>📋 <b>Setup prompt</b>: install, register and set up Atlas</summary>
 
 ```text
 Install Atlas (https://github.com/navant/atlas) on this machine and use it as the shared long-term memory for my AI tools: Claude Code, OpenAI Codex, Gemini CLI and Grok.
@@ -61,8 +93,10 @@ Use it from now on:
 Finish by running `atlas admin status` and listing each tool you registered, any that failed, which ones I need to restart, and the "After you install" steps from the README that are still open.
 ```
 
+</details>
+
 <details>
-<summary><b>Optional: use an Obsidian vault you already have</b></summary>
+<summary>🗂️ <b>Optional prompt</b>: use an Obsidian vault you already have</summary>
 
 Atlas keeps your own memory (Self) in a `self/` folder under the root. To make an existing vault your Self, the notes move into `self/`. Done through Obsidian, every link updates. Paste this after the prompt above, or on its own:
 
@@ -81,110 +115,6 @@ I want Atlas to use my existing Obsidian vault at "<vault folder>" as Self, and 
 ```
 
 </details>
-
-## How it works
-
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontSize": "18px", "fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "lineColor": "#64748B", "primaryTextColor": "#0F172A"}}}%%
-flowchart TB
-    subgraph Tools["🤖  Your AI tools"]
-        direction LR
-        CC["Claude Code<br/>Claude Desktop · Cowork"]
-        CU["Cursor · VS Code<br/>Windsurf"]
-        OT["Codex · Gemini · Grok<br/>your bots · any MCP tool"]
-    end
-
-    subgraph Engine["⚙️  Atlas, running on your machine"]
-        direction LR
-        SK["<b>Skill</b><br/>when to remember<br/>what to search<br/>where a line goes"]
-        MCP["<b>MCP server + atlas CLI</b><br/>15 tools, one code path<br/>secret check · team guard<br/>version history"]
-    end
-
-    subgraph Disk["📁  Your memory folder: Markdown, can be synced"]
-        direction LR
-        SELF["<b>self/</b><br/>me.md · AGENTS.md<br/>memory.md"]
-        WS["<b>workspaces/</b><br/>one per client,<br/>project or bot"]
-        TEAM["<b>team workspaces</b><br/>on a shared drive"]
-    end
-
-    DB[("⚡ atlas.db<br/>local search index<br/>never synced")]
-    OB["🕸️ Obsidian, optional<br/>graph · backlinks · editor"]
-
-    CC --> SK --> MCP
-    CU --> MCP
-    OT --> MCP
-    MCP == "read / write" ==> Disk
-    MCP -- search --> DB
-    Disk -. "rebuilt from" .-> DB
-    OB -. "opens the same files" .-> Disk
-
-    classDef tool fill:#FFF4EC,stroke:#D97757,stroke-width:2px,color:#0F172A
-    classDef engine fill:#EEF2FF,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef disk fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#0F172A
-    classDef db fill:#FEF9C3,stroke:#CA8A04,stroke-width:2px,color:#0F172A
-    classDef obs fill:#F5F3FF,stroke:#7C3AED,stroke-width:2px,stroke-dasharray:5 4,color:#0F172A
-    class CC,CU,OT tool
-    class SK,MCP engine
-    class SELF,WS,TEAM disk
-    class DB db
-    class OB obs
-    style Tools fill:#FFFBF7,stroke:#D97757,stroke-width:1px
-    style Engine fill:#F8FAFF,stroke:#4F46E5,stroke-width:1px
-    style Disk fill:#F6FFFA,stroke:#059669,stroke-width:1px
-```
-
-- **Markdown is the truth.** `atlas.db` is only a cache. Delete it and Atlas rebuilds it.
-- **Any Markdown works.** Notes, clippings and daily notes you drop into a workspace are searchable too, with or without front matter, tags or links.
-- **The index keeps itself current.** Every search reindexes changed files first. You can also run it on a schedule (see [Routines](#3-routines-you-can-set-up)).
-
-### Who sees what
-
-Three levels. Visibility only goes down: a workspace sees itself and your `me.md`, never another workspace. A team workspace never sees anything personal.
-
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontSize": "17px", "fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "lineColor": "#64748B"}}}%%
-flowchart TB
-    SELF["<b>Self</b><br/>you, across everything<br/>me.md · AGENTS.md · memory.md · Skills/"]
-    A["<b>Workspace: acme</b><br/>personal, private to you<br/>AGENTS.md · memory.md · notes"]
-    B["<b>Workspace: bot-alpha</b><br/>one bot's own memory"]
-    T["<b>Team workspace: acme-team</b><br/>shared folder, every member's machine"]
-
-    SELF -- "me.md only" --> A
-    SELF -- "me.md only" --> B
-    SELF -. "AGENTS.md + Skills/ only" .-> T
-    A <== "paired: 'tell the team'<br/>team guard blocks pay, HR, money" ==> T
-
-    classDef self fill:#FFF4EC,stroke:#D97757,stroke-width:2px,color:#0F172A
-    classDef ws fill:#EEF2FF,stroke:#4F46E5,stroke-width:2px,color:#0F172A
-    classDef team fill:#ECFDF5,stroke:#059669,stroke-width:2px,color:#0F172A
-    class SELF self
-    class A,B ws
-    class T team
-```
-
-### A day with Atlas
-
-```mermaid
-%%{init: {"theme": "base", "themeVariables": {"fontSize": "16px", "fontFamily": "Inter, Segoe UI, Helvetica, Arial, sans-serif", "actorBkg": "#EEF2FF", "actorBorder": "#4F46E5", "noteBkgColor": "#FEF9C3", "noteBorderColor": "#CA8A04"}}}%%
-sequenceDiagram
-    autonumber
-    actor You
-    participant AI as Any AI tool
-    participant A as Atlas
-    participant F as Markdown files
-    You->>AI: start a session
-    AI->>A: atlas fetch
-    A->>F: read AGENTS.md, me.md, memory.md
-    A-->>AI: your rules and background
-    You->>AI: "what did we decide on pricing?"
-    AI->>A: atlas search "pricing"
-    A-->>AI: file, line, source, date
-    You->>AI: "remember: we chose option B"
-    AI->>A: atlas add memory.md
-    Note over A: secret check, team guard
-    A->>F: append line with [[link]] (src, date)
-    Note over A,F: nightly: atlas admin dream<br/>dedupe, link, tidy. Undo any run.
-```
 
 ## 1. Quick start
 
@@ -278,11 +208,14 @@ Run `atlas admin dream --dry-run` once and read what it would change before you 
 claude -p "atlas: read today's new emails for acme, check the ledger, keep the key decisions in acme, record what you read"
 ```
 
-Or ask your coding agent to set the routines up for you:
+<details>
+<summary>⏰ <b>Routines prompt</b>: let your coding agent schedule them</summary>
 
 ```text
 Set up Atlas routines on this machine with the scheduler my OS has: `atlas admin index` hourly, `atlas admin scan` weekly into a log file, and `atlas admin dream` nightly at 02:30. Use the full path to atlas. Before scheduling dreaming, run `atlas admin dream --dry-run`, show me a summary, and schedule it only after I say yes. Show me the schedule entries before you add them.
 ```
+
+</details>
 
 Several bots can share one workspace (for example Claude and Grokbot both reading `acme` mail). The workspace ledger (`atlas admin ledger`) makes sure no email or chat is read twice.
 
@@ -290,13 +223,15 @@ Several bots can share one workspace (for example Claude and Grokbot both readin
 
 A short checklist. Your coding agent can do each step if you paste the line.
 
-- [ ] **Restart every tool you registered** (Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor). Check Atlas shows up: `/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor.
-- [ ] **Fill your profile.** Say "fill in my profile", or edit `self/me.md` (who you are, how you like answers) and `self/AGENTS.md` (rules every AI follows) yourself.
-- [ ] **Check for secrets already in your files.** `atlas admin scan` reports any key or password in your notes, without changing anything. Move real ones into your password manager.
-- [ ] **Preview a cleanup.** `atlas admin dream --dry-run`. Read it before you schedule dreaming.
-- [ ] **Schedule routines** (see [Routines](#3-routines-you-can-set-up)): index hourly, scan weekly, dream nightly once the preview looks right.
-- [ ] **Each other machine:** install Atlas, then run `atlas create --root` on the same synced folder. Atlas finds the existing memory and keeps it. The index is per machine and builds itself.
-- [ ] **Add your first workspace** when a client or project needs its own memory: "new workspace acme".
+| | Step | How |
+|---|---|---|
+| 🔄 | **Restart every tool you registered** | Claude Code, Claude Desktop, Codex, Gemini CLI, Cursor. Check Atlas shows up: `/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor |
+| 👤 | **Fill your profile** | Say "fill in my profile", or edit `self/me.md` (who you are, how you like answers) and `self/AGENTS.md` (rules every AI follows) |
+| 🔐 | **Check for secrets already in your files** | `atlas admin scan` reports any key or password in your notes, without changing anything. Move real ones into your password manager |
+| 🧹 | **Preview a cleanup** | `atlas admin dream --dry-run`. Read it before you schedule dreaming |
+| ⏰ | **Schedule routines** | Index hourly, scan weekly, dream nightly once the preview looks right (see [Routines](#3-routines-you-can-set-up)) |
+| 💻 | **Each other machine** | Install Atlas, then `atlas create --root` on the same synced folder. Atlas keeps the existing memory. The index is per machine and builds itself |
+| ➕ | **Add your first workspace** | When a client or project needs its own memory: "new workspace acme" |
 
 ## Obsidian (optional)
 

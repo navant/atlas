@@ -253,6 +253,19 @@ def test_plugin_build_skips_editable_install_metadata(tmp_path):
     assert list(build.plugin_files(tmp_path)) == ["skills/atlas/SKILL.md"]
 
 
+def test_readme_diagrams_match_their_script(tmp_path):
+    """Changed scripts/build_diagrams.py? Run: python3 scripts/build_diagrams.py"""
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_diagrams", REPO / "scripts" / "build_diagrams.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    for fresh in mod.build(tmp_path):
+        committed = REPO / "docs" / "images" / fresh.name
+        assert committed.exists() and committed.read_bytes() == fresh.read_bytes(), (
+            f"docs/images/{fresh.name} is out of date. Run: python3 scripts/build_diagrams.py")
+        assert f"docs/images/{fresh.name}" in read(README), fresh.name
+
+
 def test_plugin_build_is_reproducible(tmp_path):
     build = _build_module()
     a, b = build.build(tmp_path / "a.plugin"), build.build(tmp_path / "b.plugin")
