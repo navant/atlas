@@ -75,7 +75,7 @@ atlas search "option B"
 
 ## Register Atlas in your AI tool
 
-Every tool runs the same MCP server. If you installed with pipx, the command is `atlas mcp`. Without pipx, use `python <path to repo>/skills/atlas/scripts/atlas.py mcp` instead. `ATLAS_WORKSPACE` picks the workspace that tool uses by default. Leave it out to use your personal area (Self).
+Every tool runs the same MCP server. If you installed with pipx, the command is `atlas mcp`. Without pipx, use `python3 <path to repo>/skills/atlas/scripts/atlas.py mcp` instead (`python` or `py` on Windows). `ATLAS_WORKSPACE` picks the workspace that tool uses by default. Leave it out to use your personal area (Self).
 
 <details>
 <summary><b>Claude Code</b></summary>
@@ -87,7 +87,7 @@ Every tool runs the same MCP server. If you installed with pipx, the command is 
 /plugin install atlas@atlas
 ```
 
-Restart Claude Code, then say "set up my context". The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
+Restart Claude Code, then say "set up my context". The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
 
 **MCP server only:**
 

@@ -51,7 +51,7 @@ You need Python 3.10 or newer. Atlas uses only the Python standard library.
 pipx install git+https://github.com/navant/atlas
 ```
 
-This gives you the `atlas` command. It runs the same code as the plugin. To register Atlas in Claude Code, Cursor, VS Code, Windsurf, Codex or Gemini, follow the steps for your tool in the README. Without installing, you can run any command as `python skills/atlas/scripts/atlas.py <command>`.
+This gives you the `atlas` command. It runs the same code as the plugin. To register Atlas in Claude Code, Cursor, VS Code, Windsurf, Codex or Gemini, follow the steps for your tool in the README. Without installing, you can run any command as `python3 skills/atlas/scripts/atlas.py <command>` (`python` on Windows).
 
 ## 4. First run
 
@@ -325,7 +325,7 @@ Every command is also an MCP tool (`atlas_create`, `atlas_fetch`, `atlas_add`, `
 }
 ```
 
-If you did not install the `atlas` command, use `"command": "python"` and `"args": ["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`. `ATLAS_WORKSPACE` sets which workspace that tool works in by default. MCP clients only see the Atlas tools. They do not use Obsidian.
+If you did not install the `atlas` command, use `"command": "python3"` (`python` or `py` on Windows) and `"args": ["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`. `ATLAS_WORKSPACE` sets which workspace that tool works in by default. MCP clients only see the Atlas tools. They do not use Obsidian.
 
 ## 15. Command reference
 

@@ -6,13 +6,14 @@ description: >
   Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
-  "atlas find", "atlas search", "tell the team", "share with the team".
-allowed-tools: Bash(atlas *), Bash(python *), Bash(obsidian *), Read
+  "atlas find", "atlas search", "tell the team", "share with the team", or any
+  request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
+allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
 
 # Atlas
 
-Atlas is one shared memory for every AI tool the user works with. Memory is plain Markdown files in folders the user chose. You work on whole files: read a file, write a file. A local search index (`atlas.db`) makes search fast. Add `--json` to any `atlas` call for short structured output. If the `atlas` command is not installed, run the same thing as `python <this skill's folder>/scripts/atlas.py <args>`; everything below works the same. The same operations exist as MCP tools (`atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`).
+Atlas is one shared memory for every AI tool the user works with. Memory is plain Markdown files in folders the user chose. You work on whole files: read a file, write a file. A local search index (`atlas.db`) makes search fast. Add `--json` to any `atlas` call for short structured output. If the `atlas` command is not installed, run the same thing as `python3 <this skill's folder>/scripts/atlas.py <args>` (on Windows `python` or `py` if `python3` is missing; Python 3.10 or newer); everything below works the same. The same operations exist as MCP tools (`atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`).
 
 Full command list: `references/commands.md`. Line, tag, link and source formats: `references/formats.md`. Read the format file before you write anything.
 
@@ -111,6 +112,30 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
 | "Atlas status" | `atlas admin status --json`, then report workspaces, sizes, problems |
 | "Undo last cleanup" | `atlas admin undo <date>` (the date of the dreaming run to reverse) |
+
+Short form. "atlas <word> ..." always means this skill. Each word maps to one tool (CLI command, or the MCP tool in brackets):
+
+| Say | Tool |
+|---|---|
+| "atlas remember ..." / "atlas note ..." | `atlas add` (`atlas_add`), file and workspace picked by the routing table above |
+| "atlas tell the team ..." | `atlas add --ws <paired team>` (`atlas_add`), guard applies |
+| "atlas read <file>" / "atlas open <file>" / "atlas start" | `atlas fetch` (`atlas_fetch`); no file: session start |
+| "atlas new workspace / folder / page ..." | `atlas create` (`atlas_create`) |
+| "atlas add to <file> ..." | `atlas add <file>` (`atlas_add`) |
+| "atlas change <file> ..." | `atlas fetch`, then `atlas update` (`atlas_update`) |
+| "atlas delete <file>" | `atlas delete` (`atlas_delete`) |
+| "atlas find ..." / "atlas search ..." | `atlas search` (`atlas_search`) |
+| "atlas related <thing>" / "atlas links to <thing>" | `atlas search --related` or `--backlinks` (`atlas_search`) |
+| "atlas tags" / "atlas history" | `atlas search --tags` or `--history` (`atlas_search`) |
+| "atlas archive <folder>" | `atlas archive` (`atlas_archive`) |
+| "atlas status" | `atlas admin status` (`atlas_admin_status`) |
+| "atlas fill <profile or workspace>" | `atlas admin init` (`atlas_admin_init`), then "Fill a new level" |
+| "atlas pair <personal> with <team>" | `atlas admin pair` (`atlas_admin_pair`) |
+| "atlas check <refs>" (already read?) | `atlas admin ledger` (`atlas_admin_ledger`) |
+| "atlas clean up" / "atlas dream" | `atlas admin dream` (`atlas_admin_dream`); `--dry-run` if they say "preview" |
+| "atlas undo <date>" | `atlas admin undo` (`atlas_admin_undo`) |
+| "atlas reindex" | `atlas admin index` (`atlas_admin_index`); `--force` if search looks wrong |
+| "atlas scan" | `atlas admin scan` (`atlas_admin_scan`) |
 
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
 

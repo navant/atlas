@@ -56,7 +56,7 @@ def test_front_matter_has_all_trigger_phrases_and_allowed_tools():
     assert re.search(r"^name: atlas$", fm, re.M)
     for phrase in TRIGGERS:
         assert f'"{phrase}"' in fm, phrase
-    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Bash\(python \*\), Bash\(obsidian \*\), Read$", fm, re.M)
+    assert re.search(r"^allowed-tools: Bash\(atlas \*\), Bash\(python3 \*\), Bash\(python \*\), Bash\(py \*\), Bash\(obsidian \*\), Read$", fm, re.M)
 
 
 def test_skill_sections_present_in_order():
@@ -167,7 +167,7 @@ def test_plugin_manifest_valid_json_with_required_fields():
 def test_mcp_json_points_at_atlas_mcp():
     import json
     cfg = json.loads(read(MCP_JSON))
-    assert cfg == {"mcpServers": {"atlas": {"command": "python",
+    assert cfg == {"mcpServers": {"atlas": {"command": "python3",
                                           "args": ["${CLAUDE_PLUGIN_ROOT}/skills/atlas/scripts/atlas.py", "mcp"]}}}
 
 
@@ -210,3 +210,11 @@ def test_remember_defaults_to_personal_and_keeps_sensitive_out_of_team():
         assert fragment in flows, fragment
     fm = front_matter(read(SKILL))
     assert '"atlas remember"' in fm and '"tell the team"' in fm
+
+
+def test_every_mcp_tool_has_an_atlas_phrase_in_the_skill():
+    flows = section(read(SKILL), "Flows")
+    for t in mcp_server.build_tools():
+        assert f"(`{t['name']}`" in flows, t["name"]
+    assert '"atlas clean up"' in flows and '"atlas scan"' in flows
+    assert 'starts with "atlas"' in front_matter(read(SKILL))
