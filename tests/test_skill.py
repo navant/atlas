@@ -264,7 +264,8 @@ def test_readme_diagrams_match_their_script(tmp_path):
         lf = lambda b: b.replace(b"\r\n", b"\n")  # a Windows checkout may turn LF into CRLF
         assert committed.exists() and lf(committed.read_bytes()) == fresh.read_bytes(), (
             f"docs/images/{fresh.name} is out of date. Run: python3 scripts/build_diagrams.py")
-        assert f"docs/images/{fresh.name}" in read(README), fresh.name
+        shown = read(README) + read(REPO / "docs" / "GUIDE.md")
+        assert f"images/{fresh.name}" in shown, f"{fresh.name} is not shown in README.md or docs/GUIDE.md"
 
 
 def test_plugin_build_is_reproducible(tmp_path):
