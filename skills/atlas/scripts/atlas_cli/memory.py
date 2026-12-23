@@ -816,6 +816,9 @@ INIT_FOLDER_GLOBS = [".cursor/rules/*.md", ".cursor/rules/*.mdc", ".claude/rules
 INIT_MAX_BYTES = 20_000
 INIT_MAX_SOURCES = 20
 _IMPORT = re.compile(r"^@(\S+\.md)\s*$", re.M)
+# A block another tool manages in a shared file: <!-- NAME_START --> ... <!-- NAME_END -->.
+# It holds that tool's setup, not facts about the user, so init leaves it out.
+_MANAGED = re.compile(r"<!--\s*([A-Za-z0-9_-]+)_START\s*-->.*?<!--\s*\1_END\s*-->\n?", re.S)
 
 
 def _body_bullets(text: str) -> set[str]:
@@ -855,7 +858,9 @@ def _init_source(path: Path, tool: str, root: Path, home: Path, seen: set, out: 
             raw = f.read(INIT_MAX_BYTES)
     except OSError:
         return
-    text = raw.decode("utf-8", errors="replace").replace("\r\n", "\n")
+    text = _MANAGED.sub("", raw.decode("utf-8", errors="replace").replace("\r\n", "\n"))
+    if not text.strip():
+        return
     clean = scan.redact(text)
     out.append({"tool": tool, "path": str(p), "text": clean, "truncated": size > INIT_MAX_BYTES,
                 "secrets_removed": clean.count("<secret>") - text.count("<secret>")})

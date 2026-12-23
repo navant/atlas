@@ -1012,6 +1012,20 @@ def test_init_self_reads_tool_files_and_claude_imports(ws, tmp_path):
     assert {f["file"]: f["filled"] for f in r["files"]} == {"me.md": False, "AGENTS.md": False}
 
 
+def test_init_drops_tool_managed_blocks(ws, tmp_path):
+    """Blocks another tool keeps between START/END markers are setup, not facts about the user."""
+    home = _home(tmp_path)
+    (home / ".claude" / "CLAUDE.md").write_text(
+        "<!-- CODEGRAPH_START -->\n## CodeGraph\nUse codegraph_explore.\n<!-- CODEGRAPH_END -->\n"
+        "- Short answers.\n", encoding="utf-8")
+    (home / ".codex" / "AGENTS.md").write_text(
+        "<!-- TOOL_START -->\nOnly setup here.\n<!-- TOOL_END -->\n", encoding="utf-8")
+    r = memory.init_sources(home=home)
+    [src] = r["sources"]
+    assert Path(src["path"]).name == "CLAUDE.md"
+    assert "CodeGraph" not in src["text"] and "- Short answers." in src["text"]
+
+
 def test_init_writes_nothing(ws, tmp_path):
     home = _home(tmp_path)
     (home / ".claude" / "CLAUDE.md").write_text("- Be brief.\n", encoding="utf-8")

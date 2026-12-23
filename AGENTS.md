@@ -94,6 +94,7 @@ Do not start a phase before the previous one passes its tests.
 - Spec examples use mock names, paths and IDs. Do not replace them with real user data.
 - Keep the Markdown and HTML versions of the spec in sync when editing either.
 - Commit as the repo-local identity already configured. Do not change global git config.
+- Never name an AI tool or model as author, co-author or contributor. No `Co-Authored-By:` trailers, no "Generated with" lines, and no AI tool named in commit messages, PR titles or PR descriptions.
 - Do not commit secrets, `atlas.db`, or anything from a local app data folder.
 
 ## Open items (from spec section 14)

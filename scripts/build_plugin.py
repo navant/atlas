@@ -29,7 +29,8 @@ def plugin_files(repo: Path = REPO) -> dict[str, bytes]:
         paths = [top] if top.is_file() else sorted(p for p in top.rglob("*") if p.is_file())
         for p in paths:
             rel = p.relative_to(repo)
-            if SKIP_PARTS & set(rel.parts) or p.suffix in (".pyc", ".pyo"):
+            if SKIP_PARTS & set(rel.parts) or p.suffix in (".pyc", ".pyo") \
+                    or any(part.endswith(".egg-info") for part in rel.parts):
                 continue
             data = p.read_bytes()
             try:
