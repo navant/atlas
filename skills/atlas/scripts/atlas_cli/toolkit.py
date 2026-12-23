@@ -14,6 +14,7 @@ import json
 import os
 import re
 
+from atlas_cli import scan
 from atlas_cli.config import AtlasError
 
 KINDS: tuple[str, ...] = ("skills", "rules", "hooks", "evals", "other")
@@ -22,6 +23,10 @@ MAIN_FILE: dict[str, str] = {"skills": "SKILL.md", "rules": "rule.md", "hooks": 
 FOLDER = "AI-Toolkit"
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _CONVENTIONS = Path(__file__).parent / "templates" / "toolkit_conventions.json"
+TEXT_SUFFIXES = {".md", ".markdown", ".txt"}
+MAX_ITEM_BYTES = 1024 * 1024
+MAX_ITEM_FILES = 50
+_SKIP_DIRS = {".git", ".atlas"}
 
 
 # ---------------------------------------------------------------- basics
@@ -83,3 +88,57 @@ def tree_hash(folder: Path) -> str:
     for rel, p in sorted(found):
         h.update(rel.encode("utf-8") + b"\0" + p.read_bytes() + b"\0")
     return h.hexdigest()
+
+
+# ---------------------------------------------------------------- file checks
+
+def collect(src: Path) -> dict[str, bytes]:
+    """The files of one item: relative posix path -> bytes. Symlinks are skipped, never followed."""
+    src = Path(src)
+    if src.is_symlink() or not src.exists():
+        raise AtlasError("bad_path", f"{src} does not exist or is a link.")
+    out: dict[str, bytes] = {}
+    total = 0
+
+    def take(p: Path, rel: str) -> None:
+        nonlocal total
+        if len(out) >= MAX_ITEM_FILES:
+            raise AtlasError("too_big", f"{src.name} has more than {MAX_ITEM_FILES} files. Register a smaller item.")
+        data = p.read_bytes()
+        total += len(data)
+        if total > MAX_ITEM_BYTES:
+            raise AtlasError("too_big", f"{src.name} is over 1 MB. Register a smaller item.")
+        out[rel] = data
+
+    if src.is_file():
+        take(src, src.name)
+        return out
+    for dirpath, dirnames, filenames in os.walk(src):
+        here = Path(dirpath)
+        dirnames[:] = sorted(d for d in dirnames if d not in _SKIP_DIRS and not (here / d).is_symlink())
+        for fn in sorted(filenames):
+            p = here / fn
+            if p.is_symlink() or not p.is_file():
+                continue
+            take(p, p.relative_to(src).as_posix())
+    return out
+
+
+def check_files(found: dict[str, bytes]) -> None:
+    """Refuse binary files and secrets. Markdown and text get the full check, code and data only
+    known key formats. A hit names the file and line, never the value."""
+    for rel, data in found.items():
+        try:
+            if b"\0" in data:
+                raise UnicodeDecodeError("utf-8", data, 0, 1, "nul byte")
+            text = data.decode("utf-8")
+        except UnicodeDecodeError:
+            raise AtlasError("binary_file", f"{rel} is a binary file. The toolkit takes text files only.")
+        full = Path(rel).suffix.lower() in TEXT_SUFFIXES
+        hits = scan.find_secrets(text) if full else scan.find_known_keys(text)
+        if hits:
+            f = hits[0]
+            line = text.count("\n", 0, f.start) + 1
+            raise AtlasError("secret_detected",
+                             f"{rel}:{line} looks like it contains a secret ({f.kind}). Nothing was written. "
+                             "Remove it and keep the value in your password manager.")

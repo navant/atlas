@@ -100,6 +100,17 @@ def _credentialish(value: str) -> bool:
                 or (len(v) >= 10 and re.search(r"[a-z]", v) and re.search(r"[A-Z]", v)) or len(v) >= 16)
 
 
+def find_known_keys(text: str) -> list[Finding]:
+    """Only well-known key formats. For code and data files, where hashes, IDs and names like
+    api_key are normal and the keyword and random-string checks would block harmless files."""
+    found: list[Finding] = []
+    for pattern, kind in ((_KEY_PREFIX, "key_prefix"), (_SLACK_HOOK, "key_prefix"),
+                          (_PRIVATE_KEY, "private_key"), (_JWT, "jwt")):
+        for m in pattern.finditer(text):
+            found.append(Finding(kind, m.start(), m.end()))
+    return _dedupe(found)
+
+
 def find_secrets(text: str, entropy: bool = True) -> list[Finding]:
     found: list[Finding] = []
     for m in _KEY_PREFIX.finditer(text):
