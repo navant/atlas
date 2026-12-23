@@ -163,3 +163,5 @@ __pycache__/
 .claude/
 build/
 .codegraph/
+!dist/
+!dist/atlas.plugin

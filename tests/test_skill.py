@@ -218,3 +218,34 @@ def test_every_mcp_tool_has_an_atlas_phrase_in_the_skill():
         assert f"(`{t['name']}`" in flows, t["name"]
     assert '"atlas clean up"' in flows and '"atlas scan"' in flows
     assert 'starts with "atlas"' in front_matter(read(SKILL))
+
+
+def _build_module():
+    import importlib.util
+    spec = importlib.util.spec_from_file_location("build_plugin", REPO / "scripts" / "build_plugin.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_dist_plugin_matches_the_source():
+    """Changed the skill, code or manifest? Run: python3 scripts/build_plugin.py"""
+    import zipfile
+    build = _build_module()
+    dist = REPO / "dist" / "atlas.plugin"
+    assert dist.exists(), "dist/atlas.plugin is missing. Run: python3 scripts/build_plugin.py"
+    with zipfile.ZipFile(dist) as z:
+        shipped = {n: z.read(n) for n in z.namelist()}
+    expected = build.plugin_files()
+    stale = sorted(set(shipped) ^ set(expected)) + sorted(n for n in expected if n in shipped and shipped[n] != expected[n])
+    assert not stale, f"dist/atlas.plugin is out of date ({', '.join(stale[:5])}). Run: python3 scripts/build_plugin.py"
+
+
+def test_plugin_build_is_reproducible(tmp_path):
+    build = _build_module()
+    a, b = build.build(tmp_path / "a.plugin"), build.build(tmp_path / "b.plugin")
+    assert a.read_bytes() == b.read_bytes()
+    import zipfile
+    names = zipfile.ZipFile(a).namelist()
+    assert ".claude-plugin/plugin.json" in names and ".mcp.json" in names and "skills/atlas/SKILL.md" in names
+    assert not any("__pycache__" in n or n.startswith("tests/") for n in names)
