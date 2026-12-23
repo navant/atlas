@@ -141,6 +141,7 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas what's in my AI toolkit" | `atlas ai list` (`atlas_ai_list`) |
 | "atlas migrate <item> to <tool>" | `atlas ai migrate` (`atlas_ai_migrate`), then register the converted version |
 | "atlas install <item>" | `atlas ai install` (`atlas_ai_install`), then write it into your own tool after a yes |
+| "atlas move my skills" (status says Skills/ is left) | `atlas admin move-skills` (`atlas_admin_move_skills`): show the plan, then `--apply` after a yes |
 
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
 

@@ -445,3 +445,92 @@ def test_scan_reports_but_does_not_tag_in_the_toolkit(root):
     r = scan.scan_tree()
     assert stored.read_bytes() == before
     assert not [t for t in r["tagged"] if "AI-Toolkit" in t["file"]]
+
+
+# ---------------------------------------------------------------- task 8: move-skills
+
+def _legacy(level: Path, name: str, text: str = "---\nname: weekly\ndescription: Weekly status\n---\nx\n"):
+    d = level / "Skills" / name
+    d.mkdir(parents=True)
+    (d / "SKILL.md").write_text(text)
+    return d
+
+
+def _old_folders(root):
+    from atlas_cli import config
+    d = config.read_atlas(root)
+    d["folders"] = ["Projects", "Areas", "Resources", "Archive", "Skills"]
+    config.write_atlas(root, d)
+
+
+def test_move_skills_plans_then_applies_then_undoes(root):
+    from atlas_cli import config
+    memory.setup(root)
+    _old_folders(root)
+    _legacy(root / "self", "weekly")
+    plan = toolkit.move_skills()
+    assert [m["to"].endswith("AI-Toolkit/skills/weekly/generic") for m in plan["moves"]] == [True]
+    assert not plan["applied"] and (root / "self/Skills/weekly/SKILL.md").exists()
+    r = toolkit.move_skills(apply=True)
+    assert r["applied"]
+    assert (root / "self/AI-Toolkit/skills/weekly/generic/SKILL.md").exists()
+    assert not (root / "self/Skills").exists()
+    m = json.loads((root / "self/AI-Toolkit/skills/weekly/toolkit.json").read_text())
+    assert m["origin"] == "generic" and m["description"] == "Weekly status"
+    assert config.read_atlas(root)["folders"][-1] == "AI-Toolkit"
+    assert "weekly" in {s["name"] for s in memory.load()["skills"]}
+    toolkit.move_skills(undo=True)
+    assert (root / "self/Skills/weekly/SKILL.md").exists()
+    assert not (root / "self/AI-Toolkit/skills/weekly").exists()
+    assert config.read_atlas(root)["folders"][-1] == "Skills"
+    assert not (root / "self/.atlas/move-skills.json").exists()
+
+
+def test_move_skills_twice_moves_nothing(root):
+    memory.setup(root)
+    _legacy(root / "self", "weekly")
+    toolkit.move_skills(apply=True)
+    r = toolkit.move_skills(apply=True)
+    assert r["moves"] == [] and r["skipped"] == []
+
+
+def test_move_skills_skips_a_clash(root):
+    memory.setup(root)
+    _legacy(root / "self", "weekly")
+    toolkit.register(None, "skills", name="weekly", tool="codex", text="new\n")
+    r = toolkit.move_skills(apply=True)
+    assert r["moves"] == [] and r["skipped"] == [{"level": "self", "name": "weekly", "reason": "exists"}]
+    assert (root / "self/Skills/weekly/SKILL.md").exists()
+
+
+def test_move_skills_skips_a_bad_name(root):
+    memory.setup(root)
+    _legacy(root / "self", "Weekly Status")
+    r = toolkit.move_skills()
+    assert r["skipped"] == [{"level": "self", "name": "Weekly Status", "reason": "bad_name"}]
+
+
+def test_move_skills_leaves_team_folders_unless_named(root, tmp_path):
+    memory.setup(root)
+    memory.create("acme-team", "team", path=tmp_path / "shared")
+    _legacy(tmp_path / "shared", "weekly")
+    assert toolkit.move_skills(apply=True)["moves"] == []
+    assert (tmp_path / "shared/Skills/weekly/SKILL.md").exists()
+    r = toolkit.move_skills(ws="acme-team", apply=True)
+    assert [m["level"] for m in r["moves"]] == ["acme-team"]
+    assert (tmp_path / "shared/AI-Toolkit/skills/weekly/generic/SKILL.md").exists()
+
+
+def test_status_reports_leftover_skills(root):
+    memory.setup(root)
+    _legacy(root / "self", "weekly")
+    r = memory.status()
+    assert "self: still has Skills/. Run: atlas admin move-skills" in r["problems"]
+    assert "atlas admin move-skills" in r["message"]
+
+
+def test_move_skills_cli(root, capsys):
+    memory.setup(root)
+    _legacy(root / "self", "weekly")
+    assert cli.main(["admin", "move-skills", "--apply"]) == 0
+    assert (root / "self/AI-Toolkit/skills/weekly/generic/SKILL.md").exists()

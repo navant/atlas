@@ -563,3 +563,118 @@ def install(name: str, tool: str, *, kind: str | None = None, ws: str | None = N
     return {"ok": True, "status": "ready", "name": name, "kind": k, "convention": tool,
             "files": _texts(item / tool), "toolkit": m, "where": where,
             "convention_text": spec.get("convention", ""), "message": "\n".join(lines)}
+
+
+# ---------------------------------------------------------------- move the old Skills/ folders
+
+_MOVE_RECORD = "move-skills.json"
+
+
+def _move_levels(ws: str | None) -> list[tuple[str, Path]]:
+    root = config.get_root()
+    if ws:
+        t = config.resolve_target(root, ws)
+        return [(t.name, t.dir)]
+    levels = [("self", config.self_dir(root))]
+    levels += [(w.name, w.path) for w in config.load_workspaces(root) if w.type == "personal"]
+    return levels
+
+
+def _swap_folder(old: str, new: str) -> bool:
+    root = config.get_root()
+    data = config.read_atlas(root)
+    folders = data.get("folders") or []
+    if old not in folders or new in folders:
+        return False
+    data["folders"] = [new if f == old else f for f in folders]
+    config.write_atlas(root, data)
+    return True
+
+
+def _skill_description(skill_md: Path) -> str:
+    try:
+        meta, _ = files.split_front_matter(files.read_text(skill_md)[0])
+    except (AtlasError, OSError):
+        return ""
+    return str(meta.get("description") or "")
+
+
+def _undo_moves(levels: list[tuple[str, Path]]) -> dict:
+    restored = []
+    for level, d in levels:
+        rec_path = d / ".atlas" / _MOVE_RECORD
+        if not rec_path.is_file():
+            continue
+        rec = json.loads(rec_path.read_text(encoding="utf-8"))
+        for name in rec.get("moved") or []:
+            item = toolkit_dir(d) / "skills" / name
+            back = d / "Skills" / name
+            if (item / "generic").is_dir() and not back.exists():
+                back.parent.mkdir(parents=True, exist_ok=True)
+                (item / "generic").rename(back)
+                _manifest_path(item).unlink(missing_ok=True)
+                try:
+                    item.rmdir()
+                except OSError:
+                    pass
+                restored.append({"level": level, "name": name})
+        if rec.get("folders_changed"):
+            _swap_folder("AI-Toolkit", "Skills")
+        rec_path.unlink()
+    msg = "\n".join(f"Moved back {r['level']}/Skills/{r['name']}" for r in restored) or "Nothing to undo."
+    return {"ok": True, "moves": [], "skipped": [], "restored": restored, "applied": True, "message": msg}
+
+
+def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = False) -> dict:
+    """Move each <level>/Skills/<name>/ to <level>/AI-Toolkit/skills/<name>/generic/. Plan only unless apply."""
+    levels = _move_levels(ws)
+    if undo:
+        return _undo_moves(levels)
+    moves, skipped = [], []
+    for level, d in levels:
+        old = d / "Skills"
+        if not old.is_dir():
+            continue
+        for child in sorted(p for p in old.iterdir() if p.is_dir() and not p.is_symlink()):
+            if not _NAME.match(child.name):
+                skipped.append({"level": level, "name": child.name, "reason": "bad_name"})
+            elif (toolkit_dir(d) / "skills" / child.name).exists():
+                skipped.append({"level": level, "name": child.name, "reason": "exists"})
+            else:
+                moves.append({"level": level, "name": child.name, "from": str(child),
+                              "to": (toolkit_dir(d) / "skills" / child.name / "generic").as_posix(), "_dir": d})
+    if apply and moves:
+        folders_changed = _swap_folder("Skills", "AI-Toolkit")
+        by_level: dict[str, list] = {}
+        for mv in moves:
+            d = mv["_dir"]
+            item = toolkit_dir(d) / "skills" / mv["name"]
+            item.mkdir(parents=True, exist_ok=True)
+            Path(mv["from"]).rename(item / "generic")
+            sub = item / "generic"
+            _write_manifest(item, {"name": mv["name"], "kind": "skills",
+                                   "description": _skill_description(sub / "SKILL.md"), "origin": "generic",
+                                   "conventions": {"generic": {"moved_from": f"Skills/{mv['name']}",
+                                                               "registered": files.today(), "sha256": tree_hash(sub),
+                                                               "files": sorted(collect(sub))}}})
+            by_level.setdefault(mv["level"], [d, []])[1].append(mv["name"])
+        for i, (level, (d, names)) in enumerate(by_level.items()):
+            try:
+                (d / "Skills").rmdir()
+            except OSError:
+                pass
+            rec_path = d / ".atlas" / _MOVE_RECORD
+            rec = json.loads(rec_path.read_text(encoding="utf-8")) if rec_path.is_file() else {"moved": []}
+            rec.update({"date": files.today(), "moved": rec["moved"] + names,
+                        "folders_changed": rec.get("folders_changed", False) or (folders_changed and i == 0)})
+            rec_path.parent.mkdir(parents=True, exist_ok=True)
+            files.write_text(rec_path, json.dumps(rec, indent=2) + "\n")
+    for mv in moves:
+        mv.pop("_dir", None)
+    lines = [f"{'Moved' if apply else 'Would move'} {m['level']}/Skills/{m['name']} to AI-Toolkit/skills/{m['name']}/generic"
+             for m in moves]
+    lines += [f"Skipped {s['level']}/Skills/{s['name']}: {s['reason']}" for s in skipped]
+    if moves and not apply:
+        lines.append("Nothing moved yet. Run again with --apply.")
+    return {"ok": True, "moves": moves, "skipped": skipped, "applied": bool(apply and moves),
+            "message": "\n".join(lines) or "No Skills/ folders left to move."}

@@ -158,6 +158,13 @@ def _register_core_admin(admin, common) -> None:
     s.add_argument("--clear", action="store_true", help="remove the pairing")
     s.set_defaults(run=lambda a: memory.pair(a.personal, a.team, clear=a.clear))
 
+    s = admin.add_parser("move-skills", parents=[common],
+                         help="move old Skills/ folders into the AI Toolkit (shows the plan; --apply to move, --undo to move back)")
+    s.add_argument("--apply", action="store_true", help="move now")
+    s.add_argument("--undo", action="store_true", help="move the folders back")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: toolkit.move_skills(ws=a.ws, apply=a.apply, undo=a.undo))
+
     s = admin.add_parser("init", parents=[common],
                          help="read what other AI tools already know, to draft a new level's files (writes nothing)")
     s.add_argument("--from", dest="from_paths", nargs="+", metavar="PATH",

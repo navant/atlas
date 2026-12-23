@@ -215,7 +215,11 @@ def status() -> dict:
         out.append(f"{x['name']} ({x['type']}): {x['memory_lines']} memory lines"
                    + (f", team: {x['team']}" if x.get("team") else "")
                    + (f", missing: {', '.join(x['missing'])}" if x["missing"] else ""))
-    return {"ok": True, "message": "\n".join(out), "root": str(root),
+    problems = [f"{name}: still has Skills/. Run: atlas admin move-skills"
+                for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
+                if (d / "Skills").is_dir()]
+    out += problems
+    return {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
 
