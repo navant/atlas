@@ -1,0 +1,349 @@
+# Atlas: product and usage guide
+
+Atlas gives all your AI tools one shared, long-term memory. The memory is plain Markdown files in a folder you choose. A small local index makes search fast. Your AI reads it at the start of a session and writes to it when something is worth keeping.
+
+This guide covers what Atlas is, how to set it up, and how to use it day to day, through your AI or from the terminal.
+
+## 1. What Atlas is, in one minute
+
+- **One memory for every AI tool.** Claude, Claude Code, Cursor and any tool that speaks MCP read and write the same files.
+- **Plain Markdown on your disk.** Open the files in any editor or in Obsidian. Nothing is locked in a database or a cloud service.
+- **Key facts only.** Decisions, facts that will matter in a month, your preferences and rules. Not every message, not a diary.
+- **Nothing old is lost.** Replacing a file keeps the old version. Deleting a file moves it to the archive. Cleanup logs every line it removes, and you can undo it.
+- **Private by default.** Secrets (keys, tokens, passwords) are never written. Sensitive lines are tagged and kept out of normal search.
+
+What Atlas is not: it does not copy your mail, chat or meetings. Those stay where they are and remain the source of truth for events. Atlas keeps the few lines worth remembering, each with a pointer back to where it came from.
+
+## 2. How it works
+
+```
+your memory folder (any synced folder)         your machine only
++-- atlas.json        settings                 atlas.db   search index, rebuilt from files
++-- templates\        note templates           config.json  where your memory folder is
++-- self\             Self: you
++-- workspaces\       personal workspaces
+team folders on shared drives                  
+```
+
+- **Files are the truth.** `atlas.db` is only a cache for speed. Delete it and Atlas rebuilds it from the files on the next search. It is never synced.
+- **The index keeps itself current.** Setup indexes everything. Every Atlas write reindexes that file. Every search first checks which files changed (modified time and size) and reindexes only those, so edits made in Obsidian or any editor are picked up. You never run an indexing step by hand.
+- **Every Markdown file is indexed**, with or without front matter, tags or links. Headings, bullet lines and plain prose are all searchable. Tags, links and categories just make search sharper.
+
+### Three levels
+
+| Level | What it is for | Who sees it |
+|---|---|---|
+| **Self** | You: your profile (`me.md`), your rules for every AI (`AGENTS.md`), your own memory | Only you. Workspaces read `me.md`, `AGENTS.md` and `Skills\` from it, never your `memory.md`. |
+| **Personal workspace** | One area of work, usually one per AI assistant or project | You and that workspace's AI. It also sees your `me.md`. |
+| **Team workspace** | Shared work, in a folder on a shared drive | Every member's AI. It sees only itself plus your `AGENTS.md` and `Skills\`. Never your `me.md` or `memory.md`. |
+
+Visibility only goes downward. Nothing from Self or a personal workspace is ever written into a team workspace.
+
+## 3. Install
+
+You need Python 3.10 or newer. Atlas uses only the Python standard library.
+
+**As a Claude plugin (recommended).** Add this repository as a plugin in Claude. The skill and the MCP server run the code from inside the plugin (`skills/atlas/scripts/atlas.py`), so there is nothing else to install. Then say "set up my context".
+
+**As a command in your terminal.** From the repository folder:
+
+```
+pipx install .
+```
+
+This gives you the `atlas` command. It runs the same code as the plugin. Without installing, you can run any command as `python skills/atlas/scripts/atlas.py <command>`.
+
+## 4. First run
+
+Through your AI: say "set up my context". It asks for one folder, nothing else, and sets everything up.
+
+From the terminal:
+
+```
+atlas create --root "D:\OneDrive\My Memory"
+atlas create alpha --bot claude-code
+```
+
+The first line creates your memory folder, Self, the settings file, the templates and the index. Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine. The second line creates a personal workspace called `alpha`.
+
+Then fill in two files by hand, once:
+
+- `self\me.md`: who you are, your role, how you like answers.
+- `self\AGENTS.md`: rules every AI should follow ("Always answer in tables", "Never email clients directly").
+
+## 5. Your memory folder
+
+After setup and one workspace:
+
+```
+My Memory\
++-- atlas.json                 the one settings file
++-- templates\                 memory.md, project.md, area.md, person.md
++-- self\
+|   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
+|   +-- Projects\  Areas\  Resources\  Skills\
+|   +-- Archive\history.md
++-- workspaces\alpha\
+    +-- AGENTS.md  CLAUDE.md  memory.md
+    +-- Projects\  Areas\  Resources\  Skills\
+    +-- Archive\history.md
+```
+
+| Item | Purpose |
+|---|---|
+| `memory.md` | Key facts and decisions for that level. Kept under 150 lines by dreaming. |
+| `AGENTS.md` | Rules for the AI working in that level. `CLAUDE.md` just points to it. |
+| `me.md` | Facts about you. Only in Self. |
+| `Projects\` `Areas\` `Resources\` | Your own notes, organized however you like. Projects end, areas are ongoing, resources are reference material. |
+| `Skills\<name>\SKILL.md` | Step-by-step methods for repeated tasks. Skills in Self are visible to every workspace. |
+| `Archive\` | Finished folders, old versions (`versions\`), deleted files (`deleted\`) and `history.md`. Managed by Atlas. |
+| `.atlas\` | Atlas's own lock file. Leave it alone. |
+
+### atlas.json: the one settings file
+
+```json
+{
+  "folders": ["Projects", "Areas", "Resources", "Archive", "Skills"],
+  "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
+  "self": {"sensitive_words": []},
+  "workspaces": [
+    {"name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "claude-code",
+     "reads_self": ["me.md"], "sensitive_words": ["salary", "margin"]}
+  ]
+}
+```
+
+- `folders`: what every new workspace gets. Change it to `["Clients", "Archive"]` and the next workspace gets those instead. Existing workspaces are not changed.
+- `limits`: the most lines a file may hold before dreaming moves the overflow out.
+- `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
+- `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
+
+### Templates
+
+`templates\` holds one starting file per note type: `memory.md`, `project.md`, `area.md` and `person.md`. Edit them to change what a new note contains. `{{title}}` becomes the file's name and `{{name}}` the workspace's name. The templates folder is never searched.
+
+## 6. Everyday use through your AI
+
+You rarely type commands. Talk to your AI and the Atlas skill does the rest.
+
+| You say | What happens |
+|---|---|
+| "Remember that we chose option B" | One line is appended to `memory.md` with its source and date |
+| "What do we know about pricing?" | Search, answered with file, line and source |
+| "Start a project page for the website" | `Projects\website.md` is created from the project template |
+| "Change the plan to say May" | The file is read, edited and replaced. The old version is kept. |
+| "Remove that page" | The file moves to `Archive\deleted\` |
+| "We're done with the website project" | The folder moves to `Archive\` and stays searchable as past |
+| "New workspace for client X" | A workspace is created with its folders |
+| "Undo last cleanup" | Lines removed by the last dreaming run are put back |
+
+At the end of a session the AI asks itself one question: did this session produce a decision, a correction or a preference worth keeping? If yes, it writes one line. If no, it writes nothing.
+
+## 7. Everyday use from the terminal
+
+Seven everyday commands. Add `--ws <name>` to pick a workspace (default: the `ATLAS_WORKSPACE` setting, otherwise Self). Add `--json` for structured output.
+
+**create** makes a workspace, a folder or a file. What you give it decides which.
+
+```
+atlas create client-x                                   workspace
+atlas create Projects/website/ --ws alpha               folder (ends in /)
+atlas create Projects/website/plan.md --ws alpha \
+       --template project --text "- [decision] Launch in May. (src: meeting:K12, 2026-12-20)"
+                                                        file (ends in .md)
+```
+
+A new file starts from the template you name, or from a plain header with a title. It fails if the file already exists.
+
+**fetch** reads a file. With no path it returns what an AI reads at session start: your `AGENTS.md`, the workspace's `AGENTS.md`, `me.md`, `memory.md` and the list of skills.
+
+```
+atlas fetch Projects/website/plan.md --ws alpha
+atlas fetch --ws alpha
+```
+
+**add** appends to a file that exists.
+
+```
+atlas add memory.md --ws alpha --text "- [preference] Short answers with tables. (src: user, 2026-12-23)"
+```
+
+**update** replaces a whole file. The old version goes to `Archive\versions\` and a row goes to `history.md`.
+
+```
+atlas update Projects/website/plan.md --ws alpha --text "<the full new content>"
+```
+
+**delete** moves a file to `Archive\deleted\`. `AGENTS.md`, `memory.md` and `me.md` cannot be deleted.
+
+```
+atlas delete Projects/old-idea.md --ws alpha
+```
+
+**search** finds lines across the levels you can see.
+
+```
+atlas search "launch" --ws alpha
+atlas search "launch" --past              also old versions, deleted files and the archive
+atlas search --tag budget --category decision
+atlas search --history                    recent updates, deletes and archives
+atlas search --backlinks "Website"        everything that links to Website
+```
+
+**archive** moves a finished folder into `Archive\`. It stays searchable with `--past`.
+
+```
+atlas archive Projects/website --ws alpha
+```
+
+Content for `create`, `add` and `update` comes from `--text`, or from standard input if you leave `--text` out (`type notes.md | atlas add memory.md`).
+
+## 8. Writing good memory lines
+
+Any Markdown works. A memory line in this shape is the most useful, because search can filter on each part:
+
+```
+- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)
+```
+
+| Part | Example | Why |
+|---|---|---|
+| Category | `[decision]` `[fact]` `[risk]` `[preference]` `[status]` `[goal]` `[next]` | Filter by kind |
+| Tag | `#budget` | Group across files |
+| Link | `[[Initiative one]]` | Connect to a file or a thing. No page is needed. |
+| Source | `(src: mail:M004, 2026-12-18)` | Where it came from and when |
+
+Sources: `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`, or `user` when you said it yourself.
+
+Links resolve by a file's `title` or `aliases`, never by its path, so moving or archiving a file never breaks a link.
+
+Write a line only for a decision, a fact that will matter in a month, a preference, or when you say "remember this". For dates and status older than 7 days, or roles and people older than 90 days, the AI checks the live source (mail, calendar) before answering.
+
+## 9. Team workspaces
+
+A team workspace lives in a shared folder (SharePoint, OneDrive shared library, Dropbox, network drive). Everyone on the team points their own Atlas at it.
+
+The first person creates it:
+
+```
+atlas create team-one --type team --path "S:\Shared\Team One" --members ana,ben
+```
+
+Every other member runs the same command on their own machine. Atlas sees the folder already holds a team workspace, so it joins it, registers it in their own `atlas.json`, and changes nothing in the shared folder.
+
+Things to know:
+
+- The team folder keeps its own `workspace.json` (members, `dream_runner`, `sensitive_words`), because every member needs to read it.
+- Each member has their own `atlas.db`. Only the Markdown files are shared.
+- Set `dream_runner` in the team's `workspace.json` to one member's id so only that machine runs cleanup. If it is empty, whoever gets the lock first runs it.
+- A team workspace never sees anyone's `me.md` or `memory.md`, and nothing personal is ever written into it.
+
+## 10. Obsidian
+
+Obsidian is optional. Everything works without it.
+
+If you open your memory folder as an Obsidian vault, you get graph view, backlinks and a nice editor over the same files. When the Obsidian app is running, the Atlas skill uses the Obsidian CLI for reading, creating, appending and searching, so the open app stays in sync. It still uses Atlas for replacing and deleting files, because Atlas keeps the old version and Obsidian does not. After any write through Obsidian, the skill runs `atlas admin scan` to check for secrets.
+
+Edits you make in Obsidian by hand are picked up on the next search.
+
+## 11. Dreaming: keeping memory tidy
+
+Dreaming is Atlas's cleanup step. It never runs on its own. Run it yourself or schedule it (for example as a nightly Claude Code routine):
+
+```
+atlas admin dream              all levels
+atlas admin dream --ws alpha   one workspace
+atlas admin dream --dry-run    report what would change, change nothing
+```
+
+| Step | What it does |
+|---|---|
+| Lock | Stops two runs at once. A lock older than 3 hours is ignored. |
+| Index | Brings `atlas.db` up to date |
+| Scan | Reports any secrets found. Never changes or prints them. |
+| Clean | Removes exact duplicate lines and merges sync conflict copies (`memory (1).md`) |
+| Links and tags | Adds missing front matter, turns plain mentions of a known title into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), removes links that cross levels |
+| Overflow | When `memory.md` passes its limit, moves the biggest subject to its own file and leaves a pointer line |
+| Log | Writes a log to your local app data folder |
+
+Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a run did something you do not like:
+
+```
+atlas admin undo 2026-12-23
+```
+
+That puts back everything dreaming changed on that date.
+
+## 12. Secrets and sensitive content
+
+- **Secrets are never written.** API keys, tokens, passwords, private keys, connection strings and card numbers are blocked. Nothing is written and the value is never echoed back:
+
+  ```
+  error: This text looks like it contains a secret (key_prefix). Nothing was written. Remove it and keep the value in your password manager.
+  ```
+
+  Write where the secret lives instead: `- [fact] Ticket system token: in the password manager.`
+- **`atlas admin scan`** checks all your files and reports any secret already there (file, line, kind). It never prints the value and never changes the file.
+- **Sensitive lines** (pay, health, personal details) can be written. Lines that contain a word from `sensitive_words` get `[sensitive]` automatically. Sensitive lines are left out of normal search and session start. Use `--sensitive` to include them on your own machine.
+
+## 13. Connect other AI tools (MCP)
+
+Every command is also an MCP tool (`atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_admin_dream` and so on), with the same arguments. Add Atlas to any MCP client:
+
+```json
+{
+  "mcpServers": {
+    "atlas": {
+      "command": "atlas",
+      "args": ["mcp"],
+      "env": { "ATLAS_WORKSPACE": "alpha" }
+    }
+  }
+}
+```
+
+If you did not install the `atlas` command, use `"command": "python"` and `"args": ["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`. `ATLAS_WORKSPACE` sets which workspace that tool works in by default. MCP clients only see the Atlas tools. They do not use Obsidian.
+
+## 14. Command reference
+
+| Command | Does |
+|---|---|
+| `atlas create --root <dir>` | First-time setup |
+| `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members a,b]` | Create or join a workspace |
+| `atlas create <path/>` | Create a folder |
+| `atlas create <path.md> [--template project\|area\|person\|memory] [--text ...]` | Create a file |
+| `atlas fetch [<path>]` | Read a file, or the session-start bundle |
+| `atlas add <path> --text ...` | Append to a file |
+| `atlas update <path> --text ...` | Replace a file, keeping the old version |
+| `atlas delete <path>` | Move a file to the archive |
+| `atlas search [<text>] [--past] [--sensitive] [--tag t] [--category c]` | Search |
+| `atlas search --history \| --tags \| --backlinks <name> \| --related <name>` | History and link queries |
+| `atlas archive <folder>` | Move a finished folder to the archive |
+| `atlas mcp` | Run the MCP server |
+| `atlas admin status` | Workspaces, sizes and problems |
+| `atlas admin dream [--ws <name>] [--dry-run]` | Run cleanup |
+| `atlas admin undo <date>` | Undo cleanup from that date |
+| `atlas admin index [--force]` | Rebuild the index from scratch (rarely needed) |
+| `atlas admin scan [--dry-run]` | Report secrets in your files |
+
+Every command takes `--json`. Every file command takes `--ws <name>`.
+
+## 15. Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| "Atlas is not set up" | Run `atlas create --root <dir>` |
+| "Unknown workspace" | Check the name with `atlas admin status`, or create it |
+| "No file ... Use create to make it" | `add` and `update` need an existing file. Use `atlas create <path>.md` first. |
+| "... already exists" | `create` never overwrites. Use `add` to append or `update` to replace. |
+| "looks like it contains a secret" | Remove the value and write where it is kept instead |
+| Search misses a file you just edited | It is picked up on the next search. If not, run `atlas admin index --force`. |
+| The memory folder moved | Run `atlas create --root <new dir>`. Nothing is overwritten. |
+| `atlas.db` is broken or deleted | Nothing is lost. The next command rebuilds it. |
+| A cleanup removed something | `atlas admin undo <date>`, or look in `Archive\history.md` |
+
+## 16. Not in this version
+
+- Storing secrets (keychain or encrypted references). Keep secrets in your password manager.
+- An AI step inside dreaming that merges or rewrites lines. Dreaming is plain scripts only.
+- Vector or semantic search. Search is full-text over your files.
