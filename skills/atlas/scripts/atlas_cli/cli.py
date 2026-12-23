@@ -6,7 +6,7 @@ import argparse
 import json
 import sys
 
-from atlas_cli import __version__, config, dream, index, memory, scan
+from atlas_cli import __version__, config, dream, index, memory, scan, toolkit
 from atlas_cli.config import AtlasError
 
 
@@ -166,6 +166,70 @@ def _register_core_admin(admin, common) -> None:
     s.set_defaults(run=lambda a: memory.init_sources(ws=a.ws, from_paths=a.from_paths))
 
 
+# ================================================================ ai toolkit
+
+def _kind_opt(p, required: bool = False) -> None:
+    p.add_argument("--kind", choices=toolkit.KINDS, required=required, help="skills, rules, hooks, evals or other")
+
+
+def _ai_register(a) -> dict:
+    text = a.text if a.text is not None else (_content(a) if not a.source else None)
+    return toolkit.register(a.source, a.kind, name=a.name, tool=a.tool, convention=a.convention,
+                            description=a.description, with_files=a.with_files, text=text, ws=a.ws,
+                            update=a.update, share=a.share, from_path=a.from_path)
+
+
+def _register_ai(sub, common) -> None:
+    ai = sub.add_parser("ai", help="AI Toolkit: share skills, rules, hooks and evals between AI tools")
+    asub = ai.add_subparsers(dest="ai_cmd", required=True)
+
+    s = asub.add_parser("discover", parents=[common],
+                        help="find this machine's skills, rules, hooks and evals that could go into the AI Toolkit (writes nothing)")
+    s.add_argument("--tool", help="only this tool (claude-code, codex, gemini-cli, grok, cursor, windsurf, copilot, opencode)")
+    s.add_argument("--from", dest="from_path", help="a project folder to look in too")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: toolkit.discover(tool=a.tool, from_path=a.from_path, ws=a.ws))
+
+    s = asub.add_parser("register", parents=[common],
+                        help="copy one item into the AI Toolkit. The AI asks the user before calling this")
+    s.add_argument("source", nargs="?", help="a file or folder, or an id from discover (leave out with --text)")
+    _kind_opt(s, required=True)
+    s.add_argument("--name", help="item name (default: from the file or folder)")
+    s.add_argument("--tool", help="the tool it comes from, which is also its convention")
+    s.add_argument("--convention", help="the tool convention it is written in, when it differs from --tool")
+    s.add_argument("--description", help="one line on what it does")
+    s.add_argument("--with", dest="with_files", action="append", metavar="FILE",
+                   help="an extra file that belongs to it, such as the script a hook runs (repeatable)")
+    s.add_argument("--from", dest="from_path", help="the project folder a discover id or --with file is in")
+    s.add_argument("--update", action="store_true", help="replace this convention's copy (the old one goes to Archive)")
+    _text_opt(s)
+    _share_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=_ai_register)
+
+    s = asub.add_parser("list", parents=[common], help="show what is in the AI Toolkit")
+    _kind_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=lambda a: toolkit.list_items(kind=a.kind, ws=a.ws))
+
+    s = asub.add_parser("migrate", parents=[common],
+                        help="hand the AI an item and both tools' conventions, to convert it for another tool (writes nothing)")
+    s.add_argument("name", nargs="?", help="item name (leave out for every item without a --to version)")
+    s.add_argument("--to", required=True, help="the tool to convert to")
+    s.add_argument("--from", dest="from_", help="the version to convert from (default: the one it was registered in)")
+    _kind_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=lambda a: toolkit.migrate(a.name, a.to, from_=a.from_, kind=a.kind, ws=a.ws))
+
+    s = asub.add_parser("install", parents=[common],
+                        help="hand the AI one item for its own tool. The AI asks the user before writing it (writes nothing)")
+    s.add_argument("name", help="item name")
+    s.add_argument("--tool", required=True, help="the tool to install into")
+    _kind_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=lambda a: toolkit.install(a.name, a.tool, kind=a.kind, ws=a.ws))
+
+
 # ================================================================ dream
 
 def _index(a) -> dict:
@@ -225,6 +289,7 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--json", action="store_true", help="print the full result as JSON")
     sub = p.add_subparsers(dest="cmd", required=True)
     _register_core(sub, common)
+    _register_ai(sub, common)
     _register_mcp(sub, common)
     admin = sub.add_parser("admin", help="upkeep and plumbing: status, init, pair, ledger, dream, undo, index, scan")
     asub = admin.add_subparsers(dest="admin_cmd", required=True)

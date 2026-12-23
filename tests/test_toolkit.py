@@ -361,3 +361,33 @@ def test_workspace_copy_wins_for_install(root, tmp_path):
                      tool="claude-code", ws="alpha")
     assert "alpha text" in toolkit.install("pdf-report", "claude-code", ws="alpha")["files"]["SKILL.md"]
     assert "self text" in toolkit.install("pdf-report", "claude-code")["files"]["SKILL.md"]
+
+
+# ---------------------------------------------------------------- task 6: commands and MCP tools
+
+def test_ai_commands_become_mcp_tools():
+    from atlas_cli import mcp_server
+    names = {t["name"] for t in mcp_server.build_tools()}
+    assert {"atlas_ai_discover", "atlas_ai_register", "atlas_ai_list", "atlas_ai_migrate", "atlas_ai_install"} <= names
+
+
+def test_cli_register_and_list_round_trip(root, tmp_path, capsys):
+    memory.setup(root)
+    src = tmp_path / "s"
+    src.mkdir()
+    (src / "SKILL.md").write_text("x\n")
+    assert cli.main(["ai", "register", str(src), "--kind", "skills", "--name", "s1", "--tool", "codex"]) == 0
+    assert cli.main(["ai", "list", "--json"]) == 0
+    assert '"s1"' in capsys.readouterr().out
+
+
+def test_mcp_register_with_text_and_install(root):
+    from atlas_cli import mcp_server
+    memory.setup(root)
+    r = mcp_server.call_tool("atlas_ai_register", {"kind": "rules", "name": "tabs", "tool": "cursor",
+                                                    "text": "- Use tabs.\n"})
+    assert not r.get("isError"), r
+    r = mcp_server.call_tool("atlas_ai_install", {"name": "tabs", "tool": "cursor"})
+    assert not r.get("isError") and "Use tabs" in json.dumps(r)
+    r = mcp_server.call_tool("atlas_ai_migrate", {"name": "tabs", "to": "windsurf"})
+    assert not r.get("isError") and "windsurf" in json.dumps(r)
