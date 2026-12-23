@@ -19,12 +19,21 @@ Plain Markdown on your own disk. A local index for fast search. Every AI tool re
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="Your AI tools talk to Atlas on your machine. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture-light.svg" width="100%">
+  <img alt="Your AI tools (Claude, OpenAI Codex, Gemini, Grok, DeepSeek, OpenBot, Cursor, any MCP tool) talk to Atlas on your machine. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture-light.svg" width="100%">
 </picture>
 
 - **Markdown is the truth.** `atlas.db` is only a cache. Delete it and Atlas rebuilds it.
 - **Any Markdown works.** Notes, clippings and daily notes you drop into a workspace are searchable too, with or without front matter, tags or links.
 - **The index keeps itself current.** Every search reindexes changed files first. You can also run it on a schedule (see [Routines](#3-routines-you-can-set-up)).
+
+### Three levels
+
+Your memory has three levels. Self is you. A workspace is one client, project or bot. A team workspace is shared with your team, and gets a line only when you say so.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/levels-dark.svg">
+  <img alt="Three levels. Self: who you are and rules for every AI, in self/. Workspace: decisions and facts for one client, project or bot, in workspaces/acme/. Team workspace: what the whole team should know, in a shared folder, written only when you say so." src="docs/images/levels-light.svg" width="100%">
+</picture>
 
 ### Who sees what
 
@@ -32,7 +41,7 @@ Visibility only goes down: a workspace sees itself and your `me.md`, never anoth
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/visibility-dark.svg">
-  <img alt="Self shares only me.md with personal workspaces, and only AGENTS.md and Skills with team workspaces. A personal workspace and its team workspace are paired, with a guard on what reaches the team." src="docs/images/visibility-light.svg" width="100%">
+  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and Skills from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="docs/images/visibility-light.svg" width="100%">
 </picture>
 
 ### A day with Atlas
@@ -46,7 +55,7 @@ Visibility only goes down: a workspace sees itself and your `me.md`, never anoth
 
 | | |
 |---|---|
-| 🧠 **One memory, every tool** | Claude, Cursor, Copilot, Codex, Gemini, your own bots and any MCP tool read and write the same files. Tell one tool, every tool knows. |
+| 🧠 **One memory, every tool** | Claude, OpenAI Codex, Gemini, Grok, DeepSeek, Cursor, Copilot, your own bots and any MCP tool read and write the same files. Tell one tool, every tool knows. |
 | 📄 **Your files, your disk** | Plain Markdown in a folder you choose. Put it in OneDrive, Dropbox or iCloud and it follows you to every machine. |
 | ⚡ **Fast search** | A local SQLite index (`atlas.db`) that rebuilds itself from the files. Delete it and nothing is lost. |
 | 🕰️ **Nothing old is lost** | An update keeps the old version. A delete moves the file to the archive. A cleanup can be undone. |
