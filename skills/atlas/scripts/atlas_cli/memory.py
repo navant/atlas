@@ -480,6 +480,11 @@ def _team_guard(root: Path, target: config.Target, text: str, share: bool, old: 
     return "\n".join(lines)
 
 
+def team_guard(root: Path, target: config.Target, text: str, share: bool, old: str = "") -> str:
+    """Public form of the team guard, for other modules that write into a level (the AI Toolkit)."""
+    return _team_guard(root, target, text, share, old)
+
+
 def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = False) -> dict:
     if not path:
         return load(ws)

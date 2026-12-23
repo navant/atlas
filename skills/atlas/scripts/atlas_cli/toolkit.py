@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-from atlas_cli import scan
+from atlas_cli import config, files, scan
 from atlas_cli.config import AtlasError
 
 KINDS: tuple[str, ...] = ("skills", "rules", "hooks", "evals", "other")
@@ -41,6 +41,10 @@ def conventions() -> list[dict]:
 
 
 def convention(tool_id: str) -> dict:
+    return _convention(tool_id)
+
+
+def _convention(tool_id: str) -> dict:
     for c in _load_conventions():
         if c["id"] == tool_id:
             return c
@@ -142,3 +146,161 @@ def check_files(found: dict[str, bytes]) -> None:
             raise AtlasError("secret_detected",
                              f"{rel}:{line} looks like it contains a secret ({f.kind}). Nothing was written. "
                              "Remove it and keep the value in your password manager.")
+
+
+# ---------------------------------------------------------------- items
+
+def _manifest_path(item: Path) -> Path:
+    return item / "toolkit.json"
+
+
+def read_manifest(item: Path) -> dict | None:
+    p = _manifest_path(item)
+    if not p.is_file():
+        return None
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _write_manifest(item: Path, data: dict) -> None:
+    item.mkdir(parents=True, exist_ok=True)
+    files.write_text(_manifest_path(item), json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+
+
+def default_name(path: Path) -> str:
+    """pdf-report from 'PDF Report/', '.../pdf-report/SKILL.md' or 'No_AI.md'."""
+    path = Path(path)
+    stem = path.parent.name if path.name.upper() == "SKILL.MD" else (path.name if path.is_dir() else path.stem)
+    name = re.sub(r"[\s_]+", "-", stem.strip().lower().lstrip("."))
+    return re.sub(r"[^a-z0-9-]", "", name).strip("-")[:64]
+
+
+def _shown_path(p: Path) -> str:
+    try:
+        return "~/" + p.resolve().relative_to(tool_home().resolve()).as_posix()
+    except ValueError:
+        return str(p)
+
+
+def _levels(ws: str | None) -> tuple[Path, config.Target, list[tuple[str, Path]]]:
+    """Root, the target level, and the levels to read: the target first, then Self."""
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    levels = [(target.name, target.dir)]
+    if target.type != "self":
+        levels.append(("self", config.self_dir(root)))
+    return root, target, levels
+
+
+def _items_at(level_dir: Path, kind: str | None = None):
+    base = toolkit_dir(level_dir)
+    for k in ([kind] if kind else KINDS):
+        d = base / k
+        if not d.is_dir():
+            continue
+        for item in sorted(d.iterdir()):
+            m = read_manifest(item) if item.is_dir() else None
+            if m:
+                yield k, item, m
+
+
+def list_items(kind: str | None = None, ws: str | None = None) -> dict:
+    if kind:
+        check_kind(kind)
+    _, _, levels = _levels(ws)
+    seen: dict[tuple[str, str], dict] = {}
+    for level, d in reversed(levels):  # Self first, so the workspace copy overwrites it
+        for k, item, m in _items_at(d, kind):
+            seen[(k, item.name)] = {"name": item.name, "kind": k, "description": m.get("description", ""),
+                                    "origin": m.get("origin"), "conventions": sorted(m.get("conventions") or {}),
+                                    "level": level, "path": str(item)}
+    items = sorted(seen.values(), key=lambda i: (KINDS.index(i["kind"]), i["name"]))
+    lines = [f"{i['kind']}/{i['name']}: {i['description'] or 'no description'} "
+             f"[{', '.join(i['conventions'])}] ({i['level']})" for i in items]
+    return {"ok": True, "items": items,
+            "message": "\n".join(lines) if lines else "The AI Toolkit is empty. Register an item with: atlas ai register"}
+
+
+def find_item(name: str, kind: str | None, ws: str | None) -> tuple[Path, dict]:
+    if kind:
+        check_kind(kind)
+    _, _, levels = _levels(ws)
+    for level, d in levels:
+        hits = [(item, m) for k, item, m in _items_at(d, kind) if item.name == name]
+        if len(hits) > 1:
+            kinds = ", ".join(m.get("kind", "?") for _, m in hits)
+            raise AtlasError("ambiguous", f"'{name}' is in more than one kind ({kinds}). Pass --kind.")
+        if hits:
+            return hits[0]
+    raise AtlasError("item_missing", f"No AI Toolkit item '{name}'. See: atlas ai list")
+
+
+def register(source: str | None, kind: str, *, name: str | None = None, tool: str | None = None,
+             convention: str | None = None, description: str | None = None, with_files: list[str] | None = None,
+             text: str | None = None, ws: str | None = None, update: bool = False, share: bool = False) -> dict:
+    """Copy one item into <level>/AI-Toolkit/<kind>/<name>/<convention>/ and record it in toolkit.json."""
+    from atlas_cli import memory
+
+    check_kind(kind)
+    root, target, _ = _levels(ws)
+    conv = convention or tool
+    source_path: Path | None = None
+    if text is not None:
+        if not text.strip():
+            raise AtlasError("no_content", "Nothing to register: the text is empty.")
+        if not name:
+            raise AtlasError("bad_arguments", "Give --name when registering text.")
+        found = {MAIN_FILE[kind]: text.replace("\r\n", "\n").encode("utf-8")}
+    elif source:
+        source_path = Path(source).expanduser()
+        found = collect(source_path)
+        name = name or default_name(source_path)
+    else:
+        raise AtlasError("bad_arguments", "Give a file or folder to register, or --text.")
+    if not conv:
+        raise AtlasError("bad_arguments", "Say which tool this comes from: --tool <id> (or --convention <id>).")
+    _convention(conv)
+    check_name(name, "item")
+    check_files(found)
+    if target.type == "team":
+        found = {rel: memory.team_guard(root, target, data.decode("utf-8"), share).encode("utf-8")
+                 for rel, data in found.items()}
+
+    item = item_dir(target.dir, kind, name)
+    sub = item / conv
+    manifest = read_manifest(item) or {"name": name, "kind": kind, "description": "", "origin": conv,
+                                       "conventions": {}}
+    status = "registered"
+    if conv in manifest["conventions"] or sub.exists():
+        if not update:
+            raise AtlasError("item_exists", f"{kind}/{name} already has a {conv} version. "
+                                            "Pass --update to replace it (the old one is kept in Archive).")
+        keep = memory._unique(target.dir / "Archive" / "versions" / FOLDER / kind / name / f"{conv}-{files.today()}")
+        keep.parent.mkdir(parents=True, exist_ok=True)
+        if sub.exists():
+            sub.rename(keep)
+        files.history_append(memory._history_file(target), started=None, ended=files.today(),
+                             file=f"{FOLDER}/{kind}/{name}/{conv}",
+                             text=f"toolkit item updated, old version in {keep.relative_to(target.dir).as_posix()}",
+                             reason="updated by user")
+        status = "updated"
+    for rel, data in found.items():
+        dest = sub / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(data)
+    entry: dict = {}
+    if source_path is not None:
+        entry["source_path"] = _shown_path(source_path)
+    entry.update({"registered": files.today(), "sha256": tree_hash(sub), "files": sorted(found)})
+    manifest["conventions"][conv] = entry
+    if description:
+        manifest["description"] = description
+    _write_manifest(item, manifest)
+    memory._reindex(root, None)
+    return {"ok": True, "status": status, "kind": kind, "name": name, "convention": conv, "path": str(sub),
+            "files": sorted(found),
+            "message": f"{'Updated' if status == 'updated' else 'Registered'} {kind}/{name} ({conv}) "
+                       f"in {target.name}'s AI Toolkit."}

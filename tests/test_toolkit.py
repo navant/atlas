@@ -90,3 +90,107 @@ def test_collect_caps_file_count(tmp_path):
     with pytest.raises(AtlasError) as e:
         toolkit.collect(tmp_path)
     assert e.value.code == "too_big"
+
+
+# ---------------------------------------------------------------- task 3: register and list
+
+def _skill_src(tmp_path, folder="PDF Report", body="Steps\n"):
+    src = tmp_path / folder
+    src.mkdir(parents=True, exist_ok=True)
+    (src / "SKILL.md").write_text("---\nname: pdf-report\ndescription: Branded PDF\n---\n" + body)
+    return src
+
+
+def test_register_folder_writes_convention_subfolder_and_manifest(root, tmp_path):
+    memory.setup(root, ["alpha"])
+    r = toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code", description="Branded PDF")
+    item = root / "self" / "AI-Toolkit" / "skills" / "pdf-report"
+    assert r["ok"] and r["status"] == "registered" and r["name"] == "pdf-report"
+    assert (item / "claude-code" / "SKILL.md").exists()
+    m = json.loads((item / "toolkit.json").read_text())
+    assert m["name"] == "pdf-report" and m["kind"] == "skills" and m["description"] == "Branded PDF"
+    assert m["origin"] == "claude-code" and m["conventions"]["claude-code"]["files"] == ["SKILL.md"]
+    assert m["conventions"]["claude-code"]["registered"] == "2026-12-22"
+    assert m["conventions"]["claude-code"]["sha256"] == toolkit.tree_hash(item / "claude-code")
+
+
+def test_same_convention_twice_needs_update(root, tmp_path):
+    memory.setup(root)
+    src = _skill_src(tmp_path)
+    toolkit.register(str(src), "skills", tool="claude-code")
+    with pytest.raises(AtlasError) as e:
+        toolkit.register(str(src), "skills", tool="claude-code")
+    assert e.value.code == "item_exists"
+    (src / "SKILL.md").write_text("---\nname: pdf-report\n---\nNew steps\n")
+    r = toolkit.register(str(src), "skills", tool="claude-code", update=True)
+    assert r["status"] == "updated"
+    kept = root / "self/Archive/versions/AI-Toolkit/skills/pdf-report/claude-code-2026-12-22/SKILL.md"
+    assert "Steps" in kept.read_text() and "New steps" not in kept.read_text()
+    assert "New steps" in (root / "self/AI-Toolkit/skills/pdf-report/claude-code/SKILL.md").read_text()
+
+
+def test_second_convention_is_added_beside_the_first(root, tmp_path):
+    memory.setup(root)
+    src = _skill_src(tmp_path)
+    toolkit.register(str(src), "skills", tool="claude-code")
+    toolkit.register(str(src), "skills", name="pdf-report", convention="codex")
+    m = json.loads((root / "self/AI-Toolkit/skills/pdf-report/toolkit.json").read_text())
+    assert set(m["conventions"]) == {"claude-code", "codex"} and m["origin"] == "claude-code"
+
+
+def test_register_needs_a_convention(root, tmp_path):
+    memory.setup(root)
+    with pytest.raises(AtlasError) as e:
+        toolkit.register(str(_skill_src(tmp_path)), "skills")
+    assert e.value.code == "bad_arguments"
+
+
+def test_register_text_as_a_rule(root):
+    memory.setup(root)
+    toolkit.register(None, "rules", name="no-ai-coauthor", tool="claude-code", text="- Never add an AI co-author.\n")
+    assert (root / "self/AI-Toolkit/rules/no-ai-coauthor/claude-code/rule.md").read_text().startswith("- Never")
+
+
+def test_register_secret_writes_nothing(root, tmp_path):
+    memory.setup(root)
+    src = _skill_src(tmp_path, body="password = Hunter2pass99\n")
+    with pytest.raises(AtlasError) as e:
+        toolkit.register(str(src), "skills", tool="claude-code")
+    assert e.value.code == "secret_detected"
+    assert not (root / "self/AI-Toolkit/skills/pdf-report").exists()
+
+
+def test_register_into_team_goes_through_the_guard(root, tmp_path):
+    memory.setup(root)
+    memory.create("acme-team", "team", path=tmp_path / "shared")
+    with pytest.raises(AtlasError) as e:
+        toolkit.register(None, "rules", name="pay", tool="claude-code", text="- Ana's salary is 90k\n", ws="acme-team")
+    assert e.value.code == "team_sensitive"
+    r = toolkit.register(None, "rules", name="pay", tool="claude-code", text="- Ana's salary is 90k\n",
+                         ws="acme-team", share=True)
+    assert r["status"] == "registered"
+
+
+def test_list_prefers_the_workspace_copy(root, tmp_path):
+    memory.setup(root, ["alpha"])
+    src = _skill_src(tmp_path)
+    toolkit.register(str(src), "skills", tool="claude-code")
+    toolkit.register(str(src), "skills", tool="claude-code", ws="alpha")
+    items = toolkit.list_items(ws="alpha")["items"]
+    assert [(i["name"], i["level"]) for i in items] == [("pdf-report", "alpha")]
+    assert items[0]["conventions"] == ["claude-code"] and items[0]["origin"] == "claude-code"
+    assert [i["level"] for i in toolkit.list_items()["items"]] == ["self"]
+
+
+def test_find_item_is_ambiguous_across_kinds(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(None, "rules", name="x", tool="codex", text="- a\n")
+    toolkit.register(None, "other", name="x", tool="codex", text="b\n")
+    with pytest.raises(AtlasError) as e:
+        toolkit.find_item("x", None, None)
+    assert e.value.code == "ambiguous"
+    path, m = toolkit.find_item("x", "rules", None)
+    assert m["kind"] == "rules"
+    with pytest.raises(AtlasError) as e:
+        toolkit.find_item("nope", None, None)
+    assert e.value.code == "item_missing"
