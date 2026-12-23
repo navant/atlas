@@ -1,6 +1,6 @@
 # Atlas command reference
 
-Seven everyday commands work on files: `fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`. Setup, upkeep and plumbing sit under `atlas admin`.
+Seven everyday commands: `create` makes a workspace (with `--root`, the first-time setup). `fetch`, `add`, `update`, `delete` work on files. `search` and `archive`. Upkeep and plumbing sit under `atlas admin`.
 
 Every CLI command has an MCP tool with the same arguments. The tool name is `atlas_` plus the command path with spaces and `-` replaced by `_` (for example `atlas admin dream` is `atlas_admin_dream`). In MCP, options are JSON properties (for example `{"path": "Notes/plan.md", "text": "...", "ws": "alpha"}`), and repeatable options are arrays.
 
@@ -10,8 +10,9 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 
 | Command | Does | MCP tool |
 |---|---|---|
+| `atlas create --root <dir> [--workspace <name>]...` | First-time setup: Self, the index, optional personal workspaces. Safe to repeat. | `atlas_create` |
+| `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members <a,b>]` | Creates a workspace with its fixed files and registers it | `atlas_create` |
 | `atlas fetch [<path>] [--ws <name>] [--sensitive]` | Reads a file. With no path: what a bot reads at session start (AGENTS.md Self then workspace, me.md, memory.md, skills list). `[sensitive]` lines are hidden unless `--sensitive`. | `atlas_fetch` |
-| `atlas create <path> [--text <content>] [--ws <name>]` | Writes a new file. Fails if it exists. | `atlas_create` |
 | `atlas add <path> [--text <content>] [--ws <name>]` | Appends to a file. Creates it if missing. | `atlas_add` |
 | `atlas update <path> [--text <content>] [--ws <name>]` | Replaces the whole file. The old version is kept in `Archive/versions/`. Fetch first. | `atlas_update` |
 | `atlas delete <path> [--ws <name>]` | Moves the file to `Archive/deleted/`. Fixed files (`AGENTS.md`, `memory.md`, `me.md`) cannot be deleted. | `atlas_delete` |
@@ -25,12 +26,10 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 
 Every write is scanned first. A secret blocks it (nothing is written). A line with a word the user marked sensitive gets `[sensitive]`.
 
-## Setup, upkeep and plumbing (`atlas admin ...`)
+## Upkeep and plumbing (`atlas admin ...`)
 
 | Command | Does | MCP tool |
 |---|---|---|
-| `atlas admin setup --root <dir> [--workspace <name>]...` | First-time setup: Self, the index, optional personal workspaces. Safe to repeat. | `atlas_admin_setup` |
-| `atlas admin workspace <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members <a,b>]` | Creates a workspace with its fixed files and registers it | `atlas_admin_workspace` |
 | `atlas admin status` | Workspaces, sizes, problems | `atlas_admin_status` |
 | `atlas admin dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step: lock, index, scan, clean, links and tags, overflow, stale mark, log. Atlas never schedules it. | `atlas_admin_dream` |
 | `atlas admin undo <date>` | Restores lines dreaming moved to history on that date (YYYY-MM-DD) | `atlas_admin_undo` |

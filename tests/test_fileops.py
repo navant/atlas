@@ -43,42 +43,36 @@ def test_fetch_without_path_is_the_session_start_bundle(alpha):
     assert "=== memory.md ===" in r["message"] and "agents" in r
 
 
-# ---------------------------------------------------------------- create
+# ---------------------------------------------------------------- new files (add)
 
-def test_create_writes_a_new_file_and_indexes_it(alpha):
-    r = fileops.create("Notes/plan.md", "# Plan\n\n- [fact] Zebra launch is in May.\n", ws="alpha")
+def test_new_file_writes_a_new_file_and_indexes_it(alpha):
+    r = fileops.add("Notes/plan.md", "# Plan\n\n- [fact] Zebra launch is in May.\n", ws="alpha")
     assert r["ok"] and read(alpha / "Notes" / "plan.md").startswith("# Plan")
     assert commands.search("zebra", ws="alpha")["hits"]
 
 
-def test_create_refuses_existing_file(alpha):
-    with pytest.raises(AtlasError) as e:
-        fileops.create("memory.md", "x", ws="alpha")
-    assert e.value.code == "file_exists"
-
-
 @pytest.mark.parametrize("bad", ["../x.md", "notes.txt", ".atlas/x.md", "Archive/x.md", "Notes"])
-def test_create_rejects_bad_paths(alpha, bad):
+def test_new_file_rejects_bad_paths(alpha, bad):
     with pytest.raises(AtlasError):
-        fileops.create(bad, "x", ws="alpha")
+        fileops.add(bad, "x", ws="alpha")
 
 
-def test_create_blocks_secret_and_writes_nothing(alpha):
+def test_new_file_blocks_secret_and_writes_nothing(alpha):
     with pytest.raises(AtlasError) as e:
-        fileops.create("Notes/s.md", f"- db password={PW}\n", ws="alpha")
+        fileops.add("Notes/s.md", f"- db password={PW}\n", ws="alpha")
     assert e.value.code == "secret_detected" and PW not in e.value.message
     assert not (alpha / "Notes" / "s.md").exists()
 
 
-def test_create_tags_sensitive_lines(alpha):
-    fileops.create("Notes/pay.md", "- [fact] salary band set\n- plain\n", ws="alpha")
+def test_new_file_tags_sensitive_lines(alpha):
+    fileops.add("Notes/pay.md", "- [fact] salary band set\n- plain\n", ws="alpha")
     lines = read(alpha / "Notes" / "pay.md").splitlines()
     assert lines[0].endswith("[sensitive]") and lines[1] == "- plain"
 
 
-def test_create_cannot_write_the_registry_on_self(sample):
+def test_new_file_cannot_write_the_registry_on_self(sample):
     with pytest.raises(AtlasError):
-        fileops.create("workspaces.json", "x")
+        fileops.add("workspaces.json", "x")
 
 
 # ---------------------------------------------------------------- add (append)
@@ -115,10 +109,10 @@ def test_update_same_content_is_a_noop(alpha):
     assert r["status"] == "unchanged" and not (alpha / "Archive" / "versions").exists()
 
 
-def test_update_missing_file_says_use_create(alpha):
+def test_update_missing_file_says_use_add(alpha):
     with pytest.raises(AtlasError) as e:
         fileops.update("nope.md", "x", ws="alpha")
-    assert e.value.code == "file_missing" and "create" in e.value.message
+    assert e.value.code == "file_missing" and "add" in e.value.message
 
 
 def test_update_blocks_secret_and_leaves_file(alpha):
@@ -137,7 +131,7 @@ def test_two_updates_same_day_keep_both_versions(alpha):
 # ---------------------------------------------------------------- delete
 
 def test_delete_moves_file_to_archive_and_reindexes_as_past(alpha):
-    fileops.create("Notes/old.md", "- [fact] Quokka facts.\n", ws="alpha")
+    fileops.add("Notes/old.md", "- [fact] Quokka facts.\n", ws="alpha")
     r = fileops.delete("Notes/old.md", ws="alpha")
     assert r["ok"] and not (alpha / "Notes" / "old.md").exists()
     assert read(alpha / "Archive" / "deleted" / "Notes" / "old.md").startswith("- [fact] Quokka")
@@ -154,7 +148,7 @@ def test_delete_refuses_fixed_files_folders_and_archive(alpha):
 # ---------------------------------------------------------------- cli
 
 def test_cli_roundtrip(sample, capsys):
-    assert cli.main(["create", "Notes/a.md", "--text", "- [fact] Hello cli.", "--ws", "alpha", "--json"]) == 0
+    assert cli.main(["add", "Notes/a.md", "--text", "- [fact] Hello cli.", "--ws", "alpha", "--json"]) == 0
     capsys.readouterr()
     assert cli.main(["fetch", "Notes/a.md", "--ws", "alpha", "--json"]) == 0
     assert "Hello cli." in json.loads(capsys.readouterr().out)["text"]
@@ -168,12 +162,12 @@ def test_cli_roundtrip(sample, capsys):
 def test_cli_reads_content_from_stdin(sample, monkeypatch, capsys):
     import io
     monkeypatch.setattr("sys.stdin", io.StringIO("from stdin\n"))
-    assert cli.main(["create", "Notes/s.md", "--ws", "alpha"]) == 0
+    assert cli.main(["add", "Notes/s.md", "--ws", "alpha"]) == 0
     assert read(sample / "workspaces" / "alpha" / "Notes" / "s.md") == "from stdin\n"
 
 
 def test_cli_no_content_is_an_error(sample, monkeypatch, capsys):
     import io
     monkeypatch.setattr("sys.stdin", io.StringIO(""))
-    assert cli.main(["create", "Notes/e.md", "--ws", "alpha", "--json"]) == 1
+    assert cli.main(["add", "Notes/e.md", "--ws", "alpha", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "no_content"

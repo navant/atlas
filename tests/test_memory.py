@@ -83,8 +83,8 @@ def test_archive_rejects_bad_paths(ws):
 
 def test_history_lists_deletes_and_updates_newest_first(ws):
     from atlas_cli import fileops
-    fileops.create("a.md", "one", ws="alpha")
-    fileops.create("b.md", "two", ws="alpha")
+    fileops.add("a.md", "one", ws="alpha")
+    fileops.add("b.md", "two", ws="alpha")
     fileops.delete("a.md", ws="alpha")
     fileops.update("b.md", "three", ws="alpha")
     res = commands.show_history(ws="alpha", limit=1)

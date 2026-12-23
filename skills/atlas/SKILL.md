@@ -29,9 +29,9 @@ Pick once per session, then stay with it.
 Run this before anything else in a new conversation:
 
 1. Run `atlas admin status --json`.
-2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas admin setup --root <dir>`. Do not ask about workspaces, bots, or anything else yet.
+2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir>`. Do not ask about workspaces, bots, or anything else yet.
 3. Show the menu below once, in one short block, then carry on with what the user originally asked.
-4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas admin setup --root <new dir>`.
+4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas create --root <new dir>`.
 5. Ready: carry on.
 
 Menu to show once after setup:
@@ -55,12 +55,12 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 
 | The user says | You run |
 |---|---|
-| "Set up my context" | `atlas admin status --json`, then `atlas admin setup --root <dir>` |
-| "New workspace alpha" | `atlas admin workspace alpha --bot bot-alpha` (add `--type team --path <dir>` for a team workspace) |
+| "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (add `--type team --path <dir>` for a team workspace) |
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json`, then add `--past` if nothing fits |
 | "Read the plan" | `atlas fetch Notes/plan.md --ws alpha` |
-| "Start a page for X" | `atlas create Notes/x.md --text "<content>" --ws alpha` |
+| "Start a page for X" | `atlas add Notes/x.md --text "<content>" --ws alpha` (creates the file) |
 | "Change the plan" | `atlas fetch` the file, edit it, then `atlas update <path> --text "<whole new content>"`. The old version is kept. |
 | "Add this to the plan" | `atlas add <path> --text "<lines to append>"` (never rewrite a file just to add a line) |
 | "Remove that page" | `atlas delete <path> --ws alpha` (it moves to `Archive/deleted/`) |

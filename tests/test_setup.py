@@ -127,11 +127,21 @@ def test_status_reports_missing_workspace_folder(root):
 
 
 def test_cli_setup_json_and_error_exit_codes(root, capsys):
-    assert cli.main(["admin", "setup", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
+    assert cli.main(["create", "--root", str(root), "--workspace", "alpha", "--json"]) == 0
     out = json.loads(capsys.readouterr().out)
     assert out["ok"] is True and (root / "workspaces" / "alpha").exists()
-    assert cli.main(["admin", "workspace", "alpha", "--json"]) == 1
+    assert cli.main(["create", "alpha", "--json"]) == 1
     err = json.loads(capsys.readouterr().out)
     assert err == {"ok": False, "error": "workspace_exists", "message": err["message"]}
     assert cli.main(["admin", "status"]) == 0
     assert "alpha" in capsys.readouterr().out
+
+
+def test_cli_create_makes_a_workspace_and_needs_a_name(root, capsys):
+    assert cli.main(["create", "--root", str(root), "--json"]) == 0
+    capsys.readouterr()
+    assert cli.main(["create", "beta", "--json"]) == 0
+    assert (root / "workspaces" / "beta" / "memory.md").exists()
+    capsys.readouterr()
+    assert cli.main(["create", "--json"]) == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "bad_arguments"

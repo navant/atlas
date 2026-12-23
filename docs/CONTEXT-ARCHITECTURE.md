@@ -55,8 +55,8 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 
 ```powershell
 pipx install atlas-context
-atlas admin setup --root <dir>
-atlas admin workspace my-workspace
+atlas create --root <dir>
+atlas create my-workspace
 ```
 
 Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas admin dream` (by hand or on a schedule) to keep the memory in shape.
@@ -344,15 +344,14 @@ A Python package, standard library only . The CLI and the MCP server expose the 
 
 | Command | Does |
 |---|---|
-| `atlas admin setup --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
-| `atlas admin workspace <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
+| `atlas create --root <dir>` | Creates Self, writes fixed files, creates `atlas.db` |
+| `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed elements and adds it to `workspaces.json` |
 | `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
 | `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
 | `atlas search --backlinks <name>` | Everything that links to a thing |
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
-| `atlas create <path> --text <content>` | Writes a new file. Scan runs first. |
 | `atlas add <path> --text <content>` | Appends to a file (creates it if missing). Scan runs first. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
@@ -429,10 +428,10 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 ## 10. Setup steps
 
 1. Install the `atlas` package.
-2. `atlas admin setup --root <dir>`. Creates Self and `atlas.db`.
+2. `atlas create --root <dir>`. Creates Self and `atlas.db`.
 3. Edit `self\me.md` and `self\AGENTS.md`.
-4. Add a workspace: `atlas admin workspace alpha --type personal --bot bot-alpha`.
-5. Add a team workspace: `atlas admin workspace team-one --type team --path <shared dir> --members member-a,member-b`.
+4. Add a workspace: `atlas create alpha --type personal --bot bot-alpha`.
+5. Add a team workspace: `atlas create team-one --type team --path <shared dir> --members member-a,member-b`.
 6. Point each bot at its workspace: add the `atlas` MCP server with `ATLAS_WORKSPACE=alpha`.
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
@@ -682,7 +681,7 @@ allowed-tools: Bash(atlas *), Read
 
 | SKILL.md section | Content |
 |---|---|
-| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas admin setup --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
+| First run | Run `atlas admin status --json`. Not set up: ask for one folder, run `atlas create --root <dir>`, show the menu, then continue the request. Folder missing: ask for the new location. Ready: continue. |
 | Session start | `atlas fetch --ws <name>` and follow the AGENTS.md it returns |
 | Flows | remember, search, related, new workspace, secret, status, undo: each is one or two CLI calls |
 | Session end | The capture question from section 3.1: decision, correction, preference, or nothing |
@@ -703,8 +702,8 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 
 | Flow (user says) | Skill calls | Files | `atlas.db` |
 |---|---|---|---|
-| First run: "set up my context" | `atlas admin status --json`, then `atlas admin setup --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
-| "New workspace alpha" | `atlas admin workspace alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
+| First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 5 fixed items, adds to `workspaces.json` | Adds a `workspaces` row, indexes the new files |
 | Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md | Freshness check first; logs a `hits` row for each line loaded |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, ranked by match, recency and `hits`; sensitive lines left out |
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |

@@ -67,7 +67,7 @@ def test_skill_sections_present_in_order():
 def test_first_run_asks_for_exactly_one_folder():
     body = section(read(SKILL), "First run")
     assert "atlas admin status --json" in body
-    assert "atlas admin setup --root" in body
+    assert "atlas create --root" in body
     assert "one folder" in body
 
 

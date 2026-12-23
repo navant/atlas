@@ -1,4 +1,4 @@
-"""The everyday verbs: create, add, update, delete, search, fetch, archive. All work on files.
+"""The everyday verbs: create (a workspace), fetch, add, update, delete (files), search, archive.
 
 Setup, upkeep and plumbing live under `atlas admin` (see the other modules in this package).
 cli.py calls register() for top-level verbs and register_admin() for commands under `atlas admin`.
@@ -42,6 +42,17 @@ def _search(a) -> dict:
                            tag=a.tag, category=a.category, limit=a.limit)
 
 
+def _create(a) -> dict:
+    from pathlib import Path
+    if a.root:
+        names = ([a.name] if a.name else []) + a.workspace
+        return commands.setup(Path(a.root), names)
+    if not a.name:
+        raise AtlasError("bad_arguments", "Give a workspace name, or --root <dir> for first-time setup.")
+    return commands.add(a.name, a.type, a.bot, Path(a.path) if a.path else None,
+                        [m for m in a.members.split(",") if m] if a.members else None)
+
+
 def register(sub, common) -> None:
     s = sub.add_parser("fetch", parents=[common], help="read a file (no path: what a bot reads at session start)")
     s.add_argument("path", nargs="?", help="file in the workspace, for example Notes/plan.md")
@@ -49,11 +60,17 @@ def register(sub, common) -> None:
     s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
     s.set_defaults(run=lambda a: fileops.fetch(a.path, ws=a.ws, sensitive=a.sensitive))
 
-    s = sub.add_parser("create", parents=[common], help="write a new file")
-    s.add_argument("path", help="new file, for example Notes/plan.md")
-    _text_opt(s)
-    ws_opt(s)
-    s.set_defaults(run=lambda a: fileops.create(a.path, _content(a), ws=a.ws))
+    s = sub.add_parser("create", parents=[common],
+                       help="create a workspace, or with --root do first-time setup")
+    s.add_argument("name", nargs="?", help="workspace name")
+    s.add_argument("--root", help="first-time setup: folder that holds your memory (any synced folder)")
+    s.add_argument("--workspace", action="append", default=[],
+                   help="with --root: personal workspace to create too (repeatable)")
+    s.add_argument("--type", choices=["personal", "team"], default="personal")
+    s.add_argument("--bot")
+    s.add_argument("--path", help="folder for the workspace (team workspaces live on a shared drive)")
+    s.add_argument("--members", help="comma-separated member ids (team)")
+    s.set_defaults(run=_create)
 
     s = sub.add_parser("add", parents=[common], help="append to a file (creates it if missing)")
     s.add_argument("path")
@@ -96,22 +113,5 @@ def register(sub, common) -> None:
 
 
 def register_admin(admin, common) -> None:
-    from pathlib import Path
-
-    s = admin.add_parser("setup", parents=[common], help="first-time setup: Self, the index, optional workspaces")
-    s.add_argument("--root", required=True, help="folder that holds your memory (any synced folder)")
-    s.add_argument("--workspace", action="append", default=[], help="personal workspace to create (repeatable)")
-    s.set_defaults(run=lambda a: commands.setup(Path(a.root), a.workspace))
-
-    s = admin.add_parser("workspace", parents=[common], help="create a workspace")
-    s.add_argument("name")
-    s.add_argument("--type", choices=["personal", "team"], default="personal")
-    s.add_argument("--bot")
-    s.add_argument("--path", help="folder for the workspace (team workspaces live on a shared drive)")
-    s.add_argument("--members", help="comma-separated member ids (team)")
-    s.set_defaults(run=lambda a: commands.add(
-        a.name, a.type, a.bot, Path(a.path) if a.path else None,
-        [m for m in a.members.split(",") if m] if a.members else None))
-
     s = admin.add_parser("status", parents=[common], help="show workspaces, sizes, and problems")
     s.set_defaults(run=lambda a: commands.status())

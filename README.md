@@ -8,25 +8,25 @@ You decide what is worth remembering. Atlas keeps it tidy, and nothing old is ev
 
 ```
 pipx install atlas-context
-atlas admin setup --root <dir>
-atlas admin workspace my-workspace
+atlas create --root <dir>
+atlas create my-workspace
 ```
 
-`atlas admin setup` asks for one folder (any synced folder works) and creates your personal area. `atlas admin workspace <name>` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
+`atlas create --root` asks for one folder (any synced folder works) and creates your personal area. `atlas create <name>` creates a workspace, usually one per AI assistant or project. Then work as usual, and search with `atlas search "..."` or just ask your AI.
 
 ## Commands
 
 | Command | What it does |
 |---|---|
 | `atlas fetch [<file>]` | Read a file. With no file: what an AI reads at the start of a session |
-| `atlas create <file>` | Write a new file |
+| `atlas create <name>` | Create a workspace (`--root <dir>` the first time) |
 | `atlas add <file>` | Append to a file |
 | `atlas update <file>` | Replace a file, the old version is kept |
 | `atlas delete <file>` | Move a file to the archive |
 | `atlas search <text>` | Search memory (`--past` includes old files; `--tags`, `--history`, `--backlinks`, `--related` for the rest) |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server for other AI tools |
-| `atlas admin ...` | Upkeep and plumbing: `setup`, `workspace`, `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
+| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
 
 File content comes from `--text` or stdin. If the Obsidian CLI is installed, the skill uses it for reading and writing notes and falls back to `atlas` when it is not. Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
 

@@ -18,10 +18,10 @@ def test_new_user_flow(tmp_path):
         assert (p.returncode == 0) == ok, p.stdout + p.stderr
         return json.loads(p.stdout)
 
-    assert atlas("admin", "setup", "--root", str(root), "--workspace", "alpha")["ok"]
+    assert atlas("create", "--root", str(root), "--workspace", "alpha")["ok"]
     assert (home / "atlas.db").exists() and not list(root.rglob("atlas.db"))
 
-    assert atlas("create", "Notes/plan.md", "--text", "- [decision] Pick option B", "--ws", "alpha")["status"] == "created"
+    assert atlas("add", "Notes/plan.md", "--text", "- [decision] Pick option B", "--ws", "alpha")["status"] == "created"
     [hit] = atlas("search", "option B", "--ws", "alpha")["hits"]
     assert hit["category"] == "decision"
 

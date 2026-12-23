@@ -79,19 +79,19 @@ def test_search_schema_has_optional_text_and_boolean_flags_and_integer_limit():
 
 
 def test_setup_schema_workspace_is_array():
-    s = tool("atlas_admin_setup")["inputSchema"]
+    s = tool("atlas_create")["inputSchema"]
     assert s["properties"]["workspace"] == {"type": "array", "items": {"type": "string"},
                                             "description": s["properties"]["workspace"]["description"]}
-    assert s["required"] == ["root"]
-    assert tool("atlas_admin_workspace")["inputSchema"]["properties"]["type"]["enum"] == ["personal", "team"]
+    assert s.get("required", []) == []
+    assert s["properties"]["type"]["enum"] == ["personal", "team"]
 
 
 def test_build_argv_maps_types_and_repeats():
     assert mcp_server.build_argv(tool("atlas_search"), {
         "text": "option B", "past": True, "sensitive": False, "limit": 5, "ws": "alpha"}) == [
         "search", "option B", "--ws=alpha", "--past", "--limit=5"]
-    assert mcp_server.build_argv(tool("atlas_admin_setup"), {"root": "/x y", "workspace": ["a", "b"]}) == [
-        "admin", "setup", "--root=/x y", "--workspace=a", "--workspace=b"]
+    assert mcp_server.build_argv(tool("atlas_create"), {"root": "/x y", "workspace": ["a", "b"]}) == [
+        "create", "--root=/x y", "--workspace=a", "--workspace=b"]
     assert mcp_server.build_argv(tool("atlas_admin_status"), {}) == ["admin", "status"]
     # a positional that looks like a flag must not be parsed as one
     argv = mcp_server.build_argv(tool("atlas_add"), {"path": "a.md", "text": "--src oops", "ws": "alpha"})
@@ -138,7 +138,7 @@ def test_call_tool_domain_error_is_iserror_and_server_continues(sample):
 def test_call_tool_bad_arguments(sample):
     res, body = call("atlas_search", {"bogus": 1})
     assert res["isError"] is True and body["error"] == "bad_arguments"
-    res, body = call("atlas_admin_workspace", {"name": "x", "type": "galaxy"})
+    res, body = call("atlas_create", {"name": "x", "type": "galaxy"})
     assert res["isError"] is True and body["error"] == "bad_arguments"
     res, body = call("atlas_nonexistent", {})
     assert res["isError"] is True and body["error"] == "unknown_tool"

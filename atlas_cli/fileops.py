@@ -1,4 +1,4 @@
-"""File-level operations: fetch (read), create, add (append), update (overwrite), delete.
+"""File-level operations: fetch (read), add (append, creates the file if missing), update (overwrite), delete.
 
 Every write is scanned first: a secret blocks it, a sensitive line gets [sensitive].
 Nothing is lost: update keeps the old version and delete moves the file, both under Archive.
@@ -65,17 +65,6 @@ def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = F
     return {"ok": True, "path": str(p), "text": text, "message": text}
 
 
-def create(path: str, text: str | None, *, ws: str | None = None) -> dict:
-    root, target = _target(ws)
-    p, rel = _resolve(target, path, writing=True)
-    if p.exists():
-        raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use update to replace it or add to append.")
-    body = _ready(_body(text), target)
-    files.write_text(p, body)
-    commands._reindex(root, p)
-    return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
-
-
 def add(path: str, text: str | None, *, ws: str | None = None) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
@@ -96,7 +85,7 @@ def update(path: str, text: str | None, *, ws: str | None = None) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
-        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
+        raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use add to make it.")
     body = _ready(_body(text), target)
     old, nl = files.read_text(p)
     if old == body:
