@@ -40,7 +40,7 @@ team folders on shared drives
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="images/visibility-dark.svg">
-  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and Skills from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="images/visibility-light.svg" width="100%">
+  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and the AI Toolkit from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="images/visibility-light.svg" width="100%">
 </picture>
 
 ### A day with Atlas
@@ -54,9 +54,9 @@ team folders on shared drives
 
 | Level | What it is for | Who sees it |
 |---|---|---|
-| **Self** | You: your profile (`me.md`), your rules for every AI (`AGENTS.md`), your own memory | Only you. Workspaces read `me.md`, `AGENTS.md` and `Skills\` from it, never your `memory.md`. |
+| **Self** | You: your profile (`me.md`), your rules for every AI (`AGENTS.md`), your own memory | Only you. Workspaces read `me.md`, `AGENTS.md` and `AI-Toolkit\` from it, never your `memory.md`. |
 | **Personal workspace** | One area of work, usually one per AI assistant or project | You and that workspace's AI. It also sees your `me.md`. |
-| **Team workspace** | Shared work, in a folder on a shared drive | Every member's AI. It sees only itself plus your `AGENTS.md` and `Skills\`. Never your `me.md` or `memory.md`. |
+| **Team workspace** | Shared work, in a folder on a shared drive | Every member's AI. It sees only itself plus your `AGENTS.md` and `AI-Toolkit\`. Never your `me.md` or `memory.md`. |
 
 Visibility only goes downward. Nothing from Self or a personal workspace is ever written into a team workspace.
 
@@ -106,11 +106,11 @@ My Memory\
 +-- templates\                 memory.md, project.md, area.md, person.md
 +-- self\
 |   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
-|   +-- Projects\  Areas\  Resources\  Skills\
+|   +-- Projects\  Areas\  Resources\  AI-Toolkit\
 |   +-- Archive\history.md
 +-- workspaces\alpha\
     +-- AGENTS.md  CLAUDE.md  memory.md
-    +-- Projects\  Areas\  Resources\  Skills\
+    +-- Projects\  Areas\  Resources\  AI-Toolkit\
     +-- Archive\history.md
 ```
 
@@ -120,7 +120,7 @@ My Memory\
 | `AGENTS.md` | Rules for the AI working in that level. `CLAUDE.md` just points to it. |
 | `me.md` | Facts about you. Only in Self. |
 | `Projects\` `Areas\` `Resources\` | Your own notes, organized however you like. Projects end, areas are ongoing, resources are reference material. |
-| `Skills\<name>\SKILL.md` | Step-by-step methods for repeated tasks. Skills in Self are visible to every workspace. |
+| `AI-Toolkit\<kind>\<name>\` | Skills, rules, hooks and evals shared between AI tools, one subfolder per tool convention. Self's are visible to every workspace. See section 16. |
 | `Archive\` | Finished folders, old versions (`versions\`), deleted files (`deleted\`) and `history.md`. Managed by Atlas. |
 | `.atlas\` | Atlas's own lock file. Leave it alone. |
 
@@ -128,7 +128,7 @@ My Memory\
 
 ```json
 {
-  "folders": ["Projects", "Areas", "Resources", "Archive", "Skills"],
+  "folders": ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"],
   "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
   "self": {"sensitive_words": []},
   "workspaces": [
@@ -398,7 +398,32 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 
 Every command takes `--json`. Every file command takes `--ws <name>`.
 
-## 16. Troubleshooting
+## 16. AI Toolkit: share skills, rules, hooks and evals
+
+Every AI tool keeps its own setup: Claude Code has skills and hooks, Codex has `AGENTS.md` and skills, Cursor has `.cursor\rules`. The AI Toolkit is one place for all of them, so something you build in one tool can be used in another.
+
+```
+self\AI-Toolkit\
++-- skills\pdf-report\
+|   +-- toolkit.json      what it is, which tool it came from, which versions exist
+|   +-- claude-code\      the version you registered
+|   +-- codex\            added later by migrate
++-- rules\  hooks\  evals\  other\
+```
+
+Five commands, each also an MCP tool your AI calls for you:
+
+| Command | What it does |
+|---|---|
+| `atlas ai discover` | Lists what each AI tool on this machine has, with an id and a status: `new`, `registered` or `changed`. Add `--from <project>` to look in a project folder too |
+| `atlas ai register <id or path> --kind skills` | Copies one item in. Markdown gets the full secret check; scripts and data files only known key formats; binary files are refused |
+| `atlas ai list` | What is in the toolkit |
+| `atlas ai migrate <name> --to codex` | Hands your AI the item and both tools' conventions so it can convert it. `--from <tool>` picks the version to convert from. With no name: every item that has no Codex version yet |
+| `atlas ai install <name> --tool codex` | Hands your AI that tool's version and where it goes. A hook shows the exact command first |
+
+Your AI asks before each register and each install. Atlas itself only reads and writes inside your memory folder. Upgrading from a version with `Skills\` folders: `atlas admin move-skills` shows the plan, `--apply` moves them into `AI-Toolkit\skills\<name>\generic\`, and `--undo` moves them back.
+
+## 17. Troubleshooting
 
 | Problem | Fix |
 |---|---|
@@ -412,7 +437,7 @@ Every command takes `--json`. Every file command takes `--ws <name>`.
 | `atlas.db` is broken or deleted | Nothing is lost. The next command rebuilds it. |
 | A cleanup removed something | `atlas admin undo <date>`, or look in `Archive\history.md` |
 
-## 17. Not in this version
+## 18. Not in this version
 
 - Storing secrets (keychain or encrypted references). Keep secrets in your password manager.
 - An AI step inside dreaming that merges or rewrites lines. Dreaming is plain scripts only.

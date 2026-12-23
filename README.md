@@ -166,7 +166,7 @@ A workspace sees itself and your `me.md`, never another workspace. A team worksp
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/visibility-dark.svg">
-  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and Skills from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="docs/images/visibility-light.svg" width="100%">
+  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and the AI Toolkit from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="docs/images/visibility-light.svg" width="100%">
 </picture>
 
 **A day with Atlas**
@@ -195,6 +195,19 @@ What happens:
 - **Nothing starts empty.** After creating a workspace, your AI asks what it is for and whether a folder holds notes for it, drafts its rules and starting memory, and saves only after you say yes.
 - **Personal by default, team only when asked.** Notes about a client go to its personal workspace. They go to the paired team workspace only when you say "tell the team" or "share with the team".
 - **The team guard is in the code,** so it holds for every tool: a line about pay, health, HR, legal matters, money (fees, budgets, amounts), contact details or your own sensitive words is not written to a team workspace unless you say "share it anyway" (`--share`).
+
+## AI Toolkit: share skills between AI tools
+
+Each AI tool keeps its own skills, rules, hooks and evals. The AI Toolkit is one folder, `AI-Toolkit/`, that every tool can add to and pick from. Each item keeps one version per tool convention, because a Claude skill, a Codex skill and a Cursor rule are written differently.
+
+| Say | What happens |
+|---|---|
+| "atlas register my skills" | Your AI lists what it has (`atlas ai discover`), shows you each item, and saves the ones you say yes to (`atlas ai register`) |
+| "atlas what's in my AI toolkit" | `atlas ai list` |
+| "atlas migrate pdf-report to Codex" | Your AI converts it using both tools' conventions (`atlas ai migrate`), shows you the result, and saves it on a yes |
+| "atlas install pdf-report" | Your AI gets its own version (`atlas ai install`), shows you every file and where it goes, and writes it on a yes. For a hook it shows the exact command first |
+
+Atlas never writes into another tool's folders, and a file holding a key or token is refused. Already have a `Skills/` folder from an earlier version? `atlas admin move-skills` shows the move, and `--apply` does it.
 
 ## Routines you can set up
 
@@ -462,7 +475,7 @@ Content comes from `--text` or standard input. `--ws <name>` picks a workspace. 
 My Memory/                    your folder, can be synced
 ├── atlas.json                the one settings file
 ├── templates/                memory, project, area, person
-├── self/                     you: AGENTS.md, me.md, memory.md, Skills/, Archive/
+├── self/                     you: AGENTS.md, me.md, memory.md, AI-Toolkit/, Archive/
 └── workspaces/alpha/         AGENTS.md, memory.md, Projects/, Areas/, Resources/, Archive/
                               plus anything you add: Clippings/, Daily Notes/ ...
 

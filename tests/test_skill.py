@@ -12,7 +12,7 @@ COMMANDS = SKILL_DIR / "references" / "commands.md"
 TRIGGERS = ["set up my context", "set up atlas", "new workspace", "remember that", "record decision",
             "what do we know about", "search atlas", "what is related to", "atlas status",
             "undo last cleanup"]
-SECTIONS = ["Which tool", "First run", "Session start", "Flows", "Session end", "Reading connectors (ingestion)", "Rules", "Gotchas"]
+SECTIONS = ["Which tool", "First run", "Session start", "Flows", "AI Toolkit", "Session end", "Reading connectors (ingestion)", "Rules", "Gotchas"]
 
 
 def read(p):
