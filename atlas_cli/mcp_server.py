@@ -88,19 +88,10 @@ def _leaf_spec(path: tuple[str, ...], parser: argparse.ArgumentParser, help_text
     }
 
 
-def _secret_gated(path: tuple[str, ...]) -> bool:
-    """Reading, writing or removing secrets over MCP is off unless the user opts in with ATLAS_MCP_SECRETS=1.
-
-    Otherwise a prompt injection in any connector item could make the model read out a secret.
-    """
-    return (path[:2] == ("admin", "secret") and path[2:] in (("get",), ("set",), ("rm",))
-            and not os.environ.get("ATLAS_MCP_SECRETS"))
-
-
 def _walk(parser: argparse.ArgumentParser, path: tuple[str, ...], help_text: str | None, out: list[dict]) -> None:
     sub = _subparsers_action(parser)
     if sub is None:
-        if path and path not in SKIP_TOOLS and not _secret_gated(path):
+        if path and path not in SKIP_TOOLS:
             out.append(_leaf_spec(path, parser, help_text))
         return
     helps = {a.dest: a.help for a in sub._choices_actions}

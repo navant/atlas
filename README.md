@@ -27,7 +27,7 @@ atlas create my-workspace
 | `atlas delete <text>` | Move a line to history |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server for other AI tools |
-| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `secret`, `seen`, `record` |
+| `atlas admin ...` | Upkeep and plumbing: `dream`, `undo`, `index`, `status`, `scan`, `seen`, `record` |
 
 Everything else lives under `atlas admin`. The full list is in `skills/atlas/references/commands.md`. Add `--json` to any command for structured output.
 
@@ -56,11 +56,11 @@ This repository is also a Claude plugin that bundles the Atlas skill and the MCP
 ## Where your data lives
 
 - Your memory is Markdown files in the folder you chose. You can open them in any editor or in Obsidian.
-- The search index, `atlas.db`, lives in your local app data folder. It is never synced and holds no secrets. Delete it and Atlas rebuilds it from your files, only slower.
+- The search index, `atlas.db`, lives in your local app data folder. It is never synced. Delete it and Atlas rebuilds it from your files, only slower.
 
 ## Privacy
 
-- Secrets (API keys, tokens, passwords) are never written to your Markdown files. They go to your operating system keychain, and the files hold only a reference such as `secret:my-token`.
+- Secrets (API keys, tokens, passwords) are never written to your Markdown files. Atlas blocks a write that contains one, and `atlas admin scan` reports any already in your files. Keep them in your password manager.
 - Sensitive content (pay, health, personal details) can be written but is tagged `[sensitive]`. It is left out of normal search and of what an AI loads at the start of a session.
 
 ## Development

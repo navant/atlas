@@ -12,7 +12,7 @@ def test_setup_creates_self_layout_and_db(root, atlas_env):
     res = commands.setup(root)
     s = root / "self"
     for rel in ["workspaces.json", "AGENTS.md", "me.md", "memory.md", "CLAUDE.md",
-                "Archive/history.md", ".atlas/ledger", ".atlas/secrets"]:
+                "Archive/history.md", ".atlas/ledger"]:
         assert (s / rel).exists(), rel
     assert (atlas_env / "atlas.db").exists()
     assert not list(root.rglob("atlas.db"))

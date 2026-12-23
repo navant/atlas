@@ -157,7 +157,7 @@ def test_check_write_blocks_and_never_echoes_secret():
         scan.check_write("- the password=" + "hunter2")
     assert e.value.code == "secret_detected"
     assert "hunter2" not in e.value.message and "hunter2" not in str(e.value)
-    assert "atlas admin secret set" in e.value.message and "secret:<name>" in e.value.message
+    assert "password manager" in e.value.message
     assert "password_assign" in e.value.message
 
 
@@ -221,13 +221,12 @@ def test_replace_blocks_secret_in_new_line(ws):
 # ---------------------------------------------------------------- scan_tree
 
 import os
-import sys
 
-from atlas_cli import cli, config, secrets
+from atlas_cli import cli, config
 
 
 @pytest.fixture
-def two(root, memory_secrets):
+def two(root):
     commands.setup(root, ["alpha", "beta"])
     for n in ("alpha", "beta"):
         p = root / "workspaces" / n / "workspace.json"
@@ -246,74 +245,21 @@ def put(root, rel, text, newline="\n"):
 ALPHA_MEM = "workspaces/alpha/memory.md"
 
 
-def test_scan_tree_moves_secret_and_rewrites_line(two):
+def test_scan_tree_reports_secret_and_leaves_file_alone(two):
     p = put(two, ALPHA_MEM, f"# m\n\n- [fact] the aws key is {AWS} for now\n")
+    before = p.read_bytes()
     r = scan.scan_tree(ws="alpha")
-    text = p.read_text(encoding="utf-8")
-    assert AWS not in text and "- [fact] the aws key is secret:auto-0001 for now" in text
-    assert secrets.get_secret("auto-0001", ws="alpha")["value"] == AWS
+    assert p.read_bytes() == before
     [s] = r["secrets"]
-    assert s["kind"] == "key_prefix" and s["name"] == "auto-0001" and s["line_no"] == 3
-    assert s["file"].endswith("memory.md")
+    assert s["kind"] == "key_prefix" and s["line_no"] == 3 and s["file"].endswith("memory.md")
     assert AWS not in json.dumps(r) and AWS not in r["message"]
 
 
-def test_scan_tree_second_run_is_a_noop_and_reuses_secret(two):
-    p = put(two, ALPHA_MEM, f"- [fact] one {AWS}\n")
-    q = put(two, "workspaces/alpha/notes.md", f"- [fact] again {AWS}\n")
-    scan.scan_tree(ws="alpha")
-    before = (p.read_bytes(), q.read_bytes())
-    assert b"secret:auto-0001" in before[0] and b"secret:auto-0001" in before[1]
+def test_scan_tree_multiline_private_key_is_one_finding(two):
+    put(two, ALPHA_MEM, f"- [fact] intro\n{PEM}\n- [fact] after\n")
     r = scan.scan_tree(ws="alpha")
-    assert r["secrets"] == [] and (p.read_bytes(), q.read_bytes()) == before
-    assert secrets.list_secrets(ws="alpha")["names"] == ["auto-0001"]
-
-
-def test_scan_tree_connection_string_is_stable_after_fix(two):
-    p = put(two, ALPHA_MEM, f"- [fact] db {CONN}\n")
-    scan.scan_tree(ws="alpha")
-    once = p.read_bytes()
-    assert b"pa55w0rdfake" not in once
-    assert scan.scan_tree(ws="alpha")["secrets"] == [] and p.read_bytes() == once
-
-
-def test_scan_tree_multiline_private_key(two):
-    p = put(two, ALPHA_MEM, f"- [fact] intro\n{PEM}\n- [fact] after\n")
-    scan.scan_tree(ws="alpha")
-    text = p.read_text(encoding="utf-8")
-    assert "MIIFAKE" not in text and "secret:auto-0001" in text and "- [fact] after" in text
-    assert secrets.get_secret("auto-0001", ws="alpha")["value"] == PEM
-
-
-def test_scan_tree_store_failure_leaves_file_untouched(two, monkeypatch):
-    p = put(two, ALPHA_MEM, f"- [fact] key {AWS}\n")
-    before = p.read_bytes()
-
-    def boom(self, scope, name, value):
-        raise AtlasError("keychain_error", "no keychain today")
-
-    monkeypatch.setattr(secrets.MemoryBackend, "put", boom)
-    r = scan.scan_tree(ws="alpha")
-    assert p.read_bytes() == before
-    [err] = r["errors"]
-    assert err["file"].endswith("memory.md") and "no keychain today" in err["error"]
-    assert AWS not in json.dumps(r)
-
-
-def test_scan_tree_never_writes_value_to_history_or_db(two):
-    h = put(two, "workspaces/alpha/Archive/history.md",
-            f"---\ntitle: h\ntype: history\n---\n- 2026-12-01 to 2026-12-02 | memory.md | key {AWS} | replaced by user\n")
-    put(two, ALPHA_MEM, f"- [fact] key {SLACK}\n")
-    scan.scan_tree()
-    assert AWS.encode() not in h.read_bytes() and b"secret:auto-" in h.read_bytes()
-    for dirpath, _d, fns in os.walk(config.local_dir()):
-        for fn in fns:
-            blob = open(os.path.join(dirpath, fn), "rb").read()
-            assert AWS.encode() not in blob and SLACK.encode() not in blob, fn
-    for dirpath, _d, fns in os.walk(two):
-        for fn in fns:
-            blob = open(os.path.join(dirpath, fn), "rb").read()
-            assert AWS.encode() not in blob and SLACK.encode() not in blob, fn
+    assert [s["kind"] for s in r["secrets"]] == ["private_key"]
+    assert "MIIFAKE" not in json.dumps(r)
 
 
 def test_scan_tree_adds_sensitive_tag_once(two):
@@ -342,51 +288,37 @@ def test_scan_tree_dry_run_changes_nothing(two):
     before = p.read_bytes()
     r = scan.scan_tree(ws="alpha", fix=False)
     assert p.read_bytes() == before
-    assert r["secrets"][0]["name"] is None and len(r["tagged"]) == 1
-    assert secrets.list_secrets(ws="alpha")["names"] == []
+    assert len(r["secrets"]) == 1 and len(r["tagged"]) == 1
     assert AWS not in json.dumps(r)
 
 
 def test_scan_tree_keeps_crlf(two):
-    p = put(two, ALPHA_MEM, f"# m\n\n- [fact] key {AWS}\n- [fact] salary x\n", newline="\r\n")
+    p = put(two, ALPHA_MEM, "# m\n\n- [fact] salary x\n- [fact] y\n", newline="\r\n")
     scan.scan_tree(ws="alpha")
     data = p.read_bytes()
-    assert data.count(b"\r\n") == data.count(b"\n") and b"secret:auto-0001" in data
+    assert data.count(b"\r\n") == data.count(b"\n") and b"[sensitive]" in data
 
 
 def test_scan_tree_skips_atlas_dir_and_reports_non_utf8(two):
     inner = put(two, "workspaces/alpha/.atlas/ledger/x.md", f"- key {AWS}\n")
     bad = two / "workspaces" / "alpha" / "bad.md"
     bad.write_bytes(b"- caf\xe9 broken\n")
-    ib, bb = inner.read_bytes(), bad.read_bytes()
     r = scan.scan_tree(ws="alpha")
-    assert inner.read_bytes() == ib and bad.read_bytes() == bb
     assert [e["file"].endswith("bad.md") for e in r["errors"]] == [True]
     assert r["secrets"] == []
 
 
-def test_scan_tree_skips_big_files(two):
+def test_scan_tree_reports_big_files_as_skipped(two):
     big = two / "workspaces" / "alpha" / "big.md"
-    big.write_bytes(b"- x\n" * (1_300_000))  # over 5 MB
+    big.write_bytes(b"- x\n" * 1_400_000)  # over 5 MB
     r = scan.scan_tree(ws="alpha")
-    assert r["errors"] == []
+    assert any("big.md" in e["file"] and "over 5 MB" in e["error"] for e in r["errors"])
 
 
-def test_scan_tree_clean_sample_workspace_reports_nothing(sample, memory_secrets):
+def test_scan_tree_clean_sample_workspace_reports_nothing(sample):
     r = scan.scan_tree()
     assert r["secrets"] == [] and r["tagged"] == [] and r["errors"] == []
     assert r["files_scanned"] >= 6
-
-
-def test_scan_tree_scopes_secret_to_its_workspace(two):
-    put(two, ALPHA_MEM, f"- [fact] a {AWS}\n")
-    put(two, "self/memory.md", f"- [fact] s {SLACK}\n")
-    r = scan.scan_tree()
-    assert len(r["secrets"]) == 2
-    assert secrets.get_secret("auto-0001", ws="alpha")["value"] == AWS
-    assert secrets.get_secret("auto-0001")["value"] == SLACK
-    with pytest.raises(AtlasError):
-        secrets.get_secret("auto-0001", ws="beta")
 
 
 def test_scan_tree_unknown_workspace_errors(two):
@@ -396,10 +328,25 @@ def test_scan_tree_unknown_workspace_errors(two):
 
 
 def test_scan_tree_reindexes_touched_files(two):
-    put(two, ALPHA_MEM, f"- [fact] zebra key {AWS}\n")
+    put(two, ALPHA_MEM, "- [fact] zebra salary\n")
     scan.scan_tree(ws="alpha")
-    hits = commands.search("zebra", ws="alpha")["hits"]
-    assert len(hits) == 1 and "secret:auto-0001" in hits[0]["raw"] and AWS not in hits[0]["raw"]
+    hits = commands.search("zebra", ws="alpha", sensitive=True)["hits"]
+    assert len(hits) == 1 and "[sensitive]" in hits[0]["raw"]
+
+
+def test_scan_tree_does_not_overwrite_a_file_edited_while_scanning(two, monkeypatch):
+    p = put(two, ALPHA_MEM, "- [fact] salary x\n")
+    real = scan.add_sensitive_tag
+
+    def racing(text):
+        with open(p, "a", encoding="utf-8") as f:
+            f.write("- written by someone else meanwhile\n")
+        return real(text)
+
+    monkeypatch.setattr(scan, "add_sensitive_tag", racing)
+    r = scan.scan_tree(ws="alpha")
+    assert "written by someone else meanwhile" in p.read_text(encoding="utf-8")
+    assert any("changed" in e["error"] for e in r["errors"])
 
 
 def test_cli_scan_json_has_no_values(two, capsys):
@@ -415,4 +362,3 @@ def test_cli_scan_json_has_no_values(two, capsys):
 def test_scan_tree_fresh_setup_templates_are_clean(two):
     r = scan.scan_tree()
     assert r["secrets"] == [] and r["tagged"] == [] and r["errors"] == []
-    assert scan.find_secrets("- Use `atlas secret set` and write `secret:<name>`.") == []

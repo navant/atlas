@@ -11,7 +11,7 @@ COMMANDS = SKILL_DIR / "references" / "commands.md"
 
 TRIGGERS = ["set up my context", "set up atlas", "new workspace", "remember that", "record decision",
             "what do we know about", "search atlas", "what is related to", "atlas status",
-            "store this secret", "undo last cleanup"]
+            "undo last cleanup"]
 SECTIONS = ["First run", "Session start", "Flows", "Session end", "Rules", "Gotchas"]
 
 
@@ -82,7 +82,7 @@ def test_session_start_and_end_follow_the_spec():
 
 def test_rules_cover_memory_bar_connector_first_and_ledger():
     rules = section(read(SKILL), "Rules")
-    for fragment in ("7 days", "90 days", "atlas admin seen", "atlas admin record", "secret:<name>", "atlas.db"):
+    for fragment in ("7 days", "90 days", "atlas admin seen", "atlas admin record", "atlas.db"):
         assert fragment in rules, fragment
 
 
@@ -108,9 +108,7 @@ def test_commands_md_mentions_mcp_tool_names():
 def test_commands_md_lists_admin_and_search_modes():
     text = read(COMMANDS)
     for fragment in ("atlas admin seen", "atlas admin record", "atlas search --tags", "atlas search --backlinks",
-                     "atlas search --related", "atlas search --history", "atlas admin secret set",
-                     "atlas admin secret get", "atlas admin secret list", "atlas admin secret rm",
-                     "atlas admin secret rekey", "atlas admin scan", "atlas admin dream", "atlas admin undo",
+                     "atlas search --related", "atlas search --history", "atlas admin scan", "atlas admin dream", "atlas admin undo",
                      "atlas admin index"):
         assert fragment in text, fragment
     assert "(planned)" not in text
@@ -118,7 +116,7 @@ def test_commands_md_lists_admin_and_search_modes():
 
 def test_formats_md_covers_formats():
     text = read(FORMATS)
-    for fragment in ("(src: ", "[[", "## Relations", "aliases", "#budget", "mail:", "[sensitive]", "secret:"):
+    for fragment in ("(src: ", "[[", "## Relations", "aliases", "#budget", "mail:", "[sensitive]"):
         assert fragment in text, fragment
 
 
@@ -169,7 +167,7 @@ def test_plugin_version_matches_package_version():
 def test_readme_mentions_install_setup_add_and_mcp():
     text = read(README)
     for fragment in ("pipx install atlas-context", "atlas create", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
-                     "mcpServers", ".claude-plugin", "atlas.db", "keychain", "[sensitive]", "pytest"):
+                     "mcpServers", ".claude-plugin", "atlas.db", "password manager", "[sensitive]", "pytest"):
         assert fragment in text, fragment
 
 

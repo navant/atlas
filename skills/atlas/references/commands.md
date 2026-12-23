@@ -32,16 +32,9 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 | `atlas admin undo <date>` | Restores lines dreaming moved to history on that date (YYYY-MM-DD) | `atlas_admin_undo` |
 | `atlas admin index [--force]` | Refreshes the local search index | `atlas_admin_index` |
 | `atlas admin status` | Workspaces, sizes, problems | `atlas_admin_status` |
-| `atlas admin scan [--dry-run]` | Moves secrets to the keychain and tags sensitive lines in existing files | `atlas_admin_scan` |
+| `atlas admin scan [--dry-run]` | Reports secrets in existing files (never changes or prints them) and tags sensitive lines | `atlas_admin_scan` |
 | `atlas admin seen <ref>` | Was this connector item already read: unread, changed, or read with summary | `atlas_admin_seen` |
 | `atlas admin record <ref> --summary "<one line>"` | Records that an item was read, with a one-line summary | `atlas_admin_record` |
-| `atlas admin secret set <name> [--value <v>]` | Stores a secret in the OS keychain (team workspaces use `age`). Over MCP pass `value`. | `atlas_admin_secret_set` |
-| `atlas admin secret get <name>` | Returns a secret at run time. Never write it to a file. | `atlas_admin_secret_get` |
-| `atlas admin secret list` | Lists secret names (never values) | `atlas_admin_secret_list` |
-| `atlas admin secret rm <name>` | Removes a secret | `atlas_admin_secret_rm` |
-| `atlas admin secret rekey` | Re-encrypts team secrets after a member change | `atlas_admin_secret_rekey` |
-
-Over MCP, `atlas_admin_secret_get`, `_set` and `_rm` are hidden unless the user sets `ATLAS_MCP_SECRETS=1` for the server, so a prompt injection in a connector item cannot read out secrets. `atlas_admin_secret_list` is always available. A value sent through MCP passes through the model, so prefer the user's own terminal for `secret set`.
 
 ## Errors
 

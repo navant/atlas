@@ -4,7 +4,7 @@ description: >
   Context engine. Shared long-term memory for all AI tools, in local Markdown with a
   SQLite index. Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
-  "what is related to", "atlas status", "store this secret", "undo last cleanup".
+  "what is related to", "atlas status", "undo last cleanup".
 allowed-tools: Bash(atlas *), Read
 ---
 
@@ -30,7 +30,6 @@ Menu to show once after setup:
 - Find something: "what do we know about ..."
 - See connections: "what is related to ..."
 - Add a workspace: "new workspace <name>"
-- Store a secret: "store this secret"
 - Check health: "atlas status"
 - Undo a cleanup: "undo last cleanup"
 
@@ -54,7 +53,6 @@ Each flow is one or two CLI calls. Add `--ws <name>` when the work belongs to on
 | A newer source changes a fact | `atlas update "<old text>" "<new line>" --src <ref> --ws alpha` |
 | "Forget that" | `atlas delete "<text that identifies one line>" --ws alpha` |
 | "Record decision X" | `atlas add "[decision] X ..." --src <ref> --ws alpha` |
-| "Store this secret" | Ask for a short name. Tell the user to run `atlas admin secret set <name>` in their own terminal (it prompts for the value). Never ask them to paste the value into chat, and never pass it with `--value`. Put only `secret:<name>` in memory. |
 | "Atlas status" | `atlas admin status --json` and report workspaces, sizes, problems |
 | "Undo last cleanup" | `atlas admin undo <date>` (the date of the dreaming run to reverse) |
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
@@ -83,7 +81,7 @@ Store the lesson, never the emotion. A rule or preference that replaces an older
 - **The memory bar.** Write a line only if a decision was made, or a fact will matter in a month and is not quick to find in a connector, or the user says "remember this". Otherwise write nothing. No daily notes, no page per thing.
 - **Connector first.** Memory supplements mail, chat, meetings, files, tickets and calendar. Before you answer about a date or a status from a memory line older than 7 days, check the live connector. The limit is 90 days for roles and people. If the connector disagrees, the connector wins: run `atlas update` with the new fact and its source.
 - **Ledger.** Before you read a connector item, run `atlas admin seen <ref> --json`. If it was read and is unchanged, use the stored summary and skip the read. After you read an item, run `atlas admin record <ref> --summary "<one line>"`. Refs look like `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`.
-- **Never write secrets.** API keys, tokens, passwords, private keys, connection strings, card numbers and government IDs never go into any file or any command argument that writes memory. Store them with `atlas admin secret set <name>` and write only `secret:<name>`. If `atlas add` blocks a write, follow its message.
+- **Never write secrets.** API keys, tokens, passwords, private keys, connection strings, card numbers and government IDs never go into any file or any command argument that writes memory. Atlas blocks a write that holds one. If `atlas add` blocks a write, do not retry with the value changed. Tell the user to keep it in their password manager and write what it is for instead (for example "the ticket system token lives in the password manager").
 - **Sensitive content.** Pay, health, personal contact details, HR, legal and confidential figures may be written, but carry the `[sensitive]` tag. Never copy them into Self or into a team workspace.
 - **Always give a source.** Pass `--src <ref>` on `add` and `update` whenever you have one.
 - **Links and tags.** Add `#tags` and `[[Links]]` that fit, as in `references/formats.md`. A link does not need a page.

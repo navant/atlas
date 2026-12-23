@@ -127,7 +127,7 @@ def sample(root):
         p.parent.mkdir(parents=True, exist_ok=True)
         p.write_text(text, encoding="utf-8")
 
-    w("self/AGENTS.md", "# Rules for every bot\n\n- Never write secrets. Use `atlas secret set`.\n")
+    w("self/AGENTS.md", "# Rules for every bot\n\n- Never write secrets.\n")
     w("self/me.md", SPEC_ME)
     w("self/memory.md", "# Self memory\n\n- [fact] Zebra project is confidential to Self.\n")
     w("workspaces/alpha/AGENTS.md", "# Rules for this bot\n\n- Short answers.\n")
@@ -141,14 +141,3 @@ def sample(root):
     config.save_workspaces(root, [config.Workspace("alpha", "personal", root / "workspaces" / "alpha", "bot-alpha")])
     config.write_config({"root": str(root)})
     return root
-
-
-@pytest.fixture
-def memory_secrets(monkeypatch):
-    """Use the in-process secret backend and start with it empty."""
-    from atlas_cli import secrets
-
-    monkeypatch.setenv("ATLAS_SECRET_BACKEND", "memory")
-    secrets._MEMORY.clear()
-    yield secrets._MEMORY
-    secrets._MEMORY.clear()

@@ -205,7 +205,7 @@ def check_write(text: str, target_dir: Path | None = None) -> str:
         raise AtlasError(
             "secret_detected",
             f"This text looks like it contains a secret ({kinds}). Nothing was written. "
-            "Store it with: atlas admin secret set <name>, then write secret:<name> instead.")
+            "Remove it and keep the value in your password manager.")
     if "[sensitive]" not in text and find_sensitive(text, sensitive_words(target_dir)):
         return add_sensitive_tag(text)
     return text
@@ -248,8 +248,12 @@ def _rel(root: Path, p: Path) -> str:
 
 
 def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
-    """Find secrets and sensitive lines in every Markdown file. The result never holds a secret value."""
-    from atlas_cli import config, db, files, secrets
+    """Report secrets and tag sensitive lines in every Markdown file.
+
+    A secret is only reported (file, line, kind), never changed and never echoed: remove it by hand and
+    keep the value in a password manager. Sensitive lines get a [sensitive] tag unless fix is False.
+    """
+    from atlas_cli import config, db, files
 
     root = config.get_root()
     out_secrets: list[dict] = []
@@ -257,7 +261,6 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
     errors: list[dict] = []
     touched: list[Path] = []
     scanned = 0
-    autos: dict[str, dict[str, str]] = {}
     for name, base in _units(root, ws):
         if not Path(base).exists():
             continue
@@ -266,6 +269,7 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
             rel = _rel(root, path)
             try:
                 if path.stat().st_size > MAX_FILE_BYTES:
+                    errors.append({"file": rel, "error": "skipped, file is over 5 MB"})
                     continue
                 text, newline = files.read_text(path)
             except AtlasError as e:
@@ -275,67 +279,35 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
                 errors.append({"file": rel, "error": f"{type(e).__name__}"})
                 continue
             scanned += 1
+            for f in find_secrets(text):
+                out_secrets.append({"file": rel, "line_no": text.count("\n", 0, f.start) + 1, "kind": f.kind})
+            if not words:
+                continue
             lines = text.split("\n")
             meta, _ = files.split_front_matter(text)
-            file_sensitive = str(meta.get("sensitive")).lower() in ("true", "yes", "on")
+            if str(meta.get("sensitive")).lower() in ("true", "yes", "on"):
+                continue
             fm = files.fm_end(lines)
-            starts = [0]
-            for ln in lines[:-1]:
-                starts.append(starts[-1] + len(ln) + 1)
-
-            file_secrets: list[dict] = []
-            new_text = text
-            findings = find_secrets(text)
-            try:
-                if findings and fix:
-                    replacements = []
-                    known = autos.get(name)
-                    if known is None:
-                        known = autos[name] = secrets.auto_values(ws=name)
-                    for f in findings:
-                        value = text[f.start:f.end]
-                        ref = known.get(value)
-                        if ref is None:
-                            ref = secrets.store_auto(value, ws=name)
-                            known[value] = ref
-                        replacements.append((f, ref))
-                        file_secrets.append({"file": rel, "line_no": text.count("\n", 0, f.start) + 1,
-                                             "kind": f.kind, "name": ref})
-                    for f, ref in reversed(replacements):
-                        new_text = new_text[:f.start] + f"secret:{ref}" + new_text[f.end:]
-                else:
-                    file_secrets = [{"file": rel, "line_no": text.count("\n", 0, f.start) + 1,
-                                     "kind": f.kind, "name": None} for f in findings]
-            except AtlasError as e:
-                errors.append({"file": rel, "error": e.message})
-                continue  # nothing was written to this file
-
-            file_tagged: list[dict] = []
-            new_lines = new_text.split("\n")
-            fm_new = files.fm_end(new_lines)
-            if words and not file_sensitive:
-                for i, ln in enumerate(new_lines):
-                    if i < fm_new or not _BULLET.match(ln) or "[sensitive]" in ln:
-                        continue
-                    hit = find_sensitive(ln, words)
-                    if hit:
-                        file_tagged.append({"file": rel, "line_no": i + 1, "words": hit})
-                        if fix:
-                            new_lines[i] = add_sensitive_tag(ln)
-                new_text = "\n".join(new_lines)
-
-            if fix and new_text != text:
+            new_lines = list(lines)
+            for i, ln in enumerate(lines):
+                if i < fm or not _BULLET.match(ln) or "[sensitive]" in ln:
+                    continue
+                hit = find_sensitive(ln, words)
+                if hit:
+                    out_tagged.append({"file": rel, "line_no": i + 1, "words": hit})
+                    if fix:
+                        new_lines[i] = add_sensitive_tag(ln)
+            if fix and new_lines != lines:
                 try:
                     now_text = files.read_text(path)[0]
                 except (AtlasError, OSError):
                     now_text = None
-                if now_text != text:  # someone edited it while we worked: keep their edit, scan again later
+                if now_text != text:  # edited while we worked: keep their edit
                     errors.append({"file": rel, "error": "file changed while scanning, nothing written. Run the scan again."})
+                    out_tagged[:] = [t for t in out_tagged if t["file"] != rel]
                     continue
-                files.write_text(path, new_text, newline)
+                files.write_text(path, "\n".join(new_lines), newline)
                 touched.append(path)
-            out_secrets += file_secrets
-            out_tagged += file_tagged
 
     if touched:
         conn = db.connect()
@@ -345,11 +317,13 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
         finally:
             conn.close()
 
-    verb = "Found" if not fix else "Fixed"
-    msg = [f"Scanned {scanned} files. {verb}: {len(out_secrets)} secrets, {len(out_tagged)} sensitive lines tagged"
+    msg = [f"Scanned {scanned} files. Found {len(out_secrets)} secrets (not changed), "
+           f"{'would tag' if not fix else 'tagged'} {len(out_tagged)} sensitive lines"
            + (" (dry run, nothing changed)." if not fix else ".")
-           + (f" {len(errors)} files could not be scanned." if errors else "")]
-    msg += [f"{s['file']}:{s['line_no']} {s['kind']}" + (f" -> secret:{s['name']}" if s["name"] else "") for s in out_secrets]
+           + (f" {len(errors)} files had problems." if errors else "")]
+    if out_secrets:
+        msg.append("Remove each secret from its file and keep the value in your password manager:")
+    msg += [f"{s['file']}:{s['line_no']} {s['kind']}" for s in out_secrets]
     msg += [f"{t['file']}:{t['line_no']} sensitive ({', '.join(t['words'])})" for t in out_tagged]
     msg += [f"{e['file']}: {e['error']}" for e in errors]
     return {"ok": True, "message": "\n".join(msg), "files_scanned": scanned,

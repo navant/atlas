@@ -10,7 +10,7 @@ from atlas_cli.errors import AtlasError
 
 
 @pytest.fixture
-def alpha(sample, memory_secrets):
+def alpha(sample):
     return sample / "workspaces" / "alpha"
 
 
@@ -49,7 +49,7 @@ def test_dead_lock_is_taken_over(alpha):
     assert not (alpha / ".atlas" / "lock").exists()
 
 
-def test_team_dream_runner_other_member_skips(sample, tmp_path, memory_secrets):
+def test_team_dream_runner_other_member_skips(sample, tmp_path):
     from atlas_cli import commands
     team = tmp_path / "shared"
     commands.add("team-one", "team", None, team, ["ann"])
@@ -62,13 +62,14 @@ def test_team_dream_runner_other_member_skips(sample, tmp_path, memory_secrets):
 
 # ---------------------------------------------------------------- scan step
 
-def test_scan_runs_inside_dream(alpha):
+def test_scan_runs_inside_dream_and_reports_without_changing(alpha):
     key = "AKIA" + "ABCDEFGHIJKLMNOP"
     with open(alpha / "memory.md", "a", encoding="utf-8") as f:
         f.write(f"- [fact] cloud key {key}\n")
-    dream.dream(ws="alpha")
-    assert key not in read(alpha / "memory.md")
-    assert "secret:auto-" in read(alpha / "memory.md")
+    res = dream.dream(ws="alpha")
+    assert res["units"]["alpha"]["counts"]["secrets"] == 1
+    assert key not in res["message"]
+    assert key in read(alpha / "memory.md")
 
 
 # ---------------------------------------------------------------- clean

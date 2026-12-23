@@ -4,7 +4,7 @@ import os
 
 import pytest
 
-from atlas_cli import commands, ledger, mcp_server, scan, secrets
+from atlas_cli import commands, ledger, scan
 from atlas_cli.errors import AtlasError
 
 PW = "hunter2" + "Xq9"
@@ -17,7 +17,7 @@ GRAPH_ID = "AAMkADk0ZWYwNjFmLTAxNDQtNDk3Ny1iZWJkLTQ1MjYzMTAwYjQ2ZgBGAAAAAAC"
 
 
 @pytest.fixture
-def alpha(sample, memory_secrets):
+def alpha(sample):
     return sample / "workspaces" / "alpha"
 
 
@@ -119,71 +119,26 @@ def test_keyed_secret_still_found_inside_src_tail():
 
 # ---------------------------------------------------------------- important 6: spans keep the label
 
-def test_scan_replaces_only_the_value(alpha):
-    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-        f.write(f"- api_key={AWS_SECRET}\n- db password={PW}Legacy\n")
-    scan.scan_tree(ws="alpha")
-    text = read(alpha / "memory.md")
-    assert "api_key=secret:auto-" in text and "db password=secret:auto-" in text
-    assert AWS_SECRET not in text and PW not in text
+
 
 
 # ---------------------------------------------------------------- important 7: concurrent edit
 
-def test_scan_does_not_overwrite_a_file_edited_while_scanning(alpha, monkeypatch):
-    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-        f.write(f"- cloud key AKIA{'ABCDEFGHIJKLMNOP'}\n")
-    real = secrets.store_auto
 
-    def racing(value, ws=None):
-        name = real(value, ws=ws)
-        with open(alpha / "memory.md", "a", encoding="utf-8") as f:
-            f.write("- written by someone else meanwhile\n")
-        return name
-
-    monkeypatch.setattr(secrets, "store_auto", racing)
-    res = scan.scan_tree(ws="alpha")
-    assert "written by someone else meanwhile" in read(alpha / "memory.md")
-    assert any("changed" in e["error"] for e in res["errors"])
 
 
 # ---------------------------------------------------------------- important 8: store_auto never overwrites
 
-def test_store_auto_never_overwrites_an_existing_name(sample, memory_secrets, monkeypatch):
-    memory_secrets[("self", "auto-0001")] = "first-value"
-    monkeypatch.setattr(secrets.MemoryBackend, "names", lambda self, scope: [])
-    name = secrets.store_auto("second-value", ws=None)
-    assert name != "auto-0001"
-    assert memory_secrets[("self", "auto-0001")] == "first-value"
+
 
 
 # ---------------------------------------------------------------- important 11 and 12: MCP
 
-def test_mcp_option_values_starting_with_dash_are_passed(monkeypatch):
-    monkeypatch.setenv("ATLAS_MCP_SECRETS", "1")
-    tool = next(t for t in mcp_server.build_tools() if t["name"] == "atlas_admin_secret_set")
-    argv = mcp_server.build_argv(tool, {"name": "x", "value": "-abcDEF123"})
-    assert "--value=-abcDEF123" in argv
 
 
-def test_mcp_hides_secret_read_write_tools_by_default(monkeypatch):
-    monkeypatch.delenv("ATLAS_MCP_SECRETS", raising=False)
-    names = {t["name"] for t in mcp_server.build_tools()}
-    assert {"atlas_admin_secret_get", "atlas_admin_secret_set", "atlas_admin_secret_rm"}.isdisjoint(names)
-    assert "atlas_admin_secret_list" in names
-    monkeypatch.setenv("ATLAS_MCP_SECRETS", "1")
-    assert "atlas_admin_secret_get" in {t["name"] for t in mcp_server.build_tools()}
+
+
 
 
 # ---------------------------------------------------------------- important 9: Windows blob size
 
-@pytest.mark.skipif(os.name != "nt" or not os.environ.get("ATLAS_TEST_REAL_KEYCHAIN"), reason="real Windows keychain only")
-def test_windows_stores_a_2048_bit_pem_sized_value(monkeypatch):
-    monkeypatch.delenv("ATLAS_SECRET_BACKEND", raising=False)
-    be = secrets.WindowsBackend()
-    value = "x" * 1750
-    be.put("atlas-test-scope", "pem", value)
-    try:
-        assert be.get("atlas-test-scope", "pem") == value
-    finally:
-        be.delete("atlas-test-scope", "pem")

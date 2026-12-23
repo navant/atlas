@@ -84,5 +84,5 @@ A workspace may link to `[[me]]` in Self. It never links to another workspace. A
 
 ## Privacy
 
-- A secret is never written. Memory holds only `secret:<name>`, for example `Ticket system access: secret:ticket-token`. Store the value with `atlas admin secret set <name>`.
+- A secret is never written. Atlas blocks a write that holds one. Say where it lives instead, for example `Ticket system token: in the password manager`.
 - A sensitive line carries `[sensitive]`. It is not loaded at session start and is found only by `atlas search --sensitive` on the local machine. It keeps the tag in history.

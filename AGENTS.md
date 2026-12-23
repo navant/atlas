@@ -21,19 +21,19 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 3. Remember only key facts and decisions. No daily capture, no page per thing.
 4. Nothing old is deleted. Replaced or removed lines go to `Archive\history.md` first.
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
-6. Secrets are never written to Markdown, ledger, history or `atlas.db`. Markdown holds only `secret:<name>`. Sensitive content is tagged `[sensitive]`.
+6. Secrets are never written to Markdown, ledger, history or `atlas.db`. v1 has no secret store: Atlas blocks a write that holds one and `atlas admin scan` only reports. Keys live in the user's password manager. Sensitive content is tagged `[sensitive]`.
 7. Obsidian is optional. Everything works without it.
 8. Every file carries links and tags. Links resolve by `title` or `aliases`, never by path.
 
 ## Build rules
 
-- Python, standard library only. The `age` binary is optional (team secrets).
+- Python, standard library only.
 - Cross-platform: Windows, macOS, Linux. No shell scripts. Start subprocesses with `sys.executable`. No hardcoded system paths (`/tmp`, `/usr`, `C:\...`).
 - Package name `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
 - The CLI has seven everyday verbs (`create`, `add`, `update`, `delete`, `search`, `fetch`, `archive`). Do not add more top-level commands: new operations become flags or go under `atlas admin`.
 - CLI and MCP server expose the same operations and call the same functions. Never fork logic between them.
 - CLI output: short JSON with `--json` (file, line, text, source, date, links), plain text otherwise.
-- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `secrets.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
+- Target layout (spec 13.1): `atlas_cli/` with `errors.py`, `config.py`, `files.py`, `scan.py`, `db.py`, `commands.py`, `cli.py` (milestone 1), later `ledger.py`, `dream.py`, `consolidate.py`, `mcp_server.py`. Templates live in `atlas_cli/templates/`. Plus `skills/atlas/` (SKILL.md under 250 lines, `references/formats.md`, `references/commands.md`), `tests/`, `.claude-plugin/plugin.json`, `.mcp.json`, `pyproject.toml`.
 
 ## Data model invariants
 
@@ -70,7 +70,7 @@ Consolidate guards (all must hold, else discard the run and leave files untouche
 - Every removed or rewritten line goes to `history.md` first.
 - Never remove more than 25 percent of any file in one run.
 - Never add facts that are not in a file or ledger summary.
-- Never touch `AGENTS.md`, `[sensitive]` lines, or `secret:` references.
+- Never touch `AGENTS.md` or `[sensitive]` lines.
 - Never copy across levels.
 
 ## Build order
@@ -80,7 +80,7 @@ Each phase ships something usable with its own tests (spec 13.4).
 1. Core files: `create`, `add`, `update`, `delete`, `fetch`, `search`, `archive`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
 3. Ledger: `seen`, `record`.
-4. Secrets: `secret`, `scan`, write blocking, sensitive tags. No test secret pattern may reach a file or the db.
+4. Secrets: `scan` (report only), write blocking, sensitive tags. No test secret pattern may reach a file or the db. No keychain, no `age`, no secret store in v1.
 5. Dreaming: steps 1 to 6 and 8, `undo`.
 6. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
 7. Consolidate: optional AI step with all guards.
@@ -92,7 +92,7 @@ Do not start a phase before the previous one passes its tests.
 - Unit tests per module against temporary folders.
 - Golden fixture: the sample records in spec section 11.
 - Guard tests: consolidate never exceeds 25 percent removal, never touches sensitive lines, never loses a line without a `history.md` entry.
-- Secret tests: known key, token, JWT, private key and Luhn-valid card patterns must be blocked or moved to the keychain.
+- Secret tests: known key, token, JWT, private key and Luhn-valid card patterns must be blocked on write and reported by `admin scan`.
 - Skill evals: trigger phrases fire the skill, unrelated requests do not, first run asks for exactly one path.
 - CI on Windows, macOS and Linux.
 
@@ -109,4 +109,4 @@ Do not start a phase before the previous one passes its tests.
 - Confirm workspace bots read `self\me.md` (assumed yes, `me.md` only, via `reads_self`).
 - Vector search later: local embedding model only, extra column in `atlas.db`, same files.
 - Relation words start free. Add a suggested list to the template `AGENTS.md` if they drift.
-- Known gaps from the milestone 2 review, not fixed yet: macOS keychain passes the value on argv and may corrupt multi-line values (untested, no Mac); a PEM over 2560 bytes (4096-bit RSA) still cannot be stored on Windows; `atlas admin scan` does not clean ledger `.jsonl` files; `secret:<name>` is trusted without checking the name; large files over 5 MB are skipped by scan without a report; `secret set` overwrites without saying so.
+- Secret storage (OS keychain, `age` for team workspaces, `secret:<name>` references) is deferred past v1. If it returns, start from the git history before the commit that removed `atlas_cli/secrets.py`.

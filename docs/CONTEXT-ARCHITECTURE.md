@@ -276,17 +276,12 @@ Archive is never loaded at session start and is skipped by default search. It is
 
 | Class | Examples | Rule |
 |---|---|---|
-| **Secret** | API keys, tokens, passwords, private keys, connection strings, card numbers, government IDs | Never written to any Markdown file, ledger, history or `atlas.db`. Stored encrypted. Markdown holds only a reference: `secret:<name>`. |
+| **Secret** | API keys, tokens, passwords, private keys, connection strings, card numbers, government IDs | Never written to any Markdown file, ledger, history or `atlas.db`. Atlas blocks the write. Keep the value in your password manager and write where it lives instead. |
 | **Sensitive** | Compensation, health, personal contact details, HR, legal, confidential figures | Allowed in Markdown, but tagged `[sensitive]`. Restricted as below. |
 
-### 6.2 Where secrets are stored
+### 6.2 No secret store in v1
 
-| Scope | Store | Encryption |
-|---|---|---|
-| Personal (Self and personal workspaces) | OS keychain: Windows Credential Manager, macOS Keychain, Linux Secret Service | Done by the OS, tied to your login |
-| Team workspace | `.atlas\secrets\<name>.age` on the shared drive | `age` encryption to each member's public key, listed in `workspace.json`. Removing a member means re-encrypting. |
-
-Commands: `atlas admin secret set <name>`, `atlas admin secret get <name>`, `atlas admin secret list`, `atlas admin secret rm <name>`. A bot that needs the value calls `atlas admin secret get` at run time; the value is never written into a file or a log.
+Atlas v1 does not store secrets. There is no keychain, no `age` encryption and no `atlas admin secret` command. A secret is blocked on write and reported by `atlas admin scan`. Storing secrets (OS keychain for personal scopes, `age` for team workspaces, `secret:<name>` references) is a later version.
 
 ### 6.3 Detection: `atlas admin scan`
 
@@ -300,8 +295,8 @@ Runs on every write (`remember`, `replace`, `record`) and during dreaming over a
 
 | Found on | Secret | Sensitive |
 |---|---|---|
-| Write | **Blocked.** The write fails: store it with `atlas admin secret set`, then write `secret:<name>`. | Written, tag `[sensitive]` added automatically. |
-| Scan during dreaming | Value moved into the keychain under a generated name (`secret:auto-0001`), line rewritten to use the reference. Never copied to `history.md`. Noted in the log. | Missing tag added. |
+| Write | **Blocked.** The write fails. Keep the value in your password manager. | Written, tag `[sensitive]` added automatically. |
+| Scan during dreaming | **Reported** in the log (file, line, kind), never changed and never printed. You remove it by hand. | Missing tag added. |
 
 ### 6.4 What `[sensitive]` changes
 
@@ -345,7 +340,7 @@ One file per machine. Indexes Self plus every workspace in `self\workspaces.json
 
 ## 8. The `atlas` plugin
 
-A Python package, standard library only (plus the optional `age` binary for team secrets). The CLI and the MCP server expose the same operations.
+A Python package, standard library only . The CLI and the MCP server expose the same operations.
 
 | Command | Does |
 |---|---|
@@ -361,7 +356,6 @@ A Python package, standard library only (plus the optional `age` binary for team
 | `atlas delete <text>` | Moves a line to `history.md` |
 | `atlas admin seen <ref>` / `atlas admin record <ref> --summary` | Ledger check and write |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
-| `atlas admin secret set\|get\|list\|rm <name>` | Encrypted secret store |
 | `atlas admin scan` | Finds and fixes secrets and sensitive content |
 | `atlas admin index` | Reindexes changed files |
 | `atlas admin dream [--ws <name>] [--no-consolidate] [--dry-run]` | Runs every dreaming step (section 9) |
@@ -378,7 +372,7 @@ A Python package, standard library only (plus the optional `age` binary for team
 |---|---|---|
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
-| 3 | **Scan** | Secrets moved to the keychain, sensitive tags added (section 6.3) |
+| 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
 | 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, moves ledger rows older than 180 days to `Archive\ledger-<year>.jsonl` |
 | 4b | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
 | 5 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
@@ -490,7 +484,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 - Check the connector before answering about any date or status older than 7 days, or any line tagged [recheck].
 - Run `atlas admin seen` before reading a connector item and `atlas admin record` after.
 - Write a memory line only for a decision, a fact that matters in a month, or "remember this".
-- Never write secrets. Use `atlas admin secret set` and write `secret:<name>`.
+- Never write secrets. Keep them in your password manager.
 - Never copy anything from Self or a personal workspace into a team workspace.
 - Short answers.
 ```
@@ -632,7 +626,7 @@ type: history
 1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
 2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas admin seen mail:M009` says not read. It reads the message, finds the new date, runs `atlas update` (old line to `history.md`), then `atlas admin record`.
 3. 10:05 another tool reads a chat thread. `atlas admin seen` says bot-alpha already read it with no decision. It uses the summary and skips the read.
-4. 11:00 you paste a token and say "remember this". `atlas add` blocks it and the bot runs `atlas admin secret set ticket-token`. me.md gets `secret:ticket-token`.
+4. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
 5. Later, `atlas admin dream` runs (by hand or from your schedule). It indexes, scans, cleans, tags stale lines, and consolidates. Memory is shorter, nothing is lost, and nothing waits for you.
 
 ---
@@ -660,7 +654,7 @@ atlas-plugin\
 |   +-- links.py                      [[links]], #tags, relations, related, backlinks
 |   +-- search.py                     the four-step search order
 |   +-- ledger.py                     seen, record
-|   +-- secrets.py  scan.py           keychain and age, pattern and entropy checks
+|   +-- secrets.py  scan.py           pattern and entropy checks
 |   +-- dream.py  consolidate.py      dreaming steps, guards, undo
 |   +-- mcp_server.py                 MCP over stdio, calls the same functions as the CLI
 +-- templates\                        AGENTS.md, me.md, memory.md, workspace.json, brief.md
@@ -716,7 +710,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Newer source changes a fact | `atlas update "<old>" "<new>" --src <ref>` | Old line to `history.md`, new line written | Old row set to `state = past`, new row added |
 | Before reading a connector item | `atlas admin seen <ref> --json` | None | Lookup in `ledger`: unread, changed, or read with summary |
 | After reading it | `atlas admin record <ref> --summary "..."` | Line appended to `.atlas\ledger\<person>.jsonl` | `ledger` row added or updated |
-| User pastes a token | `atlas admin secret set <name>` | Only `secret:<name>` in the file | Nothing stored; the value goes to the keychain |
+| User pastes a token | `atlas add` (blocked) | Nothing written | Nothing stored |
 | Session end, correction found | `atlas add "Never ..." --file AGENTS.md` | Rule added; any replaced rule to `history.md` | `lines` row with category `rule` |
 | "Atlas status" | `atlas admin status --json` | None | Reads `workspaces`, `files` and the last dreaming run |
 | "Undo last cleanup" | `atlas admin undo <date>` | Lines restored from `history.md` | Affected rows reindexed |
@@ -732,7 +726,7 @@ The MCP server exposes the same operations as tools (`atlas_search`, `atlas_reme
 | Old lines | `Archive\history.md` | `lines` with `state = past` |
 | Connector reads | `.atlas\ledger\<person>.jsonl` | `ledger` |
 | Usage | Not in files | `hits` only (lost on rebuild, which is fine) |
-| Secrets | OS keychain or `.age` files | Never |
+| Secrets | Not stored in v1 | Never |
 
 ### 13.4 Build order
 
