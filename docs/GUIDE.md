@@ -29,6 +29,27 @@ team folders on shared drives
 - **The index keeps itself current.** Setup indexes everything. Every Atlas write reindexes that file. Every search first checks which files changed (modified time and size) and reindexes only those, so edits made in Obsidian or any editor are picked up. You can also run `atlas admin index` yourself or on a schedule (see section 11). `admin` is only a group name for upkeep commands, not a permission.
 - **Every Markdown file is indexed**, with or without front matter, tags or links. Headings, bullet lines and plain prose are all searchable. Tags, links and categories just make search sharper.
 
+### Inside Atlas
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
+  <img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="images/architecture-light.svg" width="100%">
+</picture>
+
+### Who sees what
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/visibility-dark.svg">
+  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and Skills from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="images/visibility-light.svg" width="100%">
+</picture>
+
+### A day with Atlas
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/day-dark.svg">
+  <img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="images/day-light.svg" width="100%">
+</picture>
+
 ### Three levels
 
 | Level | What it is for | Who sees it |
