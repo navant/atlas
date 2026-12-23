@@ -1,0 +1,100 @@
+[
+  {
+    "id": "claude-code",
+    "tool": "Claude Code",
+    "skills": {"paths": ["~/.claude/skills/*/SKILL.md", ".claude/skills/*/SKILL.md"],
+               "convention": "One folder per skill under ~/.claude/skills/ (or .claude/skills/ in a project). SKILL.md starts with YAML front matter holding name and description, then the instructions. Scripts and reference files sit beside SKILL.md."},
+    "rules": {"paths": ["~/.claude/CLAUDE.md", "CLAUDE.md", ".claude/rules/*.md"],
+              "convention": "Plain Markdown. ~/.claude/CLAUDE.md applies everywhere, CLAUDE.md in a project applies there. A line @path imports another file."},
+    "hooks": {"file": "~/.claude/settings.json", "shape": "claude-settings",
+              "convention": "In settings.json: hooks.<Event> is a list of {matcher, hooks: [{type: \"command\", command}]}. Events: PreToolUse, PostToolUse, UserPromptSubmit, Notification, Stop, SubagentStop, SessionStart, SessionEnd, PreCompact. matcher is a tool name pattern for tool events. The command gets the event as JSON on stdin; exit code 2 blocks."},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": ["~/.claude/agents/*.md", "~/.claude/commands/*.md"],
+              "convention": "Subagents: ~/.claude/agents/<name>.md with front matter name, description, tools. Slash commands: ~/.claude/commands/<name>.md, the body is the prompt."}
+  },
+  {
+    "id": "codex",
+    "tool": "OpenAI Codex",
+    "skills": {"paths": ["~/.codex/skills/*/SKILL.md", ".codex/skills/*/SKILL.md"],
+               "convention": "One folder per skill under ~/.codex/skills/. SKILL.md with front matter name and description, then the instructions. Extra files sit beside it."},
+    "rules": {"paths": ["~/.codex/AGENTS.md", "AGENTS.md"],
+              "convention": "Plain Markdown in AGENTS.md. ~/.codex/AGENTS.md applies everywhere, AGENTS.md in a project applies there."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": ["~/.codex/prompts/*.md"],
+              "convention": "Custom prompts: ~/.codex/prompts/<name>.md, run as /<name>."}
+  },
+  {
+    "id": "gemini-cli",
+    "tool": "Gemini CLI",
+    "skills": {"paths": ["~/.gemini/extensions/*/gemini-extension.json"],
+               "convention": "Extensions: one folder per extension under ~/.gemini/extensions/, with gemini-extension.json (name, version, contextFileName, mcpServers) and a GEMINI.md context file."},
+    "rules": {"paths": ["~/.gemini/GEMINI.md", "GEMINI.md"],
+              "convention": "Plain Markdown in GEMINI.md. ~/.gemini/GEMINI.md applies everywhere, GEMINI.md in a project applies there. @file imports another file."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": ["~/.gemini/commands/*.toml"],
+              "convention": "Custom commands: ~/.gemini/commands/<name>.toml with description and prompt keys."}
+  },
+  {
+    "id": "grok",
+    "tool": "Grok",
+    "skills": {"paths": [], "convention": "Plain Markdown instructions with a short name and description at the top. Grok reads them through MCP or pasted context."},
+    "rules": {"paths": [], "convention": "Plain Markdown, one rule per bullet."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": [], "convention": ""}
+  },
+  {
+    "id": "cursor",
+    "tool": "Cursor",
+    "skills": {"paths": [], "convention": "No skills format. Turn a skill into a rule under .cursor/rules/."},
+    "rules": {"paths": [".cursor/rules/*.mdc", ".cursor/rules/*.md", ".cursorrules"],
+              "convention": "Project rules: .cursor/rules/<name>.mdc with front matter description, globs, alwaysApply, then Markdown. .cursorrules is the older single-file form."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": [], "convention": ""}
+  },
+  {
+    "id": "windsurf",
+    "tool": "Windsurf",
+    "skills": {"paths": [], "convention": "No skills format. Turn a skill into a rule or a workflow."},
+    "rules": {"paths": ["~/.codeium/windsurf/memories/global_rules.md", ".windsurf/rules/*.md", ".windsurfrules"],
+              "convention": "Global rules in ~/.codeium/windsurf/memories/global_rules.md. Project rules in .windsurf/rules/<name>.md with front matter trigger. Plain Markdown."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": [".windsurf/workflows/*.md"],
+              "convention": "Workflows: .windsurf/workflows/<name>.md, run as /<name>."}
+  },
+  {
+    "id": "copilot",
+    "tool": "GitHub Copilot",
+    "skills": {"paths": [], "convention": "No skills format. Turn a skill into a prompt file under .github/prompts/."},
+    "rules": {"paths": [".github/copilot-instructions.md", ".github/instructions/*.instructions.md"],
+              "convention": "Repository instructions in .github/copilot-instructions.md. Scoped ones in .github/instructions/<name>.instructions.md with front matter applyTo."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": [".github/prompts/*.prompt.md"],
+              "convention": "Prompt files: .github/prompts/<name>.prompt.md with optional front matter mode and description."}
+  },
+  {
+    "id": "opencode",
+    "tool": "opencode",
+    "skills": {"paths": [], "convention": "No skills format. Turn a skill into an agent under ~/.config/opencode/agent/."},
+    "rules": {"paths": ["~/.config/opencode/AGENTS.md", "AGENTS.md"],
+              "convention": "Plain Markdown in AGENTS.md, global in ~/.config/opencode/AGENTS.md."},
+    "hooks": {"convention": ""},
+    "evals": {"paths": [], "convention": ""},
+    "other": {"paths": ["~/.config/opencode/agent/*.md"],
+              "convention": "Agents: ~/.config/opencode/agent/<name>.md with front matter description and mode, then the prompt."}
+  },
+  {
+    "id": "generic",
+    "tool": "Any tool",
+    "skills": {"paths": [], "convention": "A folder with SKILL.md: front matter name and description, then step-by-step instructions."},
+    "rules": {"paths": [], "convention": "Plain Markdown, one rule per bullet."},
+    "hooks": {"convention": "hook.md says when it runs (event), what it matches, and the exact command."},
+    "evals": {"paths": [], "convention": "Test cases as Markdown or JSON: input, expected behaviour."},
+    "other": {"paths": [], "convention": ""}
+  }
+]

@@ -20,7 +20,7 @@ where = ["skills/atlas/scripts"]
 include = ["atlas_cli*"]
 
 [tool.setuptools.package-data]
-atlas_cli = ["templates/*.md", "templates/notes/*.md"]
+atlas_cli = ["templates/*.md", "templates/*.json", "templates/notes/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
