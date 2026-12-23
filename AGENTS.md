@@ -10,7 +10,7 @@ This is a standalone project. It has no dependency on, and no shared code or dat
 
 ## Repo status
 
-Milestones 1 and 2 done, plus dreaming (`atlas admin dream`, `undo`, `index`). Everyday commands are seven: `create` (a workspace, a folder ending in `/`, a file ending in `.md`, or first-time setup with `--root`), then file-level `fetch`, `add` (append to an existing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. Plan: [docs/plans/phase-1-core-files.md](docs/plans/phase-1-core-files.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
+Built: files, index, search, secrets check, dreaming (`atlas admin dream`, `undo`), skill, MCP server and plugin. Everyday commands are seven: `create` (a workspace, a folder ending in `/`, a file ending in `.md`, or first-time setup with `--root`), then file-level `fetch`, `add` (append to an existing file), `update` (overwrite, old version kept), `delete` (to Archive), `search`, `archive`. Choosing Obsidian CLI over `atlas` is the skill's job, not the code's. Everything else lives under `atlas admin`. User guide: [docs/GUIDE.md](docs/GUIDE.md). Spec: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md) and its HTML copy.
 
 Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/python -m pytest` (Windows) or `.venv/bin/python -m pytest`. Config files are JSON: `config.json` (machine, local app data) and `atlas.json` (memory root). Team workspaces also keep a `workspace.json`. Test hooks: `ATLAS_HOME` (local data dir), `ATLAS_TODAY` (date), `ATLAS_WORKSPACE` (default workspace).
 
@@ -71,10 +71,9 @@ Each phase ships something usable with its own tests (spec 13.4).
 
 1. Core files: `fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`, file-walk search.
 2. Index and links: `atlas.db`, freshness, FTS5, tags, links, `related`, `backlinks`, full search order. Search under 100 ms on 5,000 files.
-3. (Ledger: removed.)
-4. Secrets: `scan` (report only), write blocking, sensitive tags. No test secret pattern may reach a file or the db. No keychain, no `age`, no secret store in v1.
-5. Dreaming: all steps, `undo`.
-6. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
+3. Secrets: `scan` (report only), write blocking, sensitive tags. No test secret pattern may reach a file or the db. No keychain, no `age`, no secret store in v1.
+4. Dreaming: all steps, `undo`.
+5. Skill and MCP: SKILL.md, references, MCP server, plugin manifest.
 
 Do not start a phase before the previous one passes its tests.
 

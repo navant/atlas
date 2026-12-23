@@ -190,3 +190,10 @@ def test_second_run_is_stable(alpha):
     snap = {p: read(p) for p in alpha.rglob("*.md")}
     dream.dream(ws="alpha")
     assert {p: read(p) for p in alpha.rglob("*.md")} == snap
+
+
+def test_fresh_setup_needs_no_front_matter_fixes(root):
+    from atlas_cli import memory
+    memory.setup(root, ["alpha"])
+    res = dream.dream(dry_run=True)
+    assert all(u["counts"].get("front_matter_added", 0) == 0 for u in res["units"].values()), res["units"]

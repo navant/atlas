@@ -1,0 +1,238 @@
+"""The `atlas` command line: seven everyday verbs plus `atlas admin ...`. Same functions as the MCP server."""
+from __future__ import annotations
+
+from pathlib import Path
+import argparse
+import json
+import sys
+
+from atlas_cli import __version__, config, dream, index, memory, scan
+from atlas_cli.config import AtlasError
+
+
+def ws_opt(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--ws", help="workspace name (default: ATLAS_WORKSPACE, else Self)")
+
+
+# ================================================================ core
+
+def _content(a) -> str | None:
+    """--text, else whatever is piped on stdin."""
+    if a.text is not None:
+        return a.text
+    try:
+        if sys.stdin is not None and not sys.stdin.isatty():
+            return sys.stdin.read()
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def _text_opt(p) -> None:
+    p.add_argument("--text", help="the file content (otherwise read from stdin)")
+
+
+def _search(a) -> dict:
+    modes = [m for m in ("tags", "history", "backlinks", "related") if getattr(a, m)]
+    if len(modes) > 1:
+        raise AtlasError("bad_arguments", f"Pick one of --{' --'.join(modes)}.")
+    if a.tags:
+        return memory.tags(ws=a.ws)
+    if a.history:
+        return memory.show_history(ws=a.ws, limit=a.limit)
+    if a.backlinks:
+        return memory.backlinks(a.backlinks, ws=a.ws, past=a.past, sensitive=a.sensitive)
+    if a.related:
+        return memory.related(a.related, depth=a.depth, relation=a.relation, ws=a.ws,
+                             past=a.past, sensitive=a.sensitive)
+    return memory.search(a.text, ws=a.ws, past=a.past, sensitive=a.sensitive,
+                           tag=a.tag, category=a.category, limit=a.limit)
+
+
+def _create(a) -> dict:
+    from pathlib import Path
+    if a.root:
+        names = ([a.name] if a.name else []) + a.workspace
+        return memory.setup(Path(a.root), names)
+    target = (a.name or "").strip()
+    if not target:
+        raise AtlasError("bad_arguments", "Give a workspace name, a folder (ending in /), a file (.md), "
+                                          "or --root <dir> for first-time setup.")
+    if target.endswith(("/", "\\")):
+        return memory.create_folder(target, ws=a.ws)
+    if target.lower().endswith(".md"):
+        return memory.create_file(target, _content(a), ws=a.ws, template=a.template)
+    return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
+                        [m for m in a.members.split(",") if m] if a.members else None)
+
+
+def _register_core(sub, common) -> None:
+    s = sub.add_parser("fetch", parents=[common], help="read a file (no path: what a bot reads at session start)")
+    s.add_argument("path", nargs="?", help="file in the workspace, for example Notes/plan.md")
+    ws_opt(s)
+    s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
+    s.set_defaults(run=lambda a: memory.fetch(a.path, ws=a.ws, sensitive=a.sensitive))
+
+    s = sub.add_parser("create", parents=[common],
+                       help="create a workspace (name), a folder (path/) or a file (path.md); --root for first-time setup")
+    s.add_argument("name", nargs="?", metavar="target",
+                   help="workspace name, folder ending in /, or file ending in .md")
+    ws_opt(s)
+    _text_opt(s)
+    s.add_argument("--template", choices=list(memory.NOTE_TYPES),
+                   help="new file: start from <root>/templates/<type>.md")
+    s.add_argument("--root", help="first-time setup: folder that holds your memory (any synced folder)")
+    s.add_argument("--workspace", action="append", default=[],
+                   help="with --root: personal workspace to create too (repeatable)")
+    s.add_argument("--type", choices=["personal", "team"], default="personal")
+    s.add_argument("--bot")
+    s.add_argument("--path", help="folder for the workspace (team workspaces live on a shared drive)")
+    s.add_argument("--members", help="comma-separated member ids (team)")
+    s.set_defaults(run=_create)
+
+    s = sub.add_parser("add", parents=[common], help="append to an existing file")
+    s.add_argument("path")
+    _text_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws))
+
+    s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
+    s.add_argument("path")
+    _text_opt(s)
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.update(a.path, _content(a), ws=a.ws))
+
+    s = sub.add_parser("delete", parents=[common], help="remove a file, it moves to Archive")
+    s.add_argument("path")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.delete(a.path, ws=a.ws))
+
+    s = sub.add_parser("search", parents=[common],
+                       help="search memory; also tags, history, backlinks and related things")
+    s.add_argument("text", nargs="?", default="")
+    ws_opt(s)
+    s.add_argument("--past", action="store_true", help="include Archive and history")
+    s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
+    s.add_argument("--tag")
+    s.add_argument("--category")
+    s.add_argument("--limit", type=int, default=50)
+    s.add_argument("--tags", action="store_true", help="list tags in use with counts")
+    s.add_argument("--history", action="store_true", help="show recent updates, deletes and archives, newest first")
+    s.add_argument("--backlinks", metavar="NAME", help="lines that link to NAME")
+    s.add_argument("--related", metavar="NAME", help="things connected to NAME, and the lines that connect them")
+    s.add_argument("--depth", type=int, default=2, help="with --related: hops to walk, 1 to 5")
+    s.add_argument("--relation", help="with --related: only follow links with this relation word")
+    s.set_defaults(run=_search)
+
+    s = sub.add_parser("archive", parents=[common], help="move a finished folder into Archive")
+    s.add_argument("path", help="folder relative to the workspace, for example Initiatives/initiative-one")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.archive(a.path, ws=a.ws))
+
+
+def _register_core_admin(admin, common) -> None:
+    s = admin.add_parser("status", parents=[common], help="show workspaces, sizes, and problems")
+    s.set_defaults(run=lambda a: memory.status())
+
+
+# ================================================================ dream
+
+def _index(a) -> dict:
+    root = config.get_root()
+    conn = index.connect()
+    try:
+        r = index.reindex(conn, root, force=a.force)
+    finally:
+        conn.close()
+    return {"ok": True, **r, "message": f"Indexed {r['files']} files, removed {r['removed']}."}
+
+
+def _register_dream_admin(admin, common) -> None:
+    s = admin.add_parser("dream", parents=[common], help="run upkeep: index, scan, clean, links and tags, overflow")
+    ws_opt(s)
+    s.add_argument("--dry-run", action="store_true", help="report what would change, change nothing")
+    s.set_defaults(run=lambda a: dream.dream(ws=a.ws, dry_run=a.dry_run))
+
+    s = admin.add_parser("undo", parents=[common], help="restore lines dreaming moved to history on a date")
+    s.add_argument("date", help="YYYY-MM-DD")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: dream.undo(a.date, ws=a.ws))
+
+    s = admin.add_parser("index", parents=[common], help="rebuild or refresh the local search index")
+    s.add_argument("--force", action="store_true", help="reindex every file")
+    s.set_defaults(run=_index)
+
+
+# ================================================================ scan
+
+def _register_scan_admin(sub, common) -> None:
+    s = sub.add_parser("scan", parents=[common], help="move secrets to the keychain and tag sensitive lines")
+    ws_opt(s)
+    s.add_argument("--dry-run", action="store_true", help="report only, change nothing")
+    s.set_defaults(run=lambda a: scan.scan_tree(ws=a.ws, fix=not a.dry_run))
+
+
+# ================================================================ mcp
+
+def _register_mcp(sub, common) -> None:
+    s = sub.add_parser("mcp", help="run the MCP server on stdio")
+
+    def run(args):
+        from atlas_cli import mcp_server
+        mcp_server.serve()
+        sys.exit(0)
+
+    s.set_defaults(run=run)
+
+
+# ================================================================ entry point
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="atlas", description="Shared long-term memory for AI tools.")
+    p.add_argument("--version", action="version", version=__version__)
+    common = argparse.ArgumentParser(add_help=False)
+    common.add_argument("--json", action="store_true", help="print the full result as JSON")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    _register_core(sub, common)
+    _register_mcp(sub, common)
+    admin = sub.add_parser("admin", help="upkeep and plumbing: status, dream, undo, index, scan")
+    asub = admin.add_subparsers(dest="admin_cmd", required=True)
+    _register_core_admin(asub, common)
+    _register_dream_admin(asub, common)
+    _register_scan_admin(asub, common)
+    return p
+
+
+def _out(args, result: dict) -> None:
+    if args.json:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+    else:
+        print(result.get("message", ""))
+
+
+def _fail(args, code: str, message: str) -> int:
+    if args.json:
+        print(json.dumps({"ok": False, "error": code, "message": message}, indent=2, ensure_ascii=False))
+    else:
+        print(f"error: {message}", file=sys.stderr)
+    return 1
+
+
+def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8")
+        except Exception:
+            pass
+    args = build_parser().parse_args(argv)
+    try:
+        _out(args, args.run(args))
+        return 0
+    except AtlasError as e:
+        return _fail(args, e.code, e.message)
+    except Exception as e:  # last resort: callers always get a structured error
+        return _fail(args, "internal", f"{type(e).__name__}: {e}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

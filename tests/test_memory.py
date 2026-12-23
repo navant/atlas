@@ -711,7 +711,8 @@ def test_create_with_unknown_template_is_an_error(root):
 
 def test_templates_folder_is_not_indexed(root):
     memory.setup(root)
-    assert not any("templates" in h["file"] for h in memory.search("decisions", limit=50)["hits"])
+    hits = memory.search("decisions", limit=50)["hits"]
+    assert hits and not any(h["file"].replace("\\", "/").startswith((root / "templates").as_posix()) for h in hits)
 
 
 # ======================================================================
@@ -844,12 +845,13 @@ def test_search_finds_prose_and_numbered_steps(sample):
     assert hit["raw"].startswith("2. Open the plan file")
 
 
-def test_prose_in_archive_is_past_and_headings_are_not_indexed(sample):
+def test_prose_and_headings_in_archive_are_past(sample):
     arch = sample / "workspaces" / "alpha" / "Archive" / "old-notes.md"
     arch.write_text("# Heading xylophone\n\nThe quarterly review prose marimba.\n", encoding="utf-8")
     assert memory.search("marimba", ws="alpha")["hits"] == []
     assert [h["state"] for h in memory.search("marimba", ws="alpha", past=True)["hits"]] == ["past"]
-    assert memory.search("xylophone", ws="alpha", past=True)["hits"] == []
+    assert memory.search("xylophone", ws="alpha")["hits"] == []
+    assert [h["category"] for h in memory.search("xylophone", ws="alpha", past=True)["hits"]] == ["heading"]
 
 
 def test_add_resolves_relative_path_against_cwd(sample, tmp_path, monkeypatch):

@@ -217,7 +217,7 @@ def _names(u: _Unit) -> dict[str, str]:
 
 def _front_matter(u: _Unit) -> None:
     for p in u.md_files():
-        if p.name == "AGENTS.md":
+        if p.name in ("AGENTS.md", "CLAUDE.md", "history.md"):  # rules, pointer, Atlas's own log
             continue
         got = u.read(p)
         if not got:

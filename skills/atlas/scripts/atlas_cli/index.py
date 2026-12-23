@@ -113,11 +113,15 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
     state = "past" if archived else "current"
     for i in range(files.fm_end(lines), len(lines)):
         row = lines[i]
-        if row.startswith("#"):
+        heading = row.startswith("#") and row.lstrip("#").startswith(" ")
+        if heading:
             section = row.lstrip("#").strip()
-            continue
-        ln = files.parse_line(row)
-        if not ln:
+            if not section:
+                continue
+        ln = None if heading else files.parse_line(row)
+        if heading:
+            ln = dataclasses.replace(files.parse_line("- " + section), raw=row.rstrip(), category="heading")
+        elif not ln:
             if not row.strip() or _NOT_PROSE.match(row):
                 continue
             ln = dataclasses.replace(files.parse_line("- " + row.strip()), raw=row.rstrip(), category="text")

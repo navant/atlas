@@ -28,7 +28,8 @@ def test_connect_creates_all_tables_and_fts5():
 def test_reindex_indexes_lines_tags_links(sample):
     conn = index.connect()
     index.reindex(conn, sample)
-    assert q(conn, "select count(*) from lines where workspace='alpha' and file like '%memory.md'")[0][0] == 9
+    assert q(conn, "select count(*) from lines where workspace='alpha' and file like '%memory.md'"
+             " and coalesce(category, '') != 'heading'")[0][0] == 9
     assert ("budget",) in q(conn, "select tag from tags")
     assert q(conn, "select count(*) from links where target_name='Initiative one'")[0][0] >= 3
     assert q(conn, "select type from workspaces where name='alpha'") == [("personal",)]
@@ -351,3 +352,14 @@ def test_cli_related_json(sample, capsys):
     assert out["ok"] and out["depth"] == 1 and out["things"][0]["distance"] == 0
     assert cli.main(["search", "--related", "Initiative one", "--depth", "9", "--json"]) == 1
     assert json.loads(capsys.readouterr().out)["error"] == "bad_depth"
+
+
+def test_plain_markdown_without_front_matter_tags_or_links_is_searchable(root):
+    from atlas_cli import memory
+    memory.setup(root, ["alpha"])
+    d = root / "workspaces" / "alpha" / "Resources"
+    (d / "meeting notes.md").write_text("# Quarterly offsite\n\nWe agreed the venue is Lisbon.\n\n"
+                                        "Some more prose about catering.\n", encoding="utf-8")
+    assert memory.search("Lisbon", ws="alpha")["hits"]
+    assert memory.search("catering", ws="alpha")["hits"]
+    assert memory.search("offsite", ws="alpha")["hits"]   # headings count too
