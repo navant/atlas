@@ -286,3 +286,78 @@ def test_discover_project_rules_with_from(root, home, tmp_path):
     assert ids == ["cursor:rules:style"]
     toolkit.register("cursor:rules:style", "rules", from_path=str(proj))
     assert (root / "self/AI-Toolkit/rules/style/cursor/style.mdc").exists()
+
+
+# ---------------------------------------------------------------- task 5: migrate and install
+
+def test_migrate_hands_over_source_and_both_conventions(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code")
+    r = toolkit.migrate("pdf-report", "codex")
+    e = r["items"][0]
+    assert e["from"] == "claude-code" and e["to"] == "codex" and "SKILL.md" in e["files"]
+    assert e["to_convention"] == toolkit.convention("codex")["skills"]["convention"]
+    assert e["from_convention"] == toolkit.convention("claude-code")["skills"]["convention"]
+    assert "--convention codex" in e["save_with"]
+    assert not (root / "self/AI-Toolkit/skills/pdf-report/codex").exists()
+
+
+def test_migrate_with_explicit_source(root, tmp_path):
+    memory.setup(root)
+    src = _skill_src(tmp_path)
+    toolkit.register(str(src), "skills", tool="claude-code")
+    toolkit.register(str(src), "skills", name="pdf-report", convention="codex")
+    assert toolkit.migrate("pdf-report", "gemini-cli", from_="codex")["items"][0]["from"] == "codex"
+    with pytest.raises(AtlasError) as e:
+        toolkit.migrate("pdf-report", "gemini-cli", from_="cursor")
+    assert e.value.code == "bad_convention"
+
+
+def test_migrate_to_existing_convention_says_so(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code")
+    e = toolkit.migrate("pdf-report", "claude-code")["items"][0]
+    assert e["status"] == "exists" and "files" not in e
+
+
+def test_migrate_all_lists_only_items_missing_the_target(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(str(_skill_src(tmp_path / "a", "one")), "skills", tool="claude-code")
+    src2 = _skill_src(tmp_path / "b", "two")
+    toolkit.register(str(src2), "skills", tool="claude-code")
+    toolkit.register(str(src2), "skills", name="two", convention="codex")
+    assert [e["name"] for e in toolkit.migrate(None, "codex")["items"]] == ["one"]
+
+
+def test_install_returns_the_matching_convention(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code")
+    r = toolkit.install("pdf-report", "claude-code")
+    assert r["status"] == "ready" and "SKILL.md" in r["files"] and r["convention"] == "claude-code"
+    assert r["where"] == toolkit.convention("claude-code")["skills"]["paths"]
+    assert r["toolkit"]["origin"] == "claude-code"
+
+
+def test_install_missing_convention_points_to_migrate(root, tmp_path):
+    memory.setup(root)
+    toolkit.register(str(_skill_src(tmp_path)), "skills", tool="claude-code")
+    r = toolkit.install("pdf-report", "codex")
+    assert r["ok"] and r["status"] == "missing_convention" and r["available"] == ["claude-code"]
+    assert "atlas ai migrate pdf-report --to codex" in r["message"]
+
+
+def test_install_hook_shows_the_command_first(root, home):
+    _fake_claude(home)
+    memory.setup(root)
+    toolkit.register("claude-code:hooks:PreToolUse:0", "hooks")
+    r = toolkit.install("pretooluse-scan", "claude-code")
+    assert r["message"].splitlines()[0] == "Runs: ~/.claude/hooks/scan.sh"
+
+
+def test_workspace_copy_wins_for_install(root, tmp_path):
+    memory.setup(root, ["alpha"])
+    toolkit.register(str(_skill_src(tmp_path / "s", body="self text\n")), "skills", name="pdf-report", tool="claude-code")
+    toolkit.register(str(_skill_src(tmp_path / "a", body="alpha text\n")), "skills", name="pdf-report",
+                     tool="claude-code", ws="alpha")
+    assert "alpha text" in toolkit.install("pdf-report", "claude-code", ws="alpha")["files"]["SKILL.md"]
+    assert "self text" in toolkit.install("pdf-report", "claude-code")["files"]["SKILL.md"]

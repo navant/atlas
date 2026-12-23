@@ -486,3 +486,80 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
             "files": sorted(found),
             "message": f"{'Updated' if status == 'updated' else 'Registered'} {kind}/{name} ({conv}) "
                        f"in {target.name}'s AI Toolkit."}
+
+
+# ---------------------------------------------------------------- migrate and install
+
+def _texts(sub: Path) -> dict[str, str]:
+    return {rel: data.decode("utf-8", errors="replace") for rel, data in collect(sub).items()}
+
+
+def _kind_spec(tool_id: str, kind: str) -> dict:
+    return _convention(tool_id).get(kind) or {}
+
+
+def _migrate_entry(item: Path, m: dict, to: str, from_: str | None) -> dict:
+    name, kind = item.name, m.get("kind")
+    convs = m.get("conventions") or {}
+    src = from_ or m.get("origin")
+    if to in convs:
+        return {"name": name, "kind": kind, "from": src, "to": to, "status": "exists"}
+    if src not in convs:
+        raise AtlasError("bad_convention", f"{kind}/{name} has no {src} version. It has: {', '.join(sorted(convs))}.")
+    return {"name": name, "kind": kind, "from": src, "to": to, "status": "ready",
+            "files": _texts(item / src),
+            "from_convention": _kind_spec(src, kind).get("convention", ""),
+            "to_convention": _kind_spec(to, kind).get("convention", ""),
+            "save_with": f"atlas ai register <folder> --kind {kind} --name {name} --convention {to}"}
+
+
+def migrate(name: str | None, to: str, *, from_: str | None = None, kind: str | None = None,
+            ws: str | None = None) -> dict:
+    """What the AI needs to turn an item into another tool's convention. Writes nothing."""
+    _convention(to)
+    if from_:
+        _convention(from_)
+    if name:
+        item, m = find_item(name, kind, ws)
+        entries = [_migrate_entry(item, m, to, from_)]
+    else:
+        entries = []
+        for i in list_items(kind, ws)["items"]:
+            item = Path(i["path"])
+            m = read_manifest(item) or {}
+            if to in (m.get("conventions") or {}):
+                continue
+            if from_ and from_ not in (m.get("conventions") or {}):
+                continue
+            entries.append(_migrate_entry(item, m, to, from_))
+    ready = [e for e in entries if e["status"] == "ready"]
+    lines = [f"{e['kind']}/{e['name']}: {e['from']} -> {e['to']}"
+             + (" (already there)" if e["status"] == "exists" else "") for e in entries]
+    if ready:
+        lines.append("Convert each one using both conventions, show the user the result, and on a yes "
+                     "save it with the save_with command.")
+    return {"ok": True, "items": entries, "message": "\n".join(lines) or f"Every item already has a {to} version."}
+
+
+def install(name: str, tool: str, *, kind: str | None = None, ws: str | None = None) -> dict:
+    """One item in tool's convention, for the AI to write into that tool after the user says yes.
+    Writes nothing."""
+    _convention(tool)
+    item, m = find_item(name, kind, ws)
+    k = m.get("kind")
+    convs = m.get("conventions") or {}
+    if tool not in convs:
+        return {"ok": True, "status": "missing_convention", "name": name, "kind": k, "available": sorted(convs),
+                "message": f"{k}/{name} has no {tool} version yet (it has: {', '.join(sorted(convs))}). "
+                           f"Run: atlas ai migrate {name} --to {tool}"}
+    spec = _kind_spec(tool, k)
+    where = spec.get("paths") or ([spec["file"]] if spec.get("file") else [])
+    lines = []
+    if k == "hooks" and convs[tool].get("command"):
+        lines.append(f"Runs: {convs[tool]['command']}")
+    lines.append(f"{k}/{name} ({tool}): {len(convs[tool].get('files') or [])} files. "
+                 f"Goes to: {', '.join(where) or 'see the convention text'}. "
+                 "Show the user each file and where it goes, and write it only after a yes.")
+    return {"ok": True, "status": "ready", "name": name, "kind": k, "convention": tool,
+            "files": _texts(item / tool), "toolkit": m, "where": where,
+            "convention_text": spec.get("convention", ""), "message": "\n".join(lines)}
