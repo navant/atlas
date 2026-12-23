@@ -2,7 +2,10 @@
 
 One shared, long-term memory for all your AI tools.
 
-Atlas keeps memory as plain Markdown files in a folder you choose, with a small local index so search is fast. Claude, Cursor, Copilot, Codex, Gemini and any tool that speaks MCP read and write the same files. Nothing old is ever lost: an updated file keeps its old version and a deleted file moves to the archive.
+<img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <img src="https://img.shields.io/badge/-Cursor-000000?logo=cursor&logoColor=white" height="20" alt="Cursor"> <img src="https://img.shields.io/badge/-VS_Code_%2B_Copilot-007ACC?logo=githubcopilot&logoColor=white" height="20" alt="VS Code + Copilot"> <img src="https://img.shields.io/badge/-Windsurf-0B100F?logo=windsurf&logoColor=white" height="20" alt="Windsurf"> <img src="https://img.shields.io/badge/-Codex-412991" height="20" alt="Codex"> <img src="https://img.shields.io/badge/-Gemini-8E75B2?logo=googlegemini&logoColor=white" height="20" alt="Gemini"> <img src="https://img.shields.io/badge/-Grok_and_your_bots-000000?logo=x&logoColor=white" height="20" alt="Grok and your bots"> <img src="https://img.shields.io/badge/-Any_MCP_tool-444444?logo=modelcontextprotocol&logoColor=white" height="20" alt="Any MCP tool"><br>
+<img src="https://img.shields.io/badge/Obsidian-optional-7C3AED?logo=obsidian&logoColor=white" height="20" alt="Obsidian"> <img src="https://img.shields.io/badge/-Windows-0078D4" height="20" alt="Windows"> <img src="https://img.shields.io/badge/-macOS-555555?logo=apple&logoColor=white" height="20" alt="macOS"> <img src="https://img.shields.io/badge/-Linux-333333?logo=linux&logoColor=white" height="20" alt="Linux">
+
+Atlas keeps memory as plain Markdown files in a folder you choose, with a small local index so search is fast. Claude, Cursor, Copilot, Codex, Gemini, your own bots and any tool that speaks MCP read and write the same files. Nothing old is ever lost: an updated file keeps its old version and a deleted file moves to the archive. **Obsidian is optional**: everything works without it, and if you use it you get a live graph of your memory (see [Obsidian](#obsidian-optional)).
 
 Full guide: [docs/GUIDE.md](docs/GUIDE.md).
 
@@ -11,9 +14,9 @@ Full guide: [docs/GUIDE.md](docs/GUIDE.md).
 ```mermaid
 flowchart LR
     subgraph Tools["Your AI tools"]
-        CC[Claude Code / Claude Desktop]
+        CC[Claude Code / Claude Desktop / Cowork]
         CU[Cursor / VS Code / Windsurf]
-        OT[Codex / Gemini / any MCP tool]
+        OT[Codex / Gemini / your bots / any MCP tool]
     end
     subgraph Atlas["Atlas (runs on your machine)"]
         SK[Skill: when to remember, what to search]
@@ -21,11 +24,11 @@ flowchart LR
     end
     subgraph Disk["Your memory folder (Markdown, can be synced)"]
         SELF[self: me.md, AGENTS.md, memory.md]
-        WS[workspaces: one per project or assistant]
+        WS[workspaces: one per client, project or bot]
         TEAM[team workspaces on a shared drive]
     end
     DB[(atlas.db: local search index, never synced)]
-    OB[Obsidian, optional]
+    OB[Obsidian, optional: graph and editor]
 
     CC --> SK --> MCP
     CU --> MCP
@@ -38,13 +41,13 @@ flowchart LR
 
 - **Markdown is the truth.** `atlas.db` is only a cache. Delete it and Atlas rebuilds it.
 - **Any Markdown works.** Notes, clippings and daily notes you drop into a workspace are searchable too, with or without front matter, tags or links.
-- **The index keeps itself current.** Every search reindexes changed files first. You can also run it yourself or on a schedule (see [Manage](#manage)).
+- **The index keeps itself current.** Every search reindexes changed files first. You can also run it on a schedule (see [Routines](#3-routines-you-can-set-up)).
 
-## Quick start
+## 1. Quick start
 
-You need Python 3.10 or newer.
+You need Python 3.10 or newer (on macOS the built-in `python3` is 3.9: `brew install python` or python.org).
 
-**1. Install** (pick one)
+**Install** (pick one)
 
 ```
 # Claude Code: plugin (skill + MCP server, no other install)
@@ -55,30 +58,116 @@ You need Python 3.10 or newer.
 pipx install git+https://github.com/navant/atlas
 ```
 
-**2. Set up your memory folder** (once)
+Cowork or anywhere you upload plugins by hand: use [`dist/atlas.plugin`](dist/atlas.plugin).
+
+**Set up your memory folder** (once)
+
+In Claude, say **"set up my context"**. It asks for one folder, then reads what Claude, Codex, Gemini and other tools already know about you and drafts your profile (`me.md`) and rules (`AGENTS.md`) for you to confirm. From the terminal:
 
 ```
-atlas create --root "D:\OneDrive\My Memory"
-atlas create alpha
+atlas create --root "<your memory folder>"
 ```
 
-Or in Claude, just say "set up my context". Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine.
+Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine.
 
-**3. Use it**
+**Use it** by talking to your AI. Start with "atlas" or just say it:
 
-Talk to your AI: "remember we chose option B", "what do we know about pricing?", "start a project page for the website". Or from the terminal:
+| Say | What happens |
+|---|---|
+| "atlas remember we chose option B" | Saved to the right file, with a source and date |
+| "atlas find pricing" / "what do we know about pricing?" | Fast search across your memory |
+| "atlas related Acme" | Everything linked to Acme |
+| "atlas tell the team the kickoff moved" | Written to the team workspace (personal and confidential lines are blocked) |
+| "atlas status" / "atlas clean up" / "atlas undo" | Health, tidy-up, and reversing a tidy-up |
+
+Or from the terminal:
 
 ```
-atlas add memory.md --ws alpha --text "- [decision] Chose option B. (src: user, 2026-12-23)"
+atlas add memory.md --ws acme --text "- [decision] Chose option B. [[Acme]] (src: user, 2026-12-23)"
 atlas search "option B"
 ```
+
+## 2. Add new workspaces
+
+A workspace is one area of memory: a client, a project, or one bot. You start with **Self** (you, across everything). Add workspaces as you need them.
+
+| You want | Say | Or run |
+|---|---|---|
+| A private workspace for a client | "new workspace acme" | `atlas create acme` |
+| A workspace shared with your team | "new team workspace acme-team in <shared folder>, paired with acme" | `atlas create acme-team --type team --path "<shared folder>" --members ana,ben --pair acme` |
+| To join a teammate's team workspace | "join the team workspace acme-team in <shared folder>" | the same command on your machine |
+| To link an existing personal and team workspace | "atlas pair acme with acme-team" | `atlas admin pair acme acme-team` |
+| To fill a new workspace from notes you already have | "atlas fill acme from <folder>" | `atlas admin init --ws acme --from "<folder>"` |
+
+What happens:
+
+- **Nothing starts empty.** After creating a workspace, your AI asks what it is for and whether a folder holds notes for it, drafts its rules and starting memory, and saves only after you say yes.
+- **Personal by default, team only when asked.** Notes about a client go to its personal workspace. They go to the paired team workspace only when you say "tell the team" or "share with the team".
+- **The team guard is in the code,** so it holds for every tool: a line about pay, health, HR, legal matters, money (fees, budgets, amounts), contact details or your own sensitive words is not written to a team workspace unless you say "share it anyway" (`--share`).
+- **Visibility goes downward only.** A workspace sees itself and your `me.md`, never another workspace. A team workspace never sees anything personal.
+
+## 3. Routines you can set up
+
+Atlas never schedules itself. Pick the routines you want and schedule them with your OS (Windows Task Scheduler, `cron` on macOS and Linux) or with an AI tool that runs on your machine.
+
+| Routine | How often | Command | What it does |
+|---|---|---|---|
+| Keep search fresh | Hourly | `atlas admin index` | Picks up files you added or edited by hand. Never changes your files |
+| Tidy up (dreaming) | Nightly | `atlas admin dream` | Removes duplicates, merges sync conflict copies, adds links and tags, keeps the Obsidian graph connected, moves overflow. Every removed line is saved and `atlas admin undo <date>` reverses a run |
+| Secret check | Weekly | `atlas admin scan` | Reports any key or password that got into a file by hand |
+| Inbox or daily brief | Each morning | an AI prompt, below | Reads new mail, chat or meetings for a workspace and keeps only the key points |
+
+Examples:
+
+```
+# macOS / Linux: crontab -e
+0 * * * *  atlas admin index
+30 2 * * * atlas admin dream
+
+# Windows: Task Scheduler, program "atlas", arguments "admin dream", daily at 02:30
+```
+
+**AI routines** (inbox, daily brief) use your AI tool's connectors. A headless Claude Code run works from any scheduler:
+
+```
+claude -p "atlas: read today's new emails for acme, check the ledger, keep the key decisions in acme, record what you read"
+```
+
+Several bots can share one workspace (for example Claude and Grokbot both reading `acme` mail). The workspace ledger (`atlas admin ledger`) makes sure no email or chat is read twice.
+
+## Obsidian (optional)
+
+<img src="https://img.shields.io/badge/-Obsidian-7C3AED?logo=obsidian&logoColor=white" height="20" alt="Obsidian">
+
+**Atlas does not need Obsidian.** Search, links, backlinks, related things and every command work without it. Obsidian is a free app that opens the same Markdown files, and it adds a few things worth having:
+
+| Benefit | What you get |
+|---|---|
+| Graph view | Your clients, projects, people and decisions as one connected map |
+| Backlinks panel | Every note that mentions the one you are reading |
+| A good editor | Read and edit memory by hand, with live preview |
+| Live sync with your AI | When Obsidian is running, the Atlas skill uses the Obsidian CLI for reads and appends, so open notes update at once |
+| Phone access | Open the same folder in Obsidian mobile through your synced folder |
+
+**Set it up:**
+
+1. In Obsidian, **Open folder as vault** and pick your memory folder.
+2. Open **Graph view** (Ctrl/Cmd+G). Turn off **Existing files only** to also see people and clients that have no page yet. Add the filter `-path:Archive -file:AGENTS -file:CLAUDE` to hide upkeep files.
+3. Optional: in Graph view, **Groups**, colour by workspace with `path:workspaces/acme`, `path:teams/acme-team`.
+
+**How Atlas keeps the graph connected:**
+
+- **Every memory line links its subject.** The skill writes each line with a `[[link]]` to the client, project, person or topic it is about, for example `[[Acme]]` or `[[Ana Lee]]`. A link needs no page: it shows as a node anyway.
+- **Pages are named after their title** (`atlas create Projects/WebRelaunch.md`), so the file name and the link match.
+- **Nightly dreaming fixes the rest:** it links plain mentions of existing pages, and rewrites `[[Title]]` to `[[file-name|Title]]` wherever a page's title differs from its file name. Atlas resolves links by title, Obsidian by file name, so this form works in both.
+- Edits you make in Obsidian are picked up on the next search. Obsidian does not check for secrets, so the skill runs `atlas admin scan` after it writes through Obsidian.
 
 ## Register Atlas in your AI tool
 
 Every tool runs the same MCP server. If you installed with pipx, the command is `atlas mcp`. Without pipx, use `python3 <path to repo>/skills/atlas/scripts/atlas.py mcp` instead (`python` or `py` on Windows). `ATLAS_WORKSPACE` picks the workspace that tool uses by default. Leave it out to use your personal area (Self).
 
 <details>
-<summary><b>Claude Code</b></summary>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code</b></summary>
 
 **As a plugin (recommended).** Gives you the skill and the MCP server together.
 
@@ -103,7 +192,7 @@ Check with `/mcp` (Atlas listed) and `/plugin` (Atlas installed).
 </details>
 
 <details>
-<summary><b>Claude Desktop</b></summary>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Desktop</b></summary>
 
 1. Open **Settings > Developer > Edit Config**. This opens `claude_desktop_config.json`.
 2. Add:
@@ -120,13 +209,13 @@ Check with `/mcp` (Atlas listed) and `/plugin` (Atlas installed).
 </details>
 
 <details>
-<summary><b>Claude.ai (web)</b></summary>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude.ai (web)</b></summary>
 
 The web app cannot start a local MCP server. Use Claude Desktop or Claude Code for full Atlas. You can still upload the skill (zip `skills/atlas`, then **Settings > Capabilities > Skills**) so Claude knows the memory format.
 </details>
 
 <details>
-<summary><b>Cursor</b></summary>
+<summary><img src="https://img.shields.io/badge/-Cursor-000000?logo=cursor&logoColor=white" height="20" alt="Cursor"> <b>Cursor</b></summary>
 
 1. Open `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` in one project. Or go to **Settings > MCP > Add new MCP server**.
 2. Add:
@@ -143,7 +232,7 @@ The web app cannot start a local MCP server. Use Claude Desktop or Claude Code f
 </details>
 
 <details>
-<summary><b>VS Code (GitHub Copilot)</b></summary>
+<summary><img src="https://img.shields.io/badge/-VS_Code_%2B_Copilot-007ACC?logo=githubcopilot&logoColor=white" height="20" alt="VS Code + Copilot"> <b>VS Code (GitHub Copilot)</b></summary>
 
 1. Create `.vscode/mcp.json` in your project, or run **MCP: Add Server** from the command palette for all projects.
 2. Add (note the key is `servers`, not `mcpServers`):
@@ -159,7 +248,7 @@ The web app cannot start a local MCP server. Use Claude Desktop or Claude Code f
 </details>
 
 <details>
-<summary><b>Windsurf</b></summary>
+<summary><img src="https://img.shields.io/badge/-Windsurf-0B100F?logo=windsurf&logoColor=white" height="20" alt="Windsurf"> <b>Windsurf</b></summary>
 
 1. Open `~/.codeium/windsurf/mcp_config.json`, or **Settings > Cascade > MCP Servers > View raw config**.
 2. Add:
@@ -175,7 +264,7 @@ The web app cannot start a local MCP server. Use Claude Desktop or Claude Code f
 </details>
 
 <details>
-<summary><b>OpenAI Codex CLI</b></summary>
+<summary><img src="https://img.shields.io/badge/-Codex-412991" height="20" alt="Codex"> <b>OpenAI Codex CLI</b></summary>
 
 Add this to `~/.codex/config.toml`:
 
@@ -190,7 +279,7 @@ Optional: add "Use Atlas tools for memory" to your `AGENTS.md`.
 </details>
 
 <details>
-<summary><b>Gemini CLI</b></summary>
+<summary><img src="https://img.shields.io/badge/-Gemini-8E75B2?logo=googlegemini&logoColor=white" height="20" alt="Gemini"> <b>Gemini CLI</b></summary>
 
 Add to `~/.gemini/settings.json`:
 
@@ -206,7 +295,21 @@ Run `/mcp` in Gemini CLI to check.
 </details>
 
 <details>
-<summary><b>Any other MCP tool</b></summary>
+<summary><img src="https://img.shields.io/badge/-Grok_and_your_bots-000000?logo=x&logoColor=white" height="20" alt="Grok and your bots"> <b>Grok and your own bots</b></summary>
+
+Any bot that can start a local process or call a command can use Atlas. Point it at the MCP server (`atlas mcp`) or have it call the `atlas` command directly, with `ATLAS_WORKSPACE` set to its workspace (for example `ATLAS_WORKSPACE=acme`). Create the workspace with `--bot <name>` so the ledger records which bot read what:
+
+```
+atlas create acme --bot grokbot
+atlas admin ledger mail:<id> --ws acme            # which items are new
+atlas admin ledger mail:<id> --record --by grokbot --ws acme
+```
+
+A bot that only uses the tools, without the Atlas skill, still gets the secret check, the team guard and version history, because those are in the code.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Any_MCP_tool-444444?logo=modelcontextprotocol&logoColor=white" height="20" alt="Any MCP tool"> <b>Any other MCP tool</b></summary>
 
 Atlas is a standard MCP server over stdio. Give the tool:
 
@@ -218,7 +321,7 @@ Tools exposed: `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atla
 </details>
 
 <details>
-<summary><b>Terminal only (no AI tool)</b></summary>
+<summary><img src="https://img.shields.io/badge/-Terminal-2E3440?logo=gnubash&logoColor=white" height="20" alt="Terminal"> <b>Terminal only (no AI tool)</b></summary>
 
 ```
 pipx install git+https://github.com/navant/atlas
@@ -243,7 +346,7 @@ Every command is in [Commands](#commands). Add `--json` to any of them for scrip
 | `atlas search <text>` | Search (`--tag`, `--category`, `--past`, `--history`, `--backlinks`, `--related`) |
 | `atlas archive <folder>` | Move a finished folder to the archive |
 | `atlas mcp` | Run the MCP server |
-| `atlas admin ...` | Upkeep: `index`, `dream`, `undo`, `status`, `scan` |
+| `atlas admin ...` | Upkeep: `status`, `init`, `pair`, `ledger`, `index`, `dream`, `undo`, `scan` |
 
 Content comes from `--text` or standard input. `--ws <name>` picks a workspace. The full list is in [skills/atlas/references/commands.md](skills/atlas/references/commands.md).
 
@@ -262,18 +365,11 @@ Content comes from `--text` or standard input. `--ws <name>` picks a workspace. 
 | Undo a cleanup | `atlas admin undo <date>` |
 | Check files for secrets | `atlas admin scan` |
 | Check which emails or chats a workspace already read | `atlas admin ledger mail:<id> ...` (`--record` to add) |
-| Add a workspace | `atlas create <name>` |
-| Join a team workspace | `atlas create <name> --type team --path <shared folder>` (same command on each member's machine) |
+| Add or join a workspace | See [Add new workspaces](#2-add-new-workspaces) |
 | Change folders, line limits, sensitive words | Edit `atlas.json` in your memory folder |
 | Change note templates | Edit the files in `templates/` in your memory folder |
 
-**Run on a schedule.** Atlas never schedules itself. Pick one:
-
-- **Claude Code routine:** ask Claude Code to "schedule `atlas admin index` every hour" or "run `atlas admin dream` every night".
-- **Windows:** Task Scheduler, action `atlas` with arguments `admin index`.
-- **macOS / Linux:** `crontab -e`, then `0 * * * * atlas admin index`.
-
-`index` only updates the search index and never changes your files. `dream` also tidies your files (and adds missing front matter), with every removed line saved to `Archive/history.md`.
+To run any of these on a schedule, see [Routines](#3-routines-you-can-set-up).
 
 ## Where your data lives
 

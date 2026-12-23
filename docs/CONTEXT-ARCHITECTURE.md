@@ -250,7 +250,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 **5. Rules**
 
-- Links resolve by `title` or `aliases`, not by path. Moving a file or archiving it never breaks a link.
+- Links resolve by `title` or `aliases`, then by file name when it is unique, not by folder path. Moving a file or archiving it never breaks a link.
+- Obsidian resolves links by file name only. When a page's title and file name differ, dreaming rewrites `[[Title]]` to `[[file-name|Title]]`, which works in both, so the Obsidian graph stays connected. If a file name stops being unique, the link goes back to `[[Title]]`.
 - Links stay inside the level's visibility: a workspace may link to `[[me]]` in Self, never to another workspace. A team workspace links only inside itself.
 - A link to an archived file still resolves and is shown as archived.
 - `history.md` keeps the links of the old line, so the past stays connected.
@@ -397,7 +398,7 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
 | 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file |
-| 5 | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
+| 5 | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, points links at the file name when it differs from the title (for Obsidian), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
 | 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
 | 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 

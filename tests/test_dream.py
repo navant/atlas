@@ -112,7 +112,49 @@ def test_plain_mention_becomes_link(alpha):
         "---\ntitle: talk\ntype: note\ntags: []\naliases: []\n---\n- [fact] Talked about initiative one today.\n",
         encoding="utf-8")
     dream.dream(ws="alpha")
-    assert "[[Initiative one|initiative one]]" in read(alpha / "talk.md")
+    # the page titled "Initiative one" is brief.md: link by file name so Obsidian resolves it too
+    assert "[[brief|initiative one]]" in read(alpha / "talk.md")
+
+
+def _page(base, rel, title, body="", aliases="[]"):
+    p = base / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(f"---\ntitle: {title}\ntype: note\ntags: []\naliases: {aliases}\n---\n{body}", encoding="utf-8")
+    return p
+
+
+def test_title_links_are_pointed_at_the_file_name_for_obsidian(alpha):
+    _page(alpha, "Projects/web-relaunch.md", "WebRelaunch", aliases="[Fusion]")
+    talk = _page(alpha, "talk.md", "talk", "- [fact] Kickoff for [[WebRelaunch]] and [[Fusion#Scope|the scope]].\n"
+                                           "- [fact] Plain [[Initiative two]] stays.\n")
+    res = dream.dream(ws="alpha")
+    text = read(talk)
+    assert "[[web-relaunch|WebRelaunch]]" in text and "[[web-relaunch#Scope|the scope]]" in text
+    assert "[[Initiative two]]" in text
+    assert res["units"]["alpha"]["counts"]["links_fixed_for_obsidian"] >= 1
+
+
+def test_file_name_links_resolve_in_atlas(alpha):
+    from atlas_cli import memory
+    _page(alpha, "Projects/web-relaunch.md", "WebRelaunch")
+    _page(alpha, "talk.md", "talk", "- [fact] Kickoff for [[web-relaunch|WebRelaunch]].\n")
+    hits = memory.backlinks("WebRelaunch", ws="alpha")["hits"]
+    assert any("talk.md" in h["file"] for h in hits)
+
+
+def test_link_to_a_file_name_that_repeats_falls_back_to_the_title(alpha):
+    _page(alpha, "Projects/a/plan.md", "Alpha plan")
+    talk = _page(alpha, "talk.md", "talk", "- [fact] See [[plan|Alpha plan]].\n")
+    _page(alpha, "Projects/b/plan.md", "Beta plan")      # plan.md is no longer unique
+    dream.dream(ws="alpha")
+    assert "[[Alpha plan]]" in read(talk)
+
+
+def test_obsidian_link_fix_never_touches_sensitive_lines(alpha):
+    _page(alpha, "Projects/web-relaunch.md", "WebRelaunch")
+    talk = _page(alpha, "talk.md", "talk", "- [fact] Fee for [[WebRelaunch]]. [sensitive]\n")
+    dream.dream(ws="alpha")
+    assert "- [fact] Fee for [[WebRelaunch]]. [sensitive]" in read(talk)
 
 
 def test_tag_spellings_merged(alpha):

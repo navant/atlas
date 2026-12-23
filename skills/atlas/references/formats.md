@@ -65,7 +65,7 @@ Any relation word works (`part_of`, `owned_by`, `depends_on`, `supersedes`, `use
 
 A link does not need a file. `[[Person X]]` used in five files is one thing with five backlinks, and no `Person X.md` is created. Create a page only when the thing needs its own notes.
 
-Links resolve by `title` or `aliases`, never by path, so moving or archiving a file never breaks them. A link to an archived file still resolves and shows as archived.
+Links resolve by `title` or `aliases`, then by file name when it is unique, never by folder path, so moving or archiving a file never breaks them. Obsidian resolves by file name only, so when a page's title and file name differ, write `[[file-name|Title]]` (dreaming does this for you). Simplest: name the file after its title (`WebRelaunch.md` titled `WebRelaunch`). A link to an archived file still resolves and shows as archived.
 
 ## Link visibility
 

@@ -153,6 +153,13 @@ def _resolve_links(conn) -> None:
         names.setdefault(r["title"].lower(), r["path"])
         for a in json.loads(r["aliases"] or "[]"):
             names.setdefault(str(a).lower(), r["path"])
+    stem_paths: dict[tuple[str, str], list[str]] = {}
+    for r in conn.execute("select path, workspace from files"):
+        stem_paths.setdefault((r["workspace"], Path(r["path"]).stem.lower()), []).append(r["path"])
+    for (lv, stem), paths in stem_paths.items():  # file name last, as Obsidian does, and only if unique
+        if len(paths) == 1:
+            by_level.setdefault(lv, {}).setdefault(stem, paths[0])
+    for r in conn.execute("select path, workspace from files"):
         if r["workspace"] == "me":
             me_file = r["path"]
     for r in conn.execute("select rowid, workspace, target_name from links").fetchall():

@@ -23,7 +23,7 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 5. Upkeep is one step, dreaming, that you run or schedule. No approval step.
 6. Secrets are never written to Markdown, history or `atlas.db`. v1 has no secret store: Atlas blocks a write that holds one and `atlas admin scan` only reports. Keys live in the user's password manager. Sensitive content is tagged `[sensitive]`.
 7. Obsidian is optional. Everything works without it.
-8. Every file carries links and tags. Links resolve by `title` or `aliases`, never by path.
+8. Every file carries links and tags. Links resolve by `title` or `aliases`, then by unique file name (as Obsidian does), never by folder path. Dreaming rewrites a link to `[[file-name|Title]]` when the two differ, so the Obsidian graph stays connected.
 
 ## Build rules
 

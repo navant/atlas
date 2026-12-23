@@ -215,6 +215,36 @@ def _names(u: _Unit) -> dict[str, str]:
     return out
 
 
+def _stems(u: _Unit) -> dict[str, str]:
+    """lowercase title or alias -> file name (no .md), when the two differ and the file name is unique.
+
+    Obsidian resolves [[X]] by file name; Atlas by title or alias. Linking to the file name, with the
+    title as the shown text, makes a link work in both and keeps the Obsidian graph connected.
+    """
+    by_stem: dict[str, list[Path]] = {}
+    for p in u.md_files(include_archive=True):
+        by_stem.setdefault(p.stem.lower(), []).append(p)
+    out: dict[str, str] = {}
+    for stem, paths in by_stem.items():
+        if len(paths) != 1:
+            continue  # memory.md, AGENTS.md and other repeated names are not link targets
+        got = u.read(paths[0])
+        if not got:
+            continue
+        meta, _ = files.split_front_matter(got[0])
+        title = str(meta.get("title") or paths[0].stem)
+        if title.lower() == stem:
+            continue
+        al = meta.get("aliases") or []
+        for name in [title] + [str(a) for a in ([al] if isinstance(al, str) else al)]:
+            out.setdefault(name.lower(), paths[0].stem)
+    return out
+
+
+def _file_names(u: _Unit) -> set[str]:
+    return {p.stem.lower() for p in u.md_files(include_archive=True)}
+
+
 def _front_matter(u: _Unit) -> None:
     for p in u.md_files():
         if p.name in ("AGENTS.md", "CLAUDE.md", "history.md"):  # rules, pointer, Atlas's own log
@@ -238,7 +268,7 @@ def _front_matter(u: _Unit) -> None:
             u.counts["front_matter_added"] += 1
 
 
-def _add_links(u: _Unit, names: dict[str, str]) -> None:
+def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = None) -> None:
     cands = sorted((n for n in names if len(n) >= 3), key=len, reverse=True)
     if not cands:
         return
@@ -262,7 +292,12 @@ def _add_links(u: _Unit, names: dict[str, str]) -> None:
             if not _is_bullet(ln) or section == "relations" or "[sensitive]" in ln:
                 continue
             segs = _segments(ln)
-            existing = {m.group(1).strip().lower() for m in _LINK.finditer(ln)}
+            existing = set()
+            for m in _LINK.finditer(ln):
+                existing.add(m.group(1).strip().lower())
+                if m.group(3):
+                    existing.add(m.group(4).strip().lower())
+            existing |= {k for k, s in (stems or {}).items() if s.lower() in existing}
             for name in cands:
                 if name in own or name in existing:
                     continue
@@ -273,7 +308,8 @@ def _add_links(u: _Unit, names: dict[str, str]) -> None:
                     m = rx.search(seg)
                     if m:
                         shown, title = m.group(0), names[name]
-                        link = f"[[{title}]]" if shown == title else f"[[{title}|{shown}]]"
+                        target = (stems or {}).get(name) or title
+                        link = f"[[{target}]]" if shown == target else f"[[{target}|{shown}]]"
                         segs[k:k + 1] = [(seg[:m.start()], False), (link, True), (seg[m.end():], False)]
                         existing.add(name)
                         changed += 1
@@ -282,6 +318,55 @@ def _add_links(u: _Unit, names: dict[str, str]) -> None:
         if changed:
             u.write(p, "\n".join(lines), nl)
             u.counts["links_added"] += changed
+
+
+def _obsidian_links(u: _Unit, stems: dict[str, str], names: dict[str, str] | None = None) -> None:
+    """Point [[Title]] and [[alias]] links at the file name, so Obsidian resolves them too.
+
+    A link to a file name that is no longer unique (a second brief.md appeared) goes back to
+    [[Title]], or to the new unique file name of that title.
+    """
+    counts: dict[str, int] = {}
+    for f in u.md_files(include_archive=True):
+        counts[f.stem.lower()] = counts.get(f.stem.lower(), 0) + 1
+    ambiguous = {s for s, n in counts.items() if n > 1}
+    names = names or {}
+    if not stems and not ambiguous:
+        return
+
+    def fix(m: re.Match) -> str:
+        name = m.group(1).strip()
+        if name.lower() in ambiguous and m.group(3) and m.group(4).strip().lower() in names:
+            title = names[m.group(4).strip().lower()]
+            target = stems.get(title.lower()) or title
+            shown = m.group(4)
+            return f"[[{target}{m.group(2) or ''}]]" if shown == target else f"[[{target}{m.group(2) or ''}|{shown}]]"
+        stem = stems.get(name.lower())
+        if not stem or stem.lower() == name.lower():
+            return m.group(0)
+        shown = m.group(4) if m.group(3) else name
+        return f"[[{stem}{m.group(2) or ''}|{shown}]]"
+
+    for p in u.md_files():
+        if _skip_prose(p):
+            continue
+        got = u.read(p)
+        if not got:
+            continue
+        text, nl = got
+        lines = text.split("\n")
+        changed = 0
+        for i in range(files.fm_end(lines), len(lines)):
+            ln = lines[i]
+            if not _is_bullet(ln) or "[sensitive]" in ln or "[[" not in ln:
+                continue
+            new = _LINK.sub(fix, ln)
+            if new != ln:
+                lines[i] = new
+                changed += 1
+        if changed:
+            u.write(p, "\n".join(lines), nl)
+            u.counts["links_fixed_for_obsidian"] += changed
 
 
 def _canon_tags(u: _Unit) -> None:
@@ -454,7 +539,8 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
 
     for name, base in _units(root, None):
         if Path(base).exists():
-            all_names[name] = _names(_Unit(name, "x", base, True))
+            probe = _Unit(name, "x", base, True)
+            all_names[name] = {**_names(probe), **{s: s for s in _file_names(probe)}}
 
     for name, base in units:
         base = Path(base)
@@ -492,13 +578,16 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
             _conflicts(u)
             say(f"clean: {u.counts['duplicates']} duplicates, {u.counts['conflict_copies']} conflict copies merged")
             _front_matter(u)
-            own = _names(u)
-            elsewhere = {n for k, v in all_names.items() if k != name for n in v} - set(own)
-            allowed = set(own) | ({"me"} if memory._reads_me(target) and typ != "self" else set())
+            own = set(_names(u)) | _file_names(u)
+            elsewhere = {n for k, v in all_names.items() if k != name for n in v} - own
+            allowed = own | ({"me"} if memory._reads_me(target) and typ != "self" else set())
             _cross_level(u, allowed, elsewhere)
-            _add_links(u, _names(u))
+            stems = _stems(u)
+            _add_links(u, _names(u), stems)
+            _obsidian_links(u, stems, _names(u))
             _canon_tags(u)
-            say(f"links and tags: {u.counts['links_added']} links added, {u.counts['tags_merged']} tags merged, "
+            say(f"links and tags: {u.counts['links_added']} links added, "
+                f"{u.counts['links_fixed_for_obsidian']} links pointed at file names, {u.counts['tags_merged']} tags merged, "
                 f"{u.counts['cross_level_links']} cross-level links removed, "
                 f"{u.counts['front_matter_added']} front matter fixes")
             _overflow(u)

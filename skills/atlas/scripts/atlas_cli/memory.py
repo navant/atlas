@@ -604,14 +604,26 @@ def _marks(levels: list[str]) -> str:
     return ",".join("?" * len(levels))
 
 
+def _unique_stems(rows) -> set[str]:
+    seen: dict[str, int] = {}
+    for r in rows:
+        s = Path(r["path"]).stem.lower()
+        seen[s] = seen.get(s, 0) + 1
+    return {s for s, n in seen.items() if n == 1}
+
+
 def _name_forms(conn, levels: list[str], name: str) -> set[str]:
-    """The name plus the title and aliases of every visible file the name identifies."""
+    """The name plus the title, aliases and (unique) file name of every visible file it identifies."""
     key = name.strip().lower()
     forms = {key}
     rows = conn.execute(
-        f"select title, aliases from files where workspace in ({_marks(levels)})", levels).fetchall()
+        f"select path, title, aliases from files where workspace in ({_marks(levels)})", levels).fetchall()
+    unique = _unique_stems(rows)
     for r in rows:
         names = [str(r["title"]).lower()] + [str(a).lower() for a in json.loads(r["aliases"] or "[]")]
+        stem = Path(r["path"]).stem.lower()
+        if stem in unique:
+            names.append(stem)
         if key in names:
             forms.update(names)
     return forms
@@ -677,12 +689,18 @@ def related(name: str, *, depth: int = 2, relation: str | None = None, ws: str |
         edges = []
         if levels:
             m = _marks(levels)
-            for r in conn.execute(f"select title, aliases from files where workspace in ({m})", levels):
+            rows = conn.execute(f"select path, title, aliases from files where workspace in ({m})", levels).fetchall()
+            unique = _unique_stems(rows)
+            for r in rows:
                 t = str(r["title"])
                 canon.setdefault(t.lower(), t.lower())
                 shown.setdefault(t.lower(), t)
                 for a in json.loads(r["aliases"] or "[]"):
                     canon.setdefault(str(a).lower(), t.lower())
+            for r in rows:  # file names last, as Obsidian resolves them, and only when unique
+                stem = Path(r["path"]).stem.lower()
+                if stem in unique:
+                    canon.setdefault(stem, str(r["title"]).lower())
             where = [f"l.workspace in ({m})"]
             if not past:
                 where.append("l.state='current'")
