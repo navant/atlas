@@ -392,6 +392,8 @@ def load(ws: str | None = None) -> dict:
     if any(counts.values()):
         parts.append("=== AI Toolkit ===\n" + ", ".join(f"{n} {k}" for k, n in counts.items())
                      + ". See: atlas ai list")
+    from atlas_cli import mcp_server
+    parts.append("=== How to use Atlas ===\n" + mcp_server.guide())
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
     return {"ok": True, "target": target.name, "team": team, "agents": agents, "me": me, "memory": memory,

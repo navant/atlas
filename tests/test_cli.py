@@ -261,3 +261,20 @@ def test_subprocess_stdio_smoke(tmp_path):
     assert replies[0]["result"]["serverInfo"]["name"] == "atlas"
     assert "atlas_search" in {t["name"] for t in replies[1]["result"]["tools"]}
     assert replies[2]["result"]["content"][0]["type"] == "text"
+
+
+def test_initialize_sends_a_short_guide_naming_every_tool():
+    r = mcp_server.handle(rpc("initialize", {"protocolVersion": "2025-06-18"}))
+    text = r["result"]["instructions"]
+    assert len(text) < 4000
+    for t in mcp_server.build_tools():
+        assert t["name"] in text, t["name"]
+    for phrase in ("atlas import my memory", "never replace", "Never save passwords"):
+        assert phrase in text
+
+
+def test_fetch_carries_the_same_guide_for_tools_without_mcp_instructions(root):
+    from atlas_cli import memory
+    memory.setup(root)
+    msg = memory.load()["message"]
+    assert "=== How to use Atlas ===" in msg and "atlas_search" in msg

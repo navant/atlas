@@ -24,7 +24,7 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 | `atlas search --backlinks <name>` | Everything that links to a thing | `atlas_search` |
 | `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links | `atlas_search` |
 | `atlas archive <folder> [--ws <name>]` | Moves a finished folder into `Archive/` | `atlas_archive` |
-| `atlas mcp` | Runs the MCP server on stdio (not itself a tool) | none |
+| `atlas mcp` | Runs the MCP server on stdio (not itself a tool). On connect it sends a short guide (`instructions`) with the main flows, for tools without this skill; `atlas fetch` returns the same guide under "How to use Atlas" | none |
 
 Every write is scanned first. A secret blocks it (nothing is written). A line with a word the user marked sensitive gets `[sensitive]`.
 

@@ -11,6 +11,7 @@ import argparse
 import contextlib
 import io
 import json
+from pathlib import Path
 import os
 import sys
 
@@ -266,7 +267,8 @@ def handle(msg) -> dict | None:
         wanted = params.get("protocolVersion")
         return _reply(id_, {"protocolVersion": wanted if wanted in SUPPORTED_VERSIONS else FALLBACK_VERSION,
                             "capabilities": {"tools": {}},
-                            "serverInfo": {"name": "atlas", "version": __version__}})
+                            "serverInfo": {"name": "atlas", "version": __version__},
+                            "instructions": guide()})
     if method == "ping":
         return _reply(id_, {})
     if method == "tools/list":
@@ -278,6 +280,11 @@ def handle(msg) -> dict | None:
             return _rpc_error(id_, -32602, "tools/call needs a string name and an object arguments")
         return _reply(id_, call_tool(name, arguments))
     return _rpc_error(id_, -32601, f"method not found: {method}")
+
+
+def guide() -> str:
+    """The short how-to every MCP client gets on connect (the skill's flows, for tools without the skill)."""
+    return (Path(__file__).parent / "templates" / "mcp_instructions.md").read_text(encoding="utf-8").strip()
 
 
 def serve(stdin=None, stdout=None) -> None:
