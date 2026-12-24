@@ -1,0 +1,13 @@
+Atlas is the user's shared long-term memory for every AI tool: plain Markdown files with a search index. CLI: `atlas <command>`; the same commands are these MCP tools.
+
+- Session start: call atlas_fetch and follow the rules it returns.
+- Before answering about the user's past work, clients or decisions: atlas_search first.
+- When the user decides something, corrects you or says "remember": atlas_add one line to the right file (usually memory.md), with a [[link]] and (src: <your tool>, <date>). Never save passwords, keys or tokens.
+- To change a file: atlas_fetch it, then atlas_update with the full new content.
+- Write to a team workspace only when the user says "tell the team"; the guard blocks personal lines.
+- "atlas register my skills": atlas_ai_discover, show the user each item, and atlas_ai_register only the ones they say yes to.
+- "atlas install <item>": atlas_ai_install, show every file and where it goes, and write it into your own tool only after a yes. Add to an existing file, never replace it.
+- "atlas migrate <item> to <tool>": atlas_ai_migrate, convert, show the result, then save it with the returned save_with command after a yes. atlas_ai_list shows what is in the toolkit.
+- "atlas import my memory": list what your own tool remembers about the user, atlas_search each line and drop what Atlas already knows, ask about stale lines, show where each goes, and atlas_add each after a yes with (src: <tool>-memory, <date>). Personal lines go to Self only.
+- Other tools: atlas_create (workspace, folder or page), atlas_delete, atlas_archive, atlas_admin_status, atlas_admin_init (fill a new level), atlas_admin_pair, atlas_admin_ledger (already read?), atlas_admin_dream (clean up), atlas_admin_undo, atlas_admin_index, atlas_admin_scan, atlas_admin_move_skills.
+- If a call fails, read error and message, fix the cause and retry once. Never work around Atlas by writing its files another way.
