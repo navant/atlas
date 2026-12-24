@@ -664,3 +664,78 @@ def test_move_skills_renames_an_empty_skills_folder(root):
     toolkit.move_skills(ws="self", undo=True)
     assert (root / "self/Skills").is_dir()
     assert config.read_atlas(root)["folders"][-1] == "Skills"
+
+
+# ---------------------------------------------------------------- commands and MCP connections
+
+def test_every_convention_has_commands_and_mcp():
+    for c in toolkit.conventions():
+        assert "commands" in c and "mcp" in c, c["id"]
+    assert {"commands", "mcp"} <= set(toolkit.KINDS)
+
+
+def test_discover_and_register_a_slash_command(root, home):
+    (home / ".claude/commands").mkdir(parents=True)
+    (home / ".claude/commands/review.md").write_text("Review the diff for bugs. $ARGUMENTS\n")
+    memory.setup(root)
+    ids = {c["id"] for c in toolkit.discover(tool="claude-code")["candidates"]}
+    assert "claude-code:commands:review" in ids
+    toolkit.register("claude-code:commands:review", "commands")
+    assert (root / "self/AI-Toolkit/commands/review/claude-code/review.md").exists()
+
+
+def test_copilot_prompt_files_are_named_without_the_double_suffix(root, home, tmp_path):
+    proj = tmp_path / "proj"
+    (proj / ".github/prompts").mkdir(parents=True)
+    (proj / ".github/prompts/release.prompt.md").write_text("Draft release notes.\n")
+    memory.setup(root)
+    names = {c["name"] for c in toolkit.discover(tool="copilot", from_path=str(proj))["candidates"]}
+    assert "release" in names
+
+
+def test_mcp_servers_are_discovered_with_secrets_removed(root, home):
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": {
+        "github": {"command": "npx", "args": ["-y", "@modelcontextprotocol/server-github"],
+                   "env": {"GITHUB_TOKEN": "ghp_" + "a" * 36}},
+        "docs": {"type": "http", "url": "https://example.com/mcp", "headers": {"Authorization": "Bearer abc123def456ghi789"}}}}))
+    memory.setup(root)
+    ids = {c["id"] for c in toolkit.discover(tool="claude-code")["candidates"]}
+    assert {"claude-code:mcp:github", "claude-code:mcp:docs"} <= ids
+    toolkit.register("claude-code:mcp:github", "mcp")
+    stored = (root / "self/AI-Toolkit/mcp/github/claude-code/server.json").read_text()
+    assert "ghp_" not in stored and "GITHUB_TOKEN" in stored and "server-github" in stored
+    toolkit.register("claude-code:mcp:docs", "mcp")
+    assert "abc123" not in (root / "self/AI-Toolkit/mcp/docs/claude-code/server.json").read_text()
+
+
+def test_gemini_mcp_servers_are_discovered(root, home):
+    (home / ".gemini").mkdir()
+    (home / ".gemini/settings.json").write_text(json.dumps({"mcpServers": {"atlas": {"command": "atlas", "args": ["mcp"]}}}))
+    memory.setup(root)
+    assert "gemini-cli:mcp:atlas" in {c["id"] for c in toolkit.discover(tool="gemini-cli")["candidates"]}
+
+
+def test_codex_mcp_servers_from_toml(root, home):
+    pytest.importorskip("tomllib")
+    (home / ".codex").mkdir()
+    (home / ".codex/config.toml").write_text('[mcp_servers.atlas]\ncommand = "atlas"\nargs = ["mcp"]\n')
+    memory.setup(root)
+    assert "codex:mcp:atlas" in {c["id"] for c in toolkit.discover(tool="codex")["candidates"]}
+
+
+def test_install_mcp_says_where_and_to_fill_secrets(root, home):
+    (home / ".claude.json").write_text(json.dumps({"mcpServers": {"gh": {"command": "npx", "env": {"TOKEN": "x" * 20}}}}))
+    memory.setup(root)
+    toolkit.register("claude-code:mcp:gh", "mcp")
+    r = toolkit.install("gh", "claude-code")
+    assert r["status"] == "ready" and "~/.claude.json" in r["where"]
+    assert "<set in target>" in r["files"]["server.json"]
+
+
+def test_mcp_tokens_in_args_and_urls_are_removed():
+    s = toolkit.mcp_server({"command": "npx", "args": ["-y", "srv", "--api-key", "sk-live-" + "b" * 30,
+                                                       "--token=" + "c" * 32, "--port", "8080"],
+                            "url": "https://x.example.com/mcp?api_key=abcdef123456&region=au"})
+    flat = json.dumps(s)
+    assert "bbbb" not in flat and "cccc" not in flat and "abcdef123456" not in flat
+    assert "8080" in flat and "region=au" in flat and "--api-key" in flat

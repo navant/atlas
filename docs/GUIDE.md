@@ -120,7 +120,7 @@ My Memory\
 | `AGENTS.md` | Rules for the AI working in that level. `CLAUDE.md` just points to it. |
 | `me.md` | Facts about you. Only in Self. |
 | `Projects\` `Areas\` `Resources\` | Your own notes, organized however you like. Projects end, areas are ongoing, resources are reference material. |
-| `AI-Toolkit\<kind>\<name>\` | Skills, rules, hooks and evals shared between AI tools, one subfolder per tool convention. Self's are visible to every workspace. See section 16. |
+| `AI-Toolkit\<kind>\<name>\` | Skills, rules, commands, hooks, MCP servers and evals shared between AI tools, one subfolder per tool convention. Self's are visible to every workspace. See section 16. |
 | `Archive\` | Finished folders, old versions (`versions\`), deleted files (`deleted\`) and `history.md`. Managed by Atlas. |
 | `.atlas\` | Atlas's own lock file. Leave it alone. |
 
@@ -398,9 +398,9 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 
 Every command takes `--json`. Every file command takes `--ws <name>`.
 
-## 16. AI Toolkit: share skills, rules, hooks and evals
+## 16. AI Toolkit: share and port skills, rules, commands, hooks, MCP servers and evals
 
-Every AI tool keeps its own setup: Claude Code has skills and hooks, Codex has `AGENTS.md` and skills, Cursor has `.cursor\rules`. The AI Toolkit is one place for all of them, so something you build in one tool can be used in another.
+Every AI tool keeps its own setup: Claude Code has skills, slash commands, hooks and MCP servers, Codex has `AGENTS.md` and skills, Cursor has `.cursor\rules`. The AI Toolkit is one place for all of them, so something you build in one tool can be used in another.
 
 ```
 self\AI-Toolkit\
@@ -408,7 +408,7 @@ self\AI-Toolkit\
 |   +-- toolkit.json      what it is, which tool it came from, which versions exist
 |   +-- claude-code\      the version you registered
 |   +-- codex\            added later by migrate
-+-- rules\  hooks\  evals\  other\
++-- rules\  commands\  hooks\  mcp\  evals\  other\
 ```
 
 Five commands, each also an MCP tool your AI calls for you:
@@ -420,6 +420,10 @@ Five commands, each also an MCP tool your AI calls for you:
 | `atlas ai list` | What is in the toolkit |
 | `atlas ai migrate <name> --to codex` | Hands your AI the item and both tools' conventions so it can convert it. `--from <tool>` picks the version to convert from. With no name: every item that has no Codex version yet |
 | `atlas ai install <name> --tool codex` | Hands your AI that tool's version and where it goes. A hook shows the exact command first |
+
+MCP servers are copied without their keys and tokens: every env and header value, and any secret in the args or URL, becomes `<set in target>`.
+
+**Moving to another AI tool.** Say "atlas port my setup to <tool>" in the tool you use now. Your AI runs `discover`, shows everything grouped by kind with what happens to each, registers and migrates what you pick, and imports your memory. Then say "atlas install <item>" in the new tool. Not moved: chat history, logins and keys, model and plan settings, and project files inside web apps.
 
 Your AI asks before each register and each install. Atlas itself only reads and writes inside your memory folder. Upgrading from a version with `Skills\` folders: `atlas admin move-skills` shows the plan, `--apply` moves them into `AI-Toolkit\skills\<name>\generic\`, and `--undo` moves them back.
 

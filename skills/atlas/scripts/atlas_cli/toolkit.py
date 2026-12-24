@@ -18,9 +18,10 @@ import shutil
 from atlas_cli import config, files, scan
 from atlas_cli.config import AtlasError
 
-KINDS: tuple[str, ...] = ("skills", "rules", "hooks", "evals", "other")
-MAIN_FILE: dict[str, str] = {"skills": "SKILL.md", "rules": "rule.md", "hooks": "hook.md",
-                             "evals": "eval.md", "other": "item.md"}
+KINDS: tuple[str, ...] = ("skills", "rules", "commands", "hooks", "mcp", "evals", "other")
+MAIN_FILE: dict[str, str] = {"skills": "SKILL.md", "rules": "rule.md", "commands": "command.md", "hooks": "hook.md",
+                             "mcp": "server.json", "evals": "eval.md", "other": "item.md"}
+UNSET = "<set in target>"  # what a key or token in an MCP server becomes in the toolkit
 FOLDER = "AI-Toolkit"
 _NAME = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
 _CONVENTIONS = Path(__file__).parent / "templates" / "toolkit_conventions.json"
@@ -189,6 +190,8 @@ def default_name(path: Path) -> str:
     """pdf-report from 'PDF Report/', '.../pdf-report/SKILL.md' or 'No_AI.md'."""
     path = Path(path)
     stem = path.parent.name if path.name.upper() == "SKILL.MD" else (path.name if path.is_dir() else path.stem)
+    if stem.lower().endswith(".prompt"):  # Copilot's release.prompt.md
+        stem = stem[:-7]
     name = re.sub(r"[\s_]+", "-", stem.strip().lower().lstrip("."))
     return re.sub(r"[^a-z0-9-]", "", name).strip("-")[:64]
 
@@ -320,6 +323,86 @@ def _hook_candidates(conv: dict, warnings: list[str]) -> list[dict]:
     return out
 
 
+def _read_settings(p: Path, shape: str):
+    raw = p.read_text(encoding="utf-8")
+    if not raw.strip():
+        return None
+    if shape == "toml":
+        try:
+            import tomllib
+        except ImportError:  # Python 3.10
+            return None
+        return tomllib.loads(raw)
+    return json.loads(raw)
+
+
+_SECRET_WORD = re.compile(r"(?i)secret|token|passw|api[_-]?key|access[_-]?key|credential|auth")
+_SECRET_QUERY = re.compile(r"(?i)([?&][^=&#]*(?:secret|token|passw|key|credential|auth)[^=&#]*=)[^&#]*")
+
+
+def _clean_args(args: list) -> list:
+    out, hide_next = [], False
+    for a in args:
+        if not isinstance(a, str):
+            out.append(a)
+            continue
+        flag, eq, value = a.partition("=")
+        if hide_next:
+            out.append(UNSET)
+        elif eq and flag.startswith("-") and _SECRET_WORD.search(flag):
+            out.append(f"{flag}={UNSET}")
+        elif scan.find_secrets(a):
+            out.append(UNSET)
+        else:
+            out.append(_SECRET_QUERY.sub(lambda m: m.group(1) + UNSET, a))
+        hide_next = a.startswith("-") and not eq and bool(_SECRET_WORD.search(a))
+    return out
+
+
+def mcp_server(server: dict) -> dict:
+    """An MCP server entry with keys and tokens replaced by UNSET: every env, header and environment
+    value, secret-looking args (and the value after a --token style flag), and secret URL query values."""
+    out = dict(server)
+    for key in ("env", "headers", "environment"):
+        if isinstance(out.get(key), dict):
+            out[key] = {k: UNSET for k in out[key]}
+    for key in ("args", "command"):
+        if isinstance(out.get(key), list):
+            out[key] = _clean_args(out[key])
+    for key in ("url", "httpUrl", "serverUrl"):
+        if isinstance(out.get(key), str):
+            out[key] = _SECRET_QUERY.sub(lambda m: m.group(1) + UNSET, out[key])
+    return out
+
+
+def _mcp_candidates(conv: dict, warnings: list[str]) -> list[dict]:
+    spec = conv.get("mcp") or {}
+    if not spec.get("file") or not spec.get("key"):
+        return []
+    paths = _expand(spec["file"], None)
+    if not paths:
+        return []
+    p = paths[0]
+    try:
+        data = _read_settings(p, spec.get("shape", "json"))
+    except (OSError, ValueError):
+        data = None
+    if not isinstance(data, dict):
+        warnings.append(f"{_shown_path(p)} is empty or could not be read, so its MCP servers were skipped.")
+        return []
+    servers = data.get(spec["key"])
+    out = []
+    for raw_name, server in (servers.items() if isinstance(servers, dict) else []):
+        if not isinstance(server, dict):
+            continue
+        name = re.sub(r"[^a-z0-9-]", "", re.sub(r"[\s_.]+", "-", str(raw_name).lower())).strip("-")[:64] or "server"
+        body = {"name": str(raw_name), "tool": conv["tool"], "server": mcp_server(server)}
+        out.append({"id": f"{conv['id']}:mcp:{name}", "kind": "mcp", "name": name, "tool": conv["id"],
+                    "path": _shown_path(p), "hook": None,
+                    "found": {"server.json": (json.dumps(body, indent=2) + "\n").encode("utf-8")}})
+    return out
+
+
 def _candidates(tool: str | None, from_path: str | None, warnings: list[str]) -> list[dict]:
     convs = [_convention(tool)] if tool else [c for c in _load_conventions() if c["id"] != "generic"]
     out: list[dict] = []
@@ -329,6 +412,9 @@ def _candidates(tool: str | None, from_path: str | None, warnings: list[str]) ->
             spec = conv.get(kind) or {}
             if kind == "hooks":
                 out += _hook_candidates(conv, warnings)
+                continue
+            if kind == "mcp":
+                out += _mcp_candidates(conv, warnings)
                 continue
             for pattern in spec.get("paths") or []:
                 for p in _expand(pattern, from_path):
@@ -588,6 +674,10 @@ def install(name: str, tool: str, *, kind: str | None = None, ws: str | None = N
     lines = []
     if k == "hooks" and convs[tool].get("command"):
         lines.append(f"Runs: {convs[tool]['command']}")
+    if k == "mcp":
+        lines.append(f"Merge the server into {spec.get('key') or 'the MCP list'} in {spec.get('file') or 'the tool settings'}, "
+                     f"keeping every other server. Each {UNSET} is a key or token: ask the user to fill it in "
+                     "themselves, never guess or copy one.")
     lines.append(f"{k}/{name} ({tool}): {len(convs[tool].get('files') or [])} files. "
                  f"Goes to: {', '.join(where) or 'see the convention text'}. "
                  "Show the user each file and where it goes, and write it only after a yes. "
