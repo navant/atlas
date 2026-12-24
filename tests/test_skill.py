@@ -276,3 +276,9 @@ def test_plugin_build_is_reproducible(tmp_path):
     names = zipfile.ZipFile(a).namelist()
     assert ".claude-plugin/plugin.json" in names and ".mcp.json" in names and "skills/atlas/SKILL.md" in names
     assert not any("__pycache__" in n or n.startswith("tests/") for n in names)
+
+
+def test_import_memory_is_a_skill_flow_without_a_new_command():
+    body = section(read(SKILL), "AI Toolkit")
+    assert "atlas import my memory" in body and "atlas search" in body and "-memory, <date>" in body
+    assert '"atlas import my memory"' in section(read(SKILL), "Flows")
