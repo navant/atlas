@@ -52,6 +52,11 @@ team folders on shared drives
 
 ### Three levels
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/levels-dark.svg">
+  <img alt="Three levels. Self: who you are and rules for every AI, in self/. Workspace: decisions and facts for one client, project or bot, in workspaces/acme/. Team workspace: what the whole team should know, in a shared folder, written only when you say so." src="images/levels-light.svg" width="100%">
+</picture>
+
 | Level | What it is for | Who sees it |
 |---|---|---|
 | **Self** | You: your profile (`me.md`), your rules for every AI (`AGENTS.md`), your own memory | Only you. Workspaces read `me.md`, `AGENTS.md` and `AI-Toolkit\` from it, never your `memory.md`. |
