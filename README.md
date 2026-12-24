@@ -2,9 +2,9 @@
 
 # Atlas
 
-### One shared, long-term memory for all your AI tools
+### The context engine for your memory, shared by all your AI tools
 
-Plain Markdown on your own disk. A local index for fast search. Tell one AI tool something, and every other tool knows it.
+Plain Markdown on your own disk. A local index for fast search. Tell one AI tool something, and every other tool knows it. Switching AI tools? Port your memory, skills, rules, commands and MCP servers with you.
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
@@ -196,18 +196,22 @@ What happens:
 - **Personal by default, team only when asked.** Notes about a client go to its personal workspace. They go to the paired team workspace only when you say "tell the team" or "share with the team".
 - **The team guard is in the code,** so it holds for every tool: a line about pay, health, HR, legal matters, money (fees, budgets, amounts), contact details or your own sensitive words is not written to a team workspace unless you say "share it anyway" (`--share`).
 
-## AI Toolkit: share skills between AI tools
+## AI Toolkit: share and port your setup between AI tools
 
-Each AI tool keeps its own skills, rules, hooks and evals. The AI Toolkit is one folder, `AI-Toolkit/`, that every tool can add to and pick from. Each item keeps one version per tool convention, because a Claude skill, a Codex skill and a Cursor rule are written differently.
+Each AI tool keeps its own skills, rules, slash commands, hooks, MCP servers and evals. The AI Toolkit is one folder, `AI-Toolkit/`, that every tool can add to and pick from. Each item keeps one version per tool convention, because a Claude skill, a Codex skill and a Cursor rule are written differently.
 
 | Say | What happens |
 |---|---|
+| "atlas port my setup to Codex" | Moving from one AI tool to another. Your AI lists everything the current tool has, grouped by kind, says what moves as is, what gets converted and what cannot move, and moves what you pick. You finish with "atlas install ..." in the new tool. Memory comes along with "atlas import my memory" |
 | "atlas register my skills" | Your AI lists what it has (`atlas ai discover`), shows you each item, and saves the ones you say yes to (`atlas ai register`) |
 | "atlas what's in my AI toolkit" | `atlas ai list` |
 | "atlas migrate pdf-report to Codex" | Your AI converts it using both tools' conventions (`atlas ai migrate`), shows you the result, and saves it on a yes |
 | "atlas install pdf-report" | Your AI gets its own version (`atlas ai install`), shows you every file and where it goes, and writes it on a yes. For a hook it shows the exact command first |
+| "atlas save this" | Saves an output: a report or plan becomes a page in the project, and a file or link (PDF, deck, a web app's artifact) becomes one line pointing to it |
 
-Atlas never writes into another tool's folders, and a file holding a key or token is refused. Already have a `Skills/` folder from an earlier version? `atlas admin move-skills` shows the move, and `--apply` does it.
+Atlas never writes into another tool's folders, and a file holding a key or token is refused. MCP servers are copied without their keys and tokens: each becomes `<set in target>`, for you to fill in again.
+
+> **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste. Already have a `Skills/` folder from an earlier version? `atlas admin move-skills` shows the move, and `--apply` does it.
 
 ## Routines you can set up
 

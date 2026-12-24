@@ -7,7 +7,8 @@ description: >
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
   "atlas find", "atlas search", "tell the team", "share with the team",
-  "register my skills", "AI toolkit", "install from my toolkit", "import my memory", or any
+  "register my skills", "AI toolkit", "install from my toolkit", "import my memory",
+  "port to <tool>", "move my setup to <tool>", "save this", or any
   request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
@@ -65,9 +66,9 @@ Fill a new level. Run it right after `atlas create --root` (Self) and after `atl
 
 Menu ("what Atlas can do"). Show it once after setup, and whenever the user says "atlas", "atlas help" or "what can atlas do":
 
-- Remember and find: "remember that ...", "what do we know about ...", "what is related to ..."
+- Remember and find: "remember that ...", "what do we know about ...", "what is related to ...", "save this"
 - Workspaces and teams: "new workspace <name>", "fill <workspace> from <folder>", "tell the team ..."
-- AI Toolkit: "register my skills", "install <item>", "migrate <item> to <tool>", "import my memory"
+- AI Toolkit: "port my setup to <tool>", "register my skills", "install <item>", "migrate <item> to <tool>", "import my memory"
 - Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines"
 
 Routines. Offer them once at the end of setup, and when the user says "set up routines": "Want me to schedule these? Search index hourly (`atlas admin index`), tidy-up nightly (`atlas admin dream`), secret check weekly (`atlas admin scan`)." Schedule only the ones the user picks, with the OS scheduler (cron or launchd on macOS and Linux, Task Scheduler on Windows) and the full path to `atlas` (`command -v atlas`). Show the exact entries before adding them. Before scheduling dream, run `atlas admin dream --dry-run` and summarise it. Atlas never schedules itself; if you cannot schedule on this machine, give the user the entries to add.
@@ -113,6 +114,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
 | "Atlas status" | `atlas admin status --json`, then report workspaces, sizes, problems |
 | "Undo last cleanup" | `atlas admin undo <date>` (the date of the dreaming run to reverse) |
+| "Save this" (a report, plan, deck or other output) | Text or Markdown: `atlas create <project folder>/<name>.md --text "<content>"`, ending with `(src: <tool>, <date>)`. A file or link (PDF, slides, image, a web app's artifact): one pointer line, `atlas add <project note> --text "- [output] <what it is> for [[Project]]: <link or path> (src: <tool>, <date>)"`. Never copy a binary file into Atlas. Ask which project if it is not clear. |
 
 Short form. "atlas <word> ..." always means this skill. Each word maps to one tool (CLI command, or the MCP tool in brackets):
 
@@ -143,6 +145,8 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas what's in my AI toolkit" | `atlas ai list` (`atlas_ai_list`) |
 | "atlas migrate <item> to <tool>" | `atlas ai migrate` (`atlas_ai_migrate`), then register the converted version |
 | "atlas install <item>" | `atlas ai install` (`atlas_ai_install`), then write it into your own tool after a yes |
+| "atlas port to <tool>" / "move my setup to <tool>" | No new command: follow "Port" in the AI Toolkit section |
+| "atlas save this" | "Save this" in the table above |
 | "atlas import my memory" | No new command: follow "Import memory" in the AI Toolkit section, using `atlas search` (`atlas_search`) and `atlas add` (`atlas_add`) |
 | "atlas move my skills" (status says Skills/ is left) | `atlas admin move-skills` (`atlas_admin_move_skills`): show the plan, then `--apply` after a yes |
 
@@ -156,13 +160,14 @@ If a command fails, read the `error` and `message` fields, fix the cause (for ex
 
 ## AI Toolkit
 
-`AI-Toolkit/` holds skills, rules, hooks and evals that every AI tool can share. Each item keeps one subfolder per tool convention (`claude-code/`, `codex/`, ...). Your own tool's id: `claude-code`, `codex`, `gemini-cli`, `grok`, `cursor`, `windsurf`, `copilot` or `opencode`.
+`AI-Toolkit/` holds skills, rules, commands (slash commands, saved prompts), hooks, MCP servers and evals that every AI tool can share. Each item keeps one subfolder per tool convention (`claude-code/`, `codex/`, ...). Your own tool's id: `claude-code`, `codex`, `gemini-cli`, `grok`, `cursor`, `windsurf`, `copilot` or `opencode`.
 
-1. **Register.** Call `atlas ai discover --tool <your id>`. Show the user each candidate (id, kind, status). Register only the ones they say yes to: `atlas ai register <id> --kind <kind>`. For a hook, show the command it runs before asking, and offer `--with <script>` for a script it calls.
-2. **Install.** Call `atlas ai install <name> --tool <your id>`. If the status is `missing_convention`, offer to migrate first. Show every file and where it will go (from `where` and `convention_text`), and write it into your own tool only after a yes. If the file is already there (for example `CLAUDE.md`), add to it, never replace it. For a hook, show the `Runs: ...` line first.
+1. **Register.** Call `atlas ai discover --tool <your id>`. Show the user each candidate (id, kind, status). Register only the ones they say yes to: `atlas ai register <id> --kind <kind>`. For a hook, show the command it runs before asking, and offer `--with <script>` for a script it calls. For an MCP server, say that its keys and tokens are not copied: they become `<set in target>`.
+2. **Install.** Call `atlas ai install <name> --tool <your id>`. If the status is `missing_convention`, offer to migrate first. Show every file and where it will go (from `where` and `convention_text`), and write it into your own tool only after a yes. If the file is already there (for example `CLAUDE.md`), add to it, never replace it. For a hook, show the `Runs: ...` line first. For an MCP server, merge it into the tool's server list next to the others, and ask the user to fill in each `<set in target>` value themselves.
 3. **Migrate.** Call `atlas ai migrate <name> --to <tool>`. Convert the files using `from_convention` and `to_convention`, show the user the result, and on a yes write it to a temporary folder and save it with the returned `save_with` command.
 4. **Import memory.** When the user says "atlas import my memory": list everything your own tool remembers about the user (for a web app Atlas cannot reach, ask the user to paste that list). Run `atlas search` for each line and drop what Atlas already knows. Ask about anything that looks stale or conflicts with what Atlas has. Show the rest with where each line would go (`me.md`, `memory.md`, a project note), and `atlas add` each one after a yes, tagged `(src: <tool>-memory, <date>)`. Personal lines go to Self, never to a team workspace.
-5. **Never** register, migrate or install without the user's yes in this conversation, and never put a key or token in a toolkit file.
+5. **Port.** When the user says "port my setup to <tool>" or "move from <tool> to <tool>": in the source tool, run `atlas ai discover --tool <source>` and show what was found as one list grouped by kind (memory, rules, skills, commands, hooks, MCP servers), each marked with what happens: moves as is, gets converted, or cannot move (for example hooks to a tool without hooks, which can become a written rule instead). Let the user pick (all, or by name). Register what they picked, `atlas ai migrate` each one to the target, and run "Import memory". Then tell them the last step happens in the target tool: say "atlas install <item>" there (memory needs no step, the target reads it at session start). Always end with this note: "Not moved: chat history, logins and keys, model and plan settings, and project files in web apps. Keys in MCP servers must be filled in again." For a web app Atlas cannot reach (ChatGPT, Claude.ai, the Grok app), give the user the converted text to paste.
+6. **Never** register, migrate or install without the user's yes in this conversation, and never put a key or token in a toolkit file.
 
 ## Session end
 

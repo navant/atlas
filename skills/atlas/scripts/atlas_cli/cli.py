@@ -176,7 +176,7 @@ def _register_core_admin(admin, common) -> None:
 # ================================================================ ai toolkit
 
 def _kind_opt(p, required: bool = False) -> None:
-    p.add_argument("--kind", choices=toolkit.KINDS, required=required, help="skills, rules, hooks, evals or other")
+    p.add_argument("--kind", choices=toolkit.KINDS, required=required, help="skills, rules, commands, hooks, mcp, evals or other")
 
 
 def _ai_register(a) -> dict:
