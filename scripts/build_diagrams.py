@@ -17,15 +17,20 @@ OUT = REPO / "docs" / "images"
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
+# Three colours only: black, white and blue. Light copy: white background, black lines and text.
+# Dark copy: black background, white lines and text. Blue marks Atlas. Brand marks keep their colours.
 THEMES = {
-    "light": {"text": "#1F2328", "muted": "#59636E", "line": "#8C959F", "card": "#FFFFFF",
-              "panel_op": "0.07", "card_op": "0.10", "chip_op": "0.14", "code_bg": "#EFF2F5"},
-    "dark": {"text": "#E6EDF3", "muted": "#9198A1", "line": "#6E7681", "card": "#161B22",
-             "panel_op": "0.10", "card_op": "0.16", "chip_op": "0.22", "code_bg": "#262C36"},
+    "light": {"text": "#000000", "muted": "#000000", "line": "#000000", "card": "#FFFFFF", "bg": "#FFFFFF",
+              "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#FFFFFF"},
+    "dark": {"text": "#FFFFFF", "muted": "#FFFFFF", "line": "#FFFFFF", "card": "#000000", "bg": "#000000",
+             "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#000000"},
 }
 
-ORANGE, INDIGO, GREEN, AMBER, VIOLET, TEAL, ROSE = (
-    "#E07A4F", "#6366F1", "#10B981", "#E5A50A", "#8B5CF6", "#14B8A6", "#F43F5E")
+BLUE = "#2F6FEB"
+# Accent names kept so the layouts read the same; each is drawn black (light) or white (dark).
+ORANGE, GREEN, AMBER, VIOLET, TEAL, ROSE = ("#E07A4F", "#10B981", "#E5A50A", "#8B5CF6", "#14B8A6", "#F43F5E")
+INDIGO = BLUE
+_MONO = (ORANGE, GREEN, AMBER, VIOLET, TEAL, ROSE)
 
 # Icons drawn on a 24 x 24 grid, stroked in the accent colour.
 ICONS = {
@@ -95,7 +100,7 @@ class Svg:
 
     def panel(self, x, y, w, h, color, title, icon):
         self.add(f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="18" fill="{color}" '
-                 f'fill-opacity="{self.t["panel_op"]}" stroke="{color}" stroke-opacity="0.55" stroke-width="1.5"/>')
+                 f'fill-opacity="{self.t["panel_op"]}" stroke="{color}" stroke-width="{2.5 if color == BLUE else 1.5}"/>')
         self.icon(icon, x + 20, y + 18, color, 22)
         self.text(x + 50, y + 35, title, 16, 700, color)
 
@@ -168,9 +173,13 @@ class Svg:
         self.text(cx, cy + 4.5, label, size, 600, self.t["muted"], "middle")
 
     def render(self) -> str:
+        body = "".join(self.parts)
+        for c in _MONO:
+            body = body.replace(f'"{c}"', f'"{self.t["text"]}"')
         return (f'<svg xmlns="http://www.w3.org/2000/svg" width="{self.w}" height="{self.h}" '
                 f'viewBox="0 0 {self.w} {self.h}" role="img" aria-label="{escape(self.title)}">'
-                f'<title>{escape(self.title)}</title>' + "".join(self.parts) + "</svg>\n")
+                f'<title>{escape(self.title)}</title>'
+                f'<rect width="{self.w}" height="{self.h}" fill="{self.t["bg"]}"/>' + body + "</svg>\n")
 
 
 def ai_tiles(t: dict) -> list:
@@ -196,11 +205,11 @@ def architecture(t: dict) -> Svg:
         s.tile(40 + (i % 2) * 150, 70 + (i // 2) * 82, 140, 72, ORANGE, name, line, mark, color)
     # engine
     s.panel(435, 20, 330, 400, INDIGO, "Atlas, on your machine", "chip")
-    s.card(455, 80, 290, 88, INDIGO, "Skill", ["when to save, what to search"], "book")
-    s.card(455, 200, 290, 110, INDIGO, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
-    s.chip(455, 334, 140, ROSE, "secret check", "lock")
-    s.chip(605, 334, 140, TEAL, "team guard", "shield")
-    s.chip(455, 372, 290, AMBER, "every old version kept", "history")
+    s.card(455, 80, 290, 88, BLUE, "Skill", ["when to save, what to search"], "book")
+    s.card(455, 200, 290, 110, BLUE, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
+    s.chip(455, 334, 140, BLUE, "secret check", "lock")
+    s.chip(605, 334, 140, BLUE, "team guard", "shield")
+    s.chip(455, 372, 290, BLUE, "every old version kept", "history")
     # memory
     s.panel(850, 20, 330, 400, GREEN, "Your memory folder", "folder")
     s.card(870, 80, 290, 88, GREEN, "self/  ·  you", ["me.md · AGENTS.md", "memory.md · AI-Toolkit/"], "user")
@@ -211,7 +220,7 @@ def architecture(t: dict) -> Svg:
     s.card(870, 490, 290, 90, VIOLET, "Obsidian (optional)", ["graph · backlinks · editor"], "graph", dashed=True)
     # arrows
     s.arrow("M352 255 L453 255", ORANGE, 3.5, label="MCP", lx=402, ly=233)
-    s.arrow("M600 168 L600 198", INDIGO, 2)
+    s.arrow("M600 168 L600 198", ORANGE, 2)
     s.arrow("M745 255 C 800 255, 800 234, 868 234", GREEN, 3.5, label="read / write", lx=807, ly=212)
     s.arrow("M600 420 L600 488", AMBER, 2, label="search", lx=655, ly=454)
     s.arrow("M900 420 C 900 470, 800 535, 747 535", t["line"], 2, dashed=True, label="rebuilt from the files", lx=830, ly=462)
@@ -236,7 +245,7 @@ def visibility(t: dict) -> Svg:
 
 
 def layers(t: dict) -> Svg:
-    s = Svg(1200, 740, t, "Layers: your AI tools, what they use, Atlas as the context layer, and your storage")
+    s = Svg(1200, 950, t, "Layers: your AI tools, what they use, Atlas (skill, CLI and MCP tools, three memories), and your storage")
     # 1. AI tools
     s.panel(20, 20, 1160, 160, ORANGE, "1 · Your AI tools", "bot")
     s.text(1160, 55, "any tool that speaks MCP", 14, 400, t["muted"], "end")
@@ -250,21 +259,31 @@ def layers(t: dict) -> Svg:
     s.card(420, 262, 360, 72, TEAL, "Skills", ["how to do a task well", "a brief, a report, a review"], "sparkle")
     s.card(800, 262, 360, 72, TEAL, "Other MCP tools", ["search, code, data, apps", "anything the tool can call"], "tool")
     s.arrow("M600 352 L600 378", t["line"], 2.5)
-    # 3. Atlas
-    s.panel(20, 380, 1160, 170, INDIGO, "3 · Atlas: the context layer", "chip")
-    s.text(1160, 415, "key facts and decisions · linked · every version kept · secrets blocked", 14, 400, t["muted"], "end")
-    s.card(40, 432, 360, 96, ORANGE, "You", ["Self: your profile, preferences", "and the rules every AI follows"], "user")
-    s.card(420, 432, 360, 96, INDIGO, "Your work and interests", ["one workspace per client,", "project, interest or bot"], "brief")
-    s.card(800, 432, 360, 96, GREEN, "Your team", ["team workspaces: shared decisions,", "written only when you say so"], "users")
+    # 3. Atlas: skill, then CLI and MCP tools, then the three memories
+    s.panel(20, 380, 1160, 390, INDIGO, "3 · Atlas: the context layer", "chip")
+    s.text(1160, 415, "plain Markdown · linked · every version kept · secrets blocked", 14, 400, t["muted"], "end")
+    s.card(40, 432, 1120, 64, BLUE, "Atlas skill",
+           ["knows when to remember, search, save and port · the same guide reaches every MCP tool"], "book")
+    s.arrow("M600 498 L600 512", BLUE, 2)
+    s.card(40, 514, 1120, 64, BLUE, "atlas CLI and MCP server",
+           ["one program, 21 tools: your AI calls them, or you type them in a terminal"], "terminal")
+    tools = [("fetch", "book"), ("search", "search"), ("add", "pen"), ("update", "pen"), ("create", "folder"),
+             ("ai toolkit", "tool"), ("port", "play"), ("dream", "moon"), ("undo", "history"), ("scan", "lock")]
+    for i, (label, icon) in enumerate(tools):
+        s.chip(44 + i * 112, 590, 104, BLUE, label, icon)
+    s.arrow("M600 622 L600 640", BLUE, 2)
+    s.card(40, 644, 360, 104, BLUE, "You", ["Self: your profile, preferences", "and the rules every AI follows"], "user")
+    s.card(420, 644, 360, 104, BLUE, "Your work and interests", ["one workspace per client,", "project, interest or bot"], "brief")
+    s.card(800, 644, 360, 104, BLUE, "Your team", ["team workspaces: shared decisions,", "written only when you say so"], "users")
     # 4. storage
-    s.panel(20, 580, 1160, 140, GREEN, "4 · Where it is stored", "hdd")
-    s.card(40, 632, 740, 72, GREEN, "Your storage",
+    s.panel(20, 790, 1160, 140, GREEN, "4 · Where it is stored", "hdd")
+    s.card(40, 842, 740, 72, GREEN, "Your storage",
            ["a folder on your disk or a synced drive (iCloud, OneDrive, Dropbox)",
             "plus a local search index (atlas.db) on each machine"], "hdd")
-    s.card(800, 632, 360, 72, GREEN, "Team storage", ["a separate shared folder", "OneDrive, Google Drive, Dropbox"], "cloud")
-    s.arrow("M320 530 L320 630", ORANGE, 2.5)
-    s.arrow("M600 530 L600 630", INDIGO, 2.5)
-    s.arrow("M980 530 L980 630", GREEN, 2.5)
+    s.card(800, 842, 360, 72, GREEN, "Team storage", ["a separate shared folder", "OneDrive, Google Drive, Dropbox"], "cloud")
+    s.arrow("M320 750 L320 840", ORANGE, 2.5)
+    s.arrow("M600 750 L600 840", ORANGE, 2.5)
+    s.arrow("M980 750 L980 840", GREEN, 2.5)
     return s
 
 
