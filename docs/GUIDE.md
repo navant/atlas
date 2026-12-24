@@ -31,31 +31,19 @@ team folders on shared drives
 
 ### Inside Atlas
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/architecture-dark.svg">
-  <img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="images/architecture-light.svg" width="100%">
-</picture>
+<img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="images/architecture.svg" width="100%">
 
 ### Who sees what
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/visibility-dark.svg">
-  <img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and the AI Toolkit from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="images/visibility-light.svg" width="100%">
-</picture>
+<img alt="Each workspace sees your me.md from Self. A team workspace sees only AGENTS.md and the AI Toolkit from Self. When you say tell the team, a guard checks the line before it reaches the team workspace." src="images/visibility.svg" width="100%">
 
 ### A day with Atlas
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/day-dark.svg">
-  <img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="images/day-light.svg" width="100%">
-</picture>
+<img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="images/day.svg" width="100%">
 
 ### Three levels
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="images/levels-dark.svg">
-  <img alt="Three levels. Self: who you are and rules for every AI, in self/. Workspace: decisions and facts for one client, project or bot, in workspaces/acme/. Team workspace: what the whole team should know, in a shared folder, written only when you say so." src="images/levels-light.svg" width="100%">
-</picture>
+<img alt="Three levels. Self: who you are and rules for every AI, in self/. Workspace: decisions and facts for one client, project or bot, in workspaces/acme/. Team workspace: what the whole team should know, in a shared folder, written only when you say so." src="images/levels.svg" width="100%">
 
 | Level | What it is for | Who sees it |
 |---|---|---|

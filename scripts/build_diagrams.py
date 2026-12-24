@@ -2,8 +2,8 @@
 
     python3 scripts/build_diagrams.py
 
-Writes docs/images/<name>-light.svg and docs/images/<name>-dark.svg. The README shows them with
-<picture>, so GitHub picks the copy that matches the reader's theme. Standard library only.
+Writes docs/images/<name>.svg: white background, black lines and text, blue for Atlas. The same
+copy shows in light and dark mode. Standard library only.
 Edit the text or layout here, then run the script again and commit the SVGs.
 """
 from __future__ import annotations
@@ -17,17 +17,13 @@ OUT = REPO / "docs" / "images"
 FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif"
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
-# Three colours only: black, white and blue. Light copy: white background, black lines and text.
-# Dark copy: GitHub's dark page colour (#0D1117) as background, white lines and text. Blue marks Atlas. Brand marks keep their colours.
-THEMES = {
-    "light": {"text": "#000000", "muted": "#000000", "line": "#000000", "card": "#FFFFFF", "bg": "#FFFFFF",
-              "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#FFFFFF"},
-    "dark": {"text": "#FFFFFF", "muted": "#FFFFFF", "line": "#FFFFFF", "card": "#0D1117", "bg": "#0D1117",
-             "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#0D1117"},
-}
+# Three colours only: black, white and blue. White background, black lines and text, blue marks Atlas.
+# One copy for light and dark mode, so the diagrams always read the same. Brand marks keep their colours.
+THEME = {"text": "#000000", "muted": "#000000", "line": "#000000", "card": "#FFFFFF", "bg": "#FFFFFF",
+         "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#FFFFFF"}
 
 BLUE = "#2F6FEB"
-# Accent names kept so the layouts read the same; each is drawn black (light) or white (dark).
+# Accent names kept so the layouts read the same; each is drawn black.
 ORANGE, GREEN, AMBER, VIOLET, TEAL, ROSE = ("#E07A4F", "#10B981", "#E5A50A", "#8B5CF6", "#14B8A6", "#F43F5E")
 INDIGO = BLUE
 _MONO = (ORANGE, GREEN, AMBER, VIOLET, TEAL, ROSE)
@@ -363,10 +359,9 @@ def build(out: Path = OUT) -> list[Path]:
     out.mkdir(parents=True, exist_ok=True)
     written = []
     for name, fn in DIAGRAMS.items():
-        for theme, t in THEMES.items():
-            p = out / f"{name}-{theme}.svg"
-            p.write_text(fn(t).render(), encoding="utf-8", newline="\n")
-            written.append(p)
+        p = out / f"{name}.svg"
+        p.write_text(fn(THEME).render(), encoding="utf-8", newline="\n")
+        written.append(p)
     return written
 
 

@@ -2,20 +2,17 @@
 
 # Atlas
 
-### The context engine for your memory, shared by all your AI tools
+### One memory for all your AI tools. Migrate your memory across different AI tools.
 
 Tell one AI tool something, and every other tool knows it. Switching tools? Take your memory, skills, rules, commands and MCP servers with you. Plain Markdown files in a folder you own.
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Why Atlas](#why-atlas) · [Quick start](#quick-start) · [What you can say](#what-you-can-say) · [Move to another AI tool](#move-to-another-ai-tool) · [Full guide](docs/GUIDE.md)
+[Why Atlas](#why-atlas) · [Move to another AI tool](#move-to-another-ai-tool) · [Quick start](#quick-start) · [What you can say](#what-you-can-say) · [Full guide](docs/GUIDE.md)
 
 </div>
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/layers-dark.svg">
-  <img alt="Four layers. 1: your AI tools. 2: what they use, connectors, skills and other MCP tools. 3: Atlas, the context layer: the Atlas skill, then the atlas CLI and MCP server with its tools (fetch, search, add, update, create, AI toolkit, port, dream, undo, scan), then three memories: you, your work and interests, your team. 4: storage, a folder on your disk or synced drive, and a separate shared folder for the team." src="docs/images/layers-light.svg" width="100%">
-</picture>
+<img alt="Four layers. 1: your AI tools. 2: what they use, connectors, skills and other MCP tools. 3: Atlas, the context layer: the Atlas skill, then the atlas CLI and MCP server with its tools (fetch, search, add, update, create, AI toolkit, port, dream, undo, scan), then three memories: you, your work and interests, your team. 4: storage, a folder on your disk or synced drive, and a separate shared folder for the team." src="docs/images/layers.svg" width="100%">
 
 Your AI tools do the work, with their own connectors and skills. Atlas is the layer under all of them that keeps the context. The **Atlas skill** tells your AI when to remember, search, save and port. The **atlas CLI and MCP server** does the work, the same way for every tool. Your memory has three parts: **you**, **your work and interests**, and **your team**. It sits in your own storage, and a team's memory sits in its own shared folder.
 
@@ -30,6 +27,23 @@ Your AI tools do the work, with their own connectors and skills. Atlas is the la
 | 🔒 **Safe by default** | A key, token or password is never saved, for every tool, because the check is in the code. Team memory gets only what you share. |
 
 **Status:** v0.1. Early, tested on Windows, macOS and Linux.
+
+## Move to another AI tool
+
+Leaving one AI tool for another, or using several? Atlas carries your setup across in two places:
+
+1. **In the tool you use now**, say **"atlas port my setup to <new tool>"**. Your AI lists everything it found, grouped by kind, and says what moves as is, what gets converted, and what cannot move. You pick; it saves your choices to Atlas and converts them for the new tool. Say **"atlas import my memory"** to bring along what this tool remembers about you.
+2. **In the new tool**, say **"atlas install <item>"** for each item. Your AI shows each file and where it goes, and writes it only after you say yes. Your memory needs no step: the new tool reads it at the start of every session.
+
+| Moves | Notes |
+|---|---|
+| Memory: facts, preferences, decisions | Through "atlas import my memory". Duplicates are skipped |
+| Rules and custom instructions | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Cursor rules, converted to the new tool's format |
+| Skills, slash commands, saved prompts, evals | Converted to the new tool's format |
+| MCP servers | Copied without keys and tokens: you fill those in again |
+| Hooks | Only where the new tool has hooks; otherwise they become a written rule |
+
+> **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste.
 
 ## Quick start
 
@@ -313,36 +327,13 @@ Wednesday, in Codex
 
 After each action your AI suggests one sensible next step.
 
-## Move to another AI tool
-
-Leaving one AI tool for another, or using several? Atlas carries your setup across in two places:
-
-1. **In the tool you use now**, say **"atlas port my setup to <new tool>"**. Your AI lists everything it found, grouped by kind, and says what moves as is, what gets converted, and what cannot move. You pick; it saves your choices to Atlas and converts them for the new tool. Say **"atlas import my memory"** to bring along what this tool remembers about you.
-2. **In the new tool**, say **"atlas install <item>"** for each item. Your AI shows each file and where it goes, and writes it only after you say yes. Your memory needs no step: the new tool reads it at the start of every session.
-
-| Moves | Notes |
-|---|---|
-| Memory: facts, preferences, decisions | Through "atlas import my memory". Duplicates are skipped |
-| Rules and custom instructions | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Cursor rules, converted to the new tool's format |
-| Skills, slash commands, saved prompts, evals | Converted to the new tool's format |
-| MCP servers | Copied without keys and tokens: you fill those in again |
-| Hooks | Only where the new tool has hooks; otherwise they become a written rule |
-
-> **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste.
-
 ## Inside Atlas
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
-  <img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture-light.svg" width="100%">
-</picture>
+<img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture.svg" width="100%">
 
 ## A day with Atlas
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/day-dark.svg">
-  <img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="docs/images/day-light.svg" width="100%">
-</picture>
+<img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="docs/images/day.svg" width="100%">
 
 ## After you install
 
