@@ -538,19 +538,22 @@ def test_move_skills_cli(root, capsys):
 
 # ---------------------------------------------------------------- final review fixes
 
-def test_discover_survives_odd_hooks_and_unreadable_files(root, home):
-    import os
+def test_discover_survives_odd_hooks_and_unreadable_files(root, home, monkeypatch):
     _fake_claude(home)
     (home / ".claude/settings.json").write_text(json.dumps({"hooks": {"Stop": [
         {"hooks": [{"command": 5}, {"command": ["a", "b"]}]}]}}))
     locked = home / ".claude/skills/pdf-report/secret.txt"
     locked.write_text("x\n")
-    os.chmod(locked, 0)
     memory.setup(root)
-    try:
-        r = toolkit.discover(tool="claude-code")
-    finally:
-        os.chmod(locked, 0o600)
+    real = Path.read_bytes
+
+    def denied(self):  # chmod 0 does not block reads on Windows, so fake the error
+        if self.name == "secret.txt":
+            raise PermissionError(13, "Permission denied", str(self))
+        return real(self)
+
+    monkeypatch.setattr(Path, "read_bytes", denied)
+    r = toolkit.discover(tool="claude-code")
     assert "claude-code:hooks:Stop:0" not in {c["id"] for c in r["candidates"]}
     assert any("secret.txt" in w or "pdf-report" in w for w in r["warnings"])
 
