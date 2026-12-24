@@ -358,6 +358,7 @@ def test_plain_markdown_without_front_matter_tags_or_links_is_searchable(root):
     from atlas_cli import memory
     memory.setup(root, ["alpha"])
     d = root / "workspaces" / "alpha" / "Resources"
+    d.mkdir()
     (d / "meeting notes.md").write_text("# Quarterly offsite\n\nWe agreed the venue is Lisbon.\n\n"
                                         "Some more prose about catering.\n", encoding="utf-8")
     assert memory.search("Lisbon", ws="alpha")["hits"]

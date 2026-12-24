@@ -25,6 +25,8 @@ LIMITS = {"memory.md": 150, "brief.md": 30, "me.md": 80}
 _CONFLICT = [re.compile(r"^(?P<base>.+?) \(\d+\)\.md$", re.I),
              re.compile(r"^(?P<base>.+?)-conflict-.*\.md$", re.I),
              re.compile(r"^(?P<base>.+?) \([^)]*conflict[^)]*\)\.md$", re.I)]
+_ATLAS_FOLDER = re.compile(r"(?i)^(\d+[\s._-]*)?(projects|areas|resources|outputs)$")
+_JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
 _LINK = re.compile(r"\[\[([^\]|#]+)(#[^\]|]*)?(\|([^\]]*))?\]\]")
 _TAG = re.compile(r"(?<![\w#/&])#([A-Za-z][\w-]*)")
 _PROTECT = re.compile(r"\[\[.*?\]\]|`[^`]*`|\S*://\S*|\(src: [^)]*\)|\[[^\]]*\]")
@@ -526,6 +528,37 @@ def _overflow(u: _Unit) -> None:
                 break
 
 
+def _is_empty(p: Path) -> bool:
+    return p.is_dir() and not p.is_symlink() and all(c.name in _JUNK and c.is_file() for c in p.iterdir())
+
+
+def _empty_folders(u: _Unit, listed: set[str]) -> None:
+    """Remove empty folders Atlas made: folders from atlas.json or the old defaults, and empty
+    AI-Toolkit kind folders. A folder holding anything, or one Atlas did not make, stays."""
+    found: list[Path] = []
+    tk = u.base / "AI-Toolkit"
+    if tk.is_dir() and not tk.is_symlink():
+        kinds = [k for k in sorted(tk.iterdir()) if _is_empty(k)]
+        found += kinds
+        rest = [c for c in tk.iterdir() if c not in kinds and c.name not in _JUNK]
+        if not rest:
+            found.append(tk)
+    for c in sorted(u.base.iterdir()):
+        if c.name in ("Archive", "AI-Toolkit") or c.name.startswith("."):
+            continue
+        if (c.name in listed or _ATLAS_FOLDER.match(c.name)) and _is_empty(c):
+            found.append(c)
+    for p in found:
+        u.counts["empty_folders_removed"] += 1
+        if u.dry:
+            continue
+        for junk in p.iterdir():
+            junk.unlink()
+        p.rmdir()
+        files.history_append(u.history, started=None, ended=files.today(), file=u.rel(p) + "/",
+                             text="empty folder", reason="dream empty folder")
+
+
 def _units(root: Path, ws: str | None):
     return scan._units(root, ws)
 
@@ -605,6 +638,8 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
                 f"{u.counts['front_matter_added']} front matter fixes")
             _overflow(u)
             say(f"overflow: {u.counts['overflow_lines_moved']} lines moved")
+            _empty_folders(u, set(config.read_atlas(root).get("folders") or []))
+            say(f"empty folders: {u.counts['empty_folders_removed']} removed")
             for n in u.notes:
                 say(f"note: {n}")
             results[name] = {"status": "done", "counts": dict(u.counts)}
@@ -666,6 +701,11 @@ def undo(date: str, *, ws: str | None = None) -> dict:
                 notes.append(f"skipped a row with a path outside {name}")
                 continue
             old = "- " + text
+            if reason.startswith("dream empty folder"):
+                path.mkdir(parents=True, exist_ok=True)
+                files.replace_line(hist, ln.raw, None)
+                restored += 1
+                continue
             if reason.startswith("dream links") and path.exists():
                 want = _unlinked(old)
                 cur = next((l for _, l in files.bullet_lines(path)

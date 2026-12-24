@@ -54,18 +54,28 @@ def _seed(root: Path, w: "_Writer") -> None:
         w.file(root / "templates" / f"{kind}.md", _template(f"notes/{kind}.md"))
 
 
-def _make_level(root: Path, base: Path, w: "_Writer", name: str, title: str, agents: str) -> None:
-    """Fixed files plus the folders listed in atlas.json."""
+def check_folders(folders: list[str] | None) -> list[str]:
+    out = []
+    for f in folders or []:
+        f = f.strip().strip("/\\")
+        if not f:
+            continue
+        parts = f.replace("\\", "/").split("/")
+        if Path(f).is_absolute() or any(p in ("", ".", "..") or p.startswith(".") for p in parts):
+            raise AtlasError("bad_path", f"'{f}' is not a folder name inside the workspace.")
+        out.append(f)
+    return out
+
+
+def _make_level(root: Path, base: Path, w: "_Writer", name: str, title: str, agents: str,
+                folders: list[str] | None = None) -> None:
+    """Fixed files, plus only the folders asked for. Other folders appear when something goes in them."""
     w.file(base / "AGENTS.md", _template(agents))
     w.file(base / "CLAUDE.md", "See AGENTS.md.\n")
     w.file(base / "memory.md", _render(note_template(root, "memory"), name, title))
     w.file(base / "Archive" / "history.md", _history_text(name))
-    for folder in config.read_atlas(root).get("folders") or []:
+    for folder in check_folders(folders):
         w.dir(base / folder)
-        if folder == "AI-Toolkit":
-            from atlas_cli import toolkit
-            for kind in toolkit.KINDS:
-                w.dir(base / folder / kind)
     w.dir(base / ".atlas")
 
 
@@ -132,7 +142,7 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
 
 
 def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: Path | None,
-                      members: list[str] | None, w: _Writer) -> Path:
+                      members: list[str] | None, w: _Writer, folders: list[str] | None = None) -> Path:
     if not NAME_RE.fullmatch(name or "") or name in RESERVED_NAMES:
         raise AtlasError("bad_name", f"Bad workspace name '{name}'. Use lowercase letters, digits and hyphens. 'self' and 'me' are reserved.")
     if type_ not in ("personal", "team"):
@@ -150,23 +160,24 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
         settings = {}
     else:
         settings = {"reads_self": ["me.md"], "sensitive_words": []}
-    _make_level(root, d, w, name, name.capitalize(), "workspace_AGENTS.md")
+    _make_level(root, d, w, name, name.capitalize(), "workspace_AGENTS.md", folders)
     items.append(config.Workspace(name, type_, d, bot, settings))
     config.save_workspaces(root, items)
     return d
 
 
 def create(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
-        members: list[str] | None = None, pair_with: str | None = None) -> dict:
+        members: list[str] | None = None, pair_with: str | None = None, folders: list[str] | None = None) -> dict:
     root = config.get_root()
     w = _Writer(root)
+    folders = check_folders(folders)
     if pair_with:  # check before anything is made
         other = {x.name: x for x in config.load_workspaces(root)}.get(pair_with)
         want = "personal" if type == "team" else "team"
         if not other or other.type != want:
             raise AtlasError("bad_pair", f"--pair needs an existing {want} workspace, not '{pair_with}'.")
     joined = type == "team" and path is not None and (Path(path) / "workspace.json").exists()
-    d = _create_workspace(root, name, type, bot, path, members, w)
+    d = _create_workspace(root, name, type, bot, path, members, w, folders)
     if pair_with:
         pair(*((pair_with, name) if type == "team" else (name, pair_with)))
     conn = index.connect()
@@ -224,6 +235,7 @@ def status() -> dict:
                 if (d / "Skills").is_dir()]
     out += problems
     r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
+         "folders": config.read_atlas(root).get("folders") or [],
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
     fix = problems[0].split("Run: ", 1)[1] if problems and "Run: " in problems[0] else None

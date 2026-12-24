@@ -98,7 +98,7 @@ I want Atlas to use my existing Obsidian vault at "<vault folder>" as Self, and 
 4. With Obsidian running, move every top-level note and folder into `self/` through Obsidian (Obsidian CLI `move`, or app.fileManager.renameFile), so links update. One item at a time. If Obsidian stops responding, reopen it and carry on.
 5. With Obsidian closed, update every plugin setting that holds a folder or template path (daily notes, templates, periodic notes, Templater, people or habit plugins) to the new `self/...` path. Back up each settings file first.
 6. Prefix folder paths in Dataview queries (`FROM "..."`, `dv.pages('"..."')`) and similar code blocks with `self/`.
-7. Set "folders" in atlas.json to my existing folder names (for example "01 Projects", "02 Areas", "03 Resources"), remove any empty Projects/, Areas/ or Resources/ folder Atlas made, and add a rule to self/AGENTS.md to always use my folder names.
+7. Set "folders" in atlas.json to my existing folder names (for example "01 Projects", "02 Areas", "03 Resources"), run `atlas admin dream --dry-run` and then `atlas admin dream` to remove empty folders Atlas made, and add a rule to self/AGENTS.md to always use my folder names.
 8. Reopen Obsidian. Check the vault root holds only self/, templates/ and atlas.json beside what was there before, that today's daily note and its template resolve, and that unresolved links did not grow.
 9. Run `atlas admin index` and `atlas admin scan`, and report what scan found without changing any file.
 ```
@@ -491,7 +491,7 @@ My Memory/                    your folder, can be synced
 ├── atlas.json                the one settings file
 ├── templates/                memory, project, area, person
 ├── self/                     you: AGENTS.md, me.md, memory.md, AI-Toolkit/, Archive/
-└── workspaces/alpha/         AGENTS.md, memory.md, Projects/, Areas/, Resources/, Archive/
+└── workspaces/alpha/         AGENTS.md, memory.md, Archive/ (other folders appear when used)
                               plus anything you add: Clippings/, Daily Notes/ ...
 
 <local app data>/atlas/       this machine only

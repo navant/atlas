@@ -106,11 +106,10 @@ My Memory\
 +-- templates\                 memory.md, project.md, area.md, person.md
 +-- self\
 |   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
-|   +-- Projects\  Areas\  Resources\  AI-Toolkit\
 |   +-- Archive\history.md
+|   +-- Projects\  Outputs\  AI-Toolkit\     appear when something goes in them
 +-- workspaces\alpha\
     +-- AGENTS.md  CLAUDE.md  memory.md
-    +-- Projects\  Areas\  Resources\  AI-Toolkit\
     +-- Archive\history.md
 ```
 
@@ -119,7 +118,7 @@ My Memory\
 | `memory.md` | Key facts and decisions for that level. Kept under 150 lines by dreaming. |
 | `AGENTS.md` | Rules for the AI working in that level. `CLAUDE.md` just points to it. |
 | `me.md` | Facts about you. Only in Self. |
-| `Projects\` `Areas\` `Resources\` | Your own notes, organized however you like. Projects end, areas are ongoing, resources are reference material. |
+| `Projects\` `Outputs\` | Your own notes and what your AI made for you (reports, plans, links to decks). Not created up front: a folder appears the first time something goes in it. Use any folders you like. |
 | `AI-Toolkit\<kind>\<name>\` | Skills, rules, commands, hooks, MCP servers and evals shared between AI tools, one subfolder per tool convention. Self's are visible to every workspace. See section 16. |
 | `Archive\` | Finished folders, old versions (`versions\`), deleted files (`deleted\`) and `history.md`. Managed by Atlas. |
 | `.atlas\` | Atlas's own lock file. Leave it alone. |
@@ -128,7 +127,7 @@ My Memory\
 
 ```json
 {
-  "folders": ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"],
+  "folders": ["Projects", "Outputs"],
   "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
   "self": {"sensitive_words": []},
   "workspaces": [
@@ -138,7 +137,7 @@ My Memory\
 }
 ```
 
-- `folders`: what every new workspace gets. Change it to `["Clients", "Archive"]` and the next workspace gets those instead. Existing workspaces are not changed.
+- `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
 - `limits`: the most lines a file may hold before dreaming moves the overflow out.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.

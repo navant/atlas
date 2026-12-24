@@ -68,7 +68,8 @@ def _create(a) -> dict:
     if target.lower().endswith(".md"):
         return memory.create_file(target, _content(a), ws=a.ws, template=a.template, share=a.share)
     return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
-                        [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair)
+                        [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair,
+                        folders=[f for f in a.folders.split(",") if f.strip()] if a.folders else None)
 
 
 def _register_core(sub, common) -> None:
@@ -94,6 +95,7 @@ def _register_core(sub, common) -> None:
     s.add_argument("--path", help="folder for the workspace (team workspaces live on a shared drive)")
     s.add_argument("--members", help="comma-separated member ids (team)")
     s.add_argument("--pair", help="workspace: the personal workspace this team one goes with (or the team one for a personal)")
+    s.add_argument("--folders", help="workspace: comma-separated folders to make now (none by default; folders appear when used)")
     _share_opt(s)
     s.set_defaults(run=_create)
 
