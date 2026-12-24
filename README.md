@@ -41,7 +41,7 @@ In Claude Code, install the plugin instead: `/plugin marketplace add navant/atla
 | Only pip | `python3 -m pip install --user git+https://github.com/navant/atlas` |
 | Nothing installed | Run any command as `python3 skills/atlas/scripts/atlas.py <command>` from a clone of this repo |
 
-On macOS the built-in `python3` is 3.9: `brew install python` or python.org. The plugin and the `atlas` command run the same code, so you can have both. Cowork or anywhere you upload plugins by hand: use [`dist/atlas.plugin`](dist/atlas.plugin). To update later: `uv tool upgrade atlas-context` or `pipx upgrade atlas-context`.
+On macOS the built-in `python3` is 3.9: `brew install python` or python.org. The plugin and the `atlas` command run the same code, so you can have both. For the Claude app (Desktop, Cowork) see [Claude Desktop and Cowork](#register-atlas-in-your-ai-tool). To update later: `uv tool upgrade atlas-context` or `pipx upgrade atlas-context`.
 
 </details>
 
@@ -286,7 +286,9 @@ Every tool runs the same MCP server. If you installed with uv, pipx or pip, the 
 /plugin install atlas@atlas
 ```
 
-**Or upload the file.** For Cowork or anywhere you can't add a marketplace, download [`dist/atlas.plugin`](dist/atlas.plugin) and upload it (in Cowork: drag it into a chat, or Customize > Plugins). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
+**Or install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
+
+**Updating.** The version number does not change with every release, so `claude plugin update atlas@atlas` can say "already at the latest version". Reinstall instead: `claude plugin marketplace update atlas`, `claude plugin uninstall atlas@atlas`, `claude plugin install atlas@atlas`, then restart Claude Code.
 
 Restart Claude Code, then say "set up my context". The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
 
@@ -302,20 +304,28 @@ Check with `/mcp` (Atlas listed) and `/plugin` (Atlas installed).
 </details>
 
 <details>
-<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Desktop</b></summary>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Desktop and Cowork</b></summary>
 
-1. Open **Settings > Developer > Edit Config**. This opens `claude_desktop_config.json`.
-2. Add:
+Atlas must run on your computer to reach your memory folder, so register it as a local MCP server in the Claude app. Desktop chats and Cowork then share it.
+
+1. Install the `atlas` command (see [Quick start](#quick-start)) and find its full path: `command -v atlas` (macOS, Linux) or `where atlas` (Windows). Desktop apps start with a short `PATH`, so a bare `atlas` is often not found.
+2. Open **Settings > Developer > Edit Config**. This opens `claude_desktop_config.json`. Add Atlas under `mcpServers` and keep everything else in the file:
 
    ```json
    {
      "mcpServers": {
-       "atlas": { "command": "atlas", "args": ["mcp"], "env": { "ATLAS_WORKSPACE": "alpha" } }
+       "atlas": { "command": "/full/path/to/atlas", "args": ["mcp"] }
      }
    }
    ```
-3. Quit and reopen Claude Desktop. Atlas tools show under the tools icon.
-4. Optional, for the skill: zip the `skills/atlas` folder and upload it under **Settings > Capabilities > Skills**.
+
+   Optional: add `"env": { "ATLAS_WORKSPACE": "<your workspace>" }` to make one workspace the default. Leave it out to start in Self.
+3. Quit and reopen the Claude app (on macOS, Cmd+Q). Atlas tools show under the tools icon. In Cowork, start a new task: a task that was already open does not pick up new tools.
+4. Check: say "atlas status". It should name your memory folder and workspaces.
+
+**Uploading `atlas.plugin` instead** (Cowork: drag [`dist/atlas.plugin`](dist/atlas.plugin) into a chat, or Customize > Plugins) gives Claude the skill. Uploaded plugins run in Claude's own sandbox, which may not see a memory folder on your computer, so the tools can start empty or report "not set up". Use the config above for your real memory, and check with "atlas status".
+
+**After an Atlas update:** reinstall the `atlas` command (`uv tool install --force git+https://github.com/navant/atlas`), quit and reopen the Claude app, and start a new Cowork task.
 </details>
 
 <details>
