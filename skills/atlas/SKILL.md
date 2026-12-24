@@ -7,7 +7,7 @@ description: >
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
   "atlas find", "atlas search", "tell the team", "share with the team",
-  "register my skills", "AI toolkit", "install from my toolkit", or any
+  "register my skills", "AI toolkit", "install from my toolkit", "import my memory", or any
   request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
@@ -141,6 +141,7 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas what's in my AI toolkit" | `atlas ai list` (`atlas_ai_list`) |
 | "atlas migrate <item> to <tool>" | `atlas ai migrate` (`atlas_ai_migrate`), then register the converted version |
 | "atlas install <item>" | `atlas ai install` (`atlas_ai_install`), then write it into your own tool after a yes |
+| "atlas import my memory" | No new command: follow "Import memory" in the AI Toolkit section, using `atlas search` (`atlas_search`) and `atlas add` (`atlas_add`) |
 | "atlas move my skills" (status says Skills/ is left) | `atlas admin move-skills` (`atlas_admin_move_skills`): show the plan, then `--apply` after a yes |
 
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
@@ -156,7 +157,8 @@ If a command fails, read the `error` and `message` fields, fix the cause (for ex
 1. **Register.** Call `atlas ai discover --tool <your id>`. Show the user each candidate (id, kind, status). Register only the ones they say yes to: `atlas ai register <id> --kind <kind>`. For a hook, show the command it runs before asking, and offer `--with <script>` for a script it calls.
 2. **Install.** Call `atlas ai install <name> --tool <your id>`. If the status is `missing_convention`, offer to migrate first. Show every file and where it will go (from `where` and `convention_text`), and write it into your own tool only after a yes. If the file is already there (for example `CLAUDE.md`), add to it, never replace it. For a hook, show the `Runs: ...` line first.
 3. **Migrate.** Call `atlas ai migrate <name> --to <tool>`. Convert the files using `from_convention` and `to_convention`, show the user the result, and on a yes write it to a temporary folder and save it with the returned `save_with` command.
-4. **Never** register, migrate or install without the user's yes in this conversation, and never put a key or token in a toolkit file.
+4. **Import memory.** When the user says "atlas import my memory": list everything your own tool remembers about the user (for a web app Atlas cannot reach, ask the user to paste that list). Run `atlas search` for each line and drop what Atlas already knows. Ask about anything that looks stale or conflicts with what Atlas has. Show the rest with where each line would go (`me.md`, `memory.md`, a project note), and `atlas add` each one after a yes, tagged `(src: <tool>-memory, <date>)`. Personal lines go to Self, never to a team workspace.
+5. **Never** register, migrate or install without the user's yes in this conversation, and never put a key or token in a toolkit file.
 
 ## Session end
 
