@@ -6,7 +6,8 @@ description: >
   Trigger on: "set up my context", "set up atlas", "new workspace",
   "remember that", "record decision", "what do we know about", "search atlas",
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
-  "atlas find", "atlas search", "tell the team", "share with the team", or any
+  "atlas find", "atlas search", "tell the team", "share with the team",
+  "register my skills", "AI toolkit", "install from my toolkit", or any
   request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
@@ -136,12 +137,26 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas undo <date>" | `atlas admin undo` (`atlas_admin_undo`) |
 | "atlas reindex" | `atlas admin index` (`atlas_admin_index`); `--force` if search looks wrong |
 | "atlas scan" | `atlas admin scan` (`atlas_admin_scan`) |
+| "atlas register my skills" / "share my setup" | `atlas ai discover` (`atlas_ai_discover`), then `atlas ai register` (`atlas_ai_register`) for each item the user says yes to |
+| "atlas what's in my AI toolkit" | `atlas ai list` (`atlas_ai_list`) |
+| "atlas migrate <item> to <tool>" | `atlas ai migrate` (`atlas_ai_migrate`), then register the converted version |
+| "atlas install <item>" | `atlas ai install` (`atlas_ai_install`), then write it into your own tool after a yes |
+| "atlas move my skills" (status says Skills/ is left) | `atlas admin move-skills` (`atlas_admin_move_skills`): show the plan, then `--apply` after a yes |
 
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
 
 Search answers are short: file, line, text, source, date. Read those lines, not whole files. If a hit looks stale, apply the connector-first rule below.
 
 If a command fails, read the `error` and `message` fields, fix the cause (for example a wrong path or workspace), and retry once. Do not work around an error by writing files another way.
+
+## AI Toolkit
+
+`AI-Toolkit/` holds skills, rules, hooks and evals that every AI tool can share. Each item keeps one subfolder per tool convention (`claude-code/`, `codex/`, ...). Your own tool's id: `claude-code`, `codex`, `gemini-cli`, `grok`, `cursor`, `windsurf`, `copilot` or `opencode`.
+
+1. **Register.** Call `atlas ai discover --tool <your id>`. Show the user each candidate (id, kind, status). Register only the ones they say yes to: `atlas ai register <id> --kind <kind>`. For a hook, show the command it runs before asking, and offer `--with <script>` for a script it calls.
+2. **Install.** Call `atlas ai install <name> --tool <your id>`. If the status is `missing_convention`, offer to migrate first. Show every file and where it will go (from `where` and `convention_text`), and write it into your own tool only after a yes. If the file is already there (for example `CLAUDE.md`), add to it, never replace it. For a hook, show the `Runs: ...` line first.
+3. **Migrate.** Call `atlas ai migrate <name> --to <tool>`. Convert the files using `from_convention` and `to_convention`, show the user the result, and on a yes write it to a temporary folder and save it with the returned `save_with` command.
+4. **Never** register, migrate or install without the user's yes in this conversation, and never put a key or token in a toolkit file.
 
 ## Session end
 

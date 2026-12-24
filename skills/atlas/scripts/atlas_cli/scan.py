@@ -41,7 +41,7 @@ _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----(?:.*?-----END [A-Z ]*PRIVATE KEY-----)?", re.S)
 _JWT = re.compile(_B + r"eyJ[A-Za-z0-9_-]+\.eyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+")
 _KEYWORD = r"[\w.-]*(?:secret|token|passw(?:or)?d|passcode|pwd|api[_-]?key|access[_-]?key|credential)s?[\w.-]*"
-_PASSWORD = re.compile(r"(?i)(?<![\w.-])(" + _KEYWORD + r")(\s*[=:]\s*)[\"']?([^\s\"']{4,})")
+_PASSWORD = re.compile(r"(?i)(?<![\w.-])(" + _KEYWORD + r")([\"']?\s*[=:]\s*)[\"']?([^\s\"']{4,})")
 _PASSWORD_PROSE = re.compile(r"(?i)\b(?:password|passcode|passphrase)\s+(?:is|was)\s+([^\s]{6,})")
 _BEARER = re.compile(r"(?i)\bbearer\s+([A-Za-z0-9._~+/=-]{16,})")
 _SLACK_HOOK = re.compile(r"hooks\.slack\.com/services/T[A-Z0-9]+/B[A-Z0-9]+/[A-Za-z0-9]{16,}")
@@ -98,6 +98,17 @@ def _credentialish(value: str) -> bool:
         return False
     return bool(re.search(r"\d", v) or re.search(r"[!@#$%^&*/+=~]", v)
                 or (len(v) >= 10 and re.search(r"[a-z]", v) and re.search(r"[A-Z]", v)) or len(v) >= 16)
+
+
+def find_known_keys(text: str) -> list[Finding]:
+    """Only well-known key formats. For code and data files, where hashes, IDs and names like
+    api_key are normal and the keyword and random-string checks would block harmless files."""
+    found: list[Finding] = []
+    for pattern, kind in ((_KEY_PREFIX, "key_prefix"), (_SLACK_HOOK, "key_prefix"),
+                          (_PRIVATE_KEY, "private_key"), (_JWT, "jwt")):
+        for m in pattern.finditer(text):
+            found.append(Finding(kind, m.start(), m.end()))
+    return _dedupe(found)
 
 
 def find_secrets(text: str, entropy: bool = True) -> list[Finding]:
@@ -324,8 +335,8 @@ def scan_tree(*, ws: str | None = None, fix: bool = True) -> dict:
             scanned += 1
             for f in find_secrets(text):
                 out_secrets.append({"file": rel, "line_no": text.count("\n", 0, f.start) + 1, "kind": f.kind})
-            if not words:
-                continue
+            if not words or path.relative_to(base).parts[0] == "AI-Toolkit":
+                continue  # toolkit files are copies of another tool's setup: report, never rewrite
             lines = text.split("\n")
             meta, _ = files.split_front_matter(text)
             if str(meta.get("sensitive")).lower() in ("true", "yes", "on"):

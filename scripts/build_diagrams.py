@@ -197,13 +197,13 @@ def architecture(t: dict) -> Svg:
     # engine
     s.panel(435, 20, 330, 400, INDIGO, "Atlas, on your machine", "chip")
     s.card(455, 80, 290, 88, INDIGO, "Skill", ["when to save, what to search"], "book")
-    s.card(455, 200, 290, 110, INDIGO, "MCP server + atlas CLI", ["15 tools, one code path", "plain Markdown in, JSON out"], "terminal")
+    s.card(455, 200, 290, 110, INDIGO, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
     s.chip(455, 334, 140, ROSE, "secret check", "lock")
     s.chip(605, 334, 140, TEAL, "team guard", "shield")
     s.chip(455, 372, 290, AMBER, "every old version kept", "history")
     # memory
     s.panel(850, 20, 330, 400, GREEN, "Your memory folder", "folder")
-    s.card(870, 80, 290, 88, GREEN, "self/  ·  you", ["me.md · AGENTS.md", "memory.md · Skills/"], "user")
+    s.card(870, 80, 290, 88, GREEN, "self/  ·  you", ["me.md · AGENTS.md", "memory.md · AI-Toolkit/"], "user")
     s.card(870, 190, 290, 88, GREEN, "workspaces/  ·  yours", ["one per client, project or bot"], "brief")
     s.card(870, 300, 290, 98, GREEN, "teams  ·  shared", ["a folder on a shared drive", "OneDrive · Dropbox · iCloud"], "users")
     # bottom row
@@ -221,13 +221,13 @@ def architecture(t: dict) -> Svg:
 
 def visibility(t: dict) -> Svg:
     s = Svg(1200, 540, t, "Who sees what: each workspace sees only itself and what it reads from Self")
-    s.card(420, 20, 360, 110, ORANGE, "Self", ["you, across everything", "me.md · AGENTS.md · memory.md · Skills/"], "user")
+    s.card(390, 20, 420, 110, ORANGE, "Self", ["you, across everything", "me.md · AGENTS.md · memory.md · AI-Toolkit/"], "user")
     s.card(40, 280, 330, 110, INDIGO, "Workspace: acme", ["a client, private to you", "AGENTS.md · memory.md · notes"], "brief")
     s.card(435, 280, 330, 110, INDIGO, "Bot workspace: bot-alpha", ["one bot's own memory", "its ledger: what it already read"], "bot")
     s.card(830, 280, 330, 110, GREEN, "Team workspace: acme-team", ["a shared folder", "on every member's machine"], "users")
     s.arrow("M205 276 C 205 200, 470 200, 470 133", ORANGE, 2.5, label="sees your me.md", lx=310, ly=192)
     s.arrow("M600 276 L600 133", ORANGE, 2.5, label="sees your me.md", lx=600, ly=205)
-    s.arrow("M995 276 C 995 200, 730 200, 730 133", TEAL, 2.5, dashed=True, label="sees AGENTS.md + Skills/ only", lx=895, ly=192)
+    s.arrow("M995 276 C 995 200, 730 200, 730 133", TEAL, 2.5, dashed=True, label="sees AGENTS.md + AI-Toolkit/ only", lx=895, ly=192)
     s.arrow("M205 392 C 205 475, 995 475, 995 396", GREEN, 3.5)
     s.pill(600, 456, "you say “tell the team”  →  guard checks the line  →  acme-team")
     s.text(600, 505, "Workspaces never see each other or Self's memory.md.", 14.5, 600, t["text"], "middle")
@@ -274,7 +274,7 @@ def levels(t: dict) -> Svg:
         (ORANGE, "user", "Self", "you, across everything",
          ["Who you are, how you work, and the", "rules every AI follows."],
          "- [preference] Short answers. [[me]]",
-         ["Every workspace sees your me.md.", "Teams see only AGENTS.md and Skills/."],
+         ["Every workspace sees your me.md.", "Teams see only AGENTS.md and AI-Toolkit/."],
          "self/"),
         (INDIGO, "brief", "Workspace", "one client, project or bot",
          ["Decisions and facts for one area,", "private to you or to one bot."],

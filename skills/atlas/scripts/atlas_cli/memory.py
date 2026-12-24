@@ -62,6 +62,10 @@ def _make_level(root: Path, base: Path, w: "_Writer", name: str, title: str, age
     w.file(base / "Archive" / "history.md", _history_text(name))
     for folder in config.read_atlas(root).get("folders") or []:
         w.dir(base / folder)
+        if folder == "AI-Toolkit":
+            from atlas_cli import toolkit
+            for kind in toolkit.KINDS:
+                w.dir(base / folder / kind)
     w.dir(base / ".atlas")
 
 
@@ -211,7 +215,11 @@ def status() -> dict:
         out.append(f"{x['name']} ({x['type']}): {x['memory_lines']} memory lines"
                    + (f", team: {x['team']}" if x.get("team") else "")
                    + (f", missing: {', '.join(x['missing'])}" if x["missing"] else ""))
-    return {"ok": True, "message": "\n".join(out), "root": str(root),
+    problems = [f"{name}: still has Skills/. Run: atlas admin move-skills"
+                for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
+                if (d / "Skills").is_dir()]
+    out += problems
+    return {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
 
@@ -307,15 +315,37 @@ def _reads_me(target: config.Target) -> bool:
 
 
 def _skills(base: Path, level: str) -> list[dict]:
-    out = []
-    for sk in sorted((base / "Skills").glob("*/SKILL.md")):
+    """Skills at one level: the old Skills/ folder, then the AI Toolkit (which wins on a name clash)."""
+    from atlas_cli import toolkit
+
+    found: list[Path] = sorted((base / "Skills").glob("*/SKILL.md"))
+    for item in sorted((base / toolkit.FOLDER / "skills").glob("*/toolkit.json")):
+        m = toolkit.read_manifest(item.parent) or {}
+        origin = m.get("origin")
+        if origin and (item.parent / origin / "SKILL.md").is_file():
+            found.append(item.parent / origin / "SKILL.md")
+    out: dict[str, dict] = {}
+    for sk in found:
         try:
             meta, _ = files.split_front_matter(files.read_text(sk)[0])
         except AtlasError:
             continue
-        out.append({"name": str(meta.get("name") or sk.parent.name),
-                    "description": str(meta.get("description") or ""), "path": str(sk), "level": level})
-    return out
+        folder = sk.parent.parent.name if sk.parent.parent.parent.name == "skills" else sk.parent.name
+        name = str(meta.get("name") or folder)
+        out[name] = {"name": name, "description": str(meta.get("description") or ""), "path": str(sk), "level": level}
+    return list(out.values())
+
+
+def _toolkit_counts(*bases: Path) -> dict[str, int]:
+    from atlas_cli import toolkit
+
+    counts = {k: 0 for k in ("rules", "hooks", "evals")}
+    for base in bases:
+        for k in counts:
+            d = base / toolkit.FOLDER / k
+            if d.is_dir():
+                counts[k] += sum(1 for p in d.iterdir() if (p / "toolkit.json").is_file())
+    return counts
 
 
 def _without_sensitive(text: str) -> str:
@@ -358,6 +388,10 @@ def load(ws: str | None = None) -> dict:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
+    counts = _toolkit_counts(self_d, *([target.dir] if target.type != "self" else []))
+    if any(counts.values()):
+        parts.append("=== AI Toolkit ===\n" + ", ".join(f"{n} {k}" for k, n in counts.items())
+                     + ". See: atlas ai list")
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
     return {"ok": True, "target": target.name, "team": team, "agents": agents, "me": me, "memory": memory,
@@ -478,6 +512,11 @@ def _team_guard(root: Path, target: config.Target, text: str, share: bool, old: 
         if ln not in before and ln.startswith("- ") and scan.team_flags(ln, words):
             lines[i] = scan.add_sensitive_tag(ln)
     return "\n".join(lines)
+
+
+def team_guard(root: Path, target: config.Target, text: str, share: bool, old: str = "") -> str:
+    """Public form of the team guard, for other modules that write into a level (the AI Toolkit)."""
+    return _team_guard(root, target, text, share, old)
 
 
 def fetch(path: str | None = None, *, ws: str | None = None, sensitive: bool = False) -> dict:

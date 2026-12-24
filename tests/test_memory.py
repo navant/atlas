@@ -647,7 +647,7 @@ def test_cli_create_makes_a_workspace_and_needs_a_name(root, capsys):
 def test_setup_creates_para_folders_from_atlas_json(root):
     memory.setup(root, ["alpha"])
     for base in (root / "self", root / "workspaces" / "alpha"):
-        for d in ["Projects", "Areas", "Resources", "Archive", "Skills"]:
+        for d in ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"]:
             assert (base / d).is_dir(), (base, d)
 
 

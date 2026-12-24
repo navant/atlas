@@ -98,10 +98,10 @@ The rest of this document is the detailed design.
 | Level | What it is | Who uses it | Sees |
 |---|---|---|---|
 | **Self** | You, everything. Brings together and links all levels. | You and your main assistant | Self plus every workspace |
-| **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md`, `self\AGENTS.md` and `self\Skills\` |
-| **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself, plus `self\AGENTS.md` and `self\Skills\` (rules and methods only, never `me.md` or `memory.md`) |
+| **Workspace** | One area of your work. Each is given to one bot. Add as many as you like. | That one bot | Itself, plus `self\me.md`, `self\AGENTS.md` and `self\AI-Toolkit\` |
+| **Team workspace** | Shared with others on a shared drive. | Everyone's bots on that team | Itself, plus `self\AGENTS.md` and `self\AI-Toolkit\` (rules and methods only, never `me.md` or `memory.md`) |
 
-Visibility goes downward only. A workspace cannot read Self's `memory.md` or another workspace. The only Self files it reads are `me.md`, `AGENTS.md` and `Skills\`. Nothing from Self or a personal workspace is ever written into a team workspace.
+Visibility goes downward only. A workspace cannot read Self's `memory.md` or another workspace. The only Self files it reads are `me.md`, `AGENTS.md` and `AI-Toolkit\`. Nothing from Self or a personal workspace is ever written into a team workspace.
 
 A workspace and a team workspace have the same layout. One setting, `type: personal` or `type: team`, is the only difference.
 
@@ -122,7 +122,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
 |   +-- me.md                    [FIXED]  facts about you and your preferences
 |   +-- memory.md                [FIXED]  key facts and decisions across all work
-|   +-- Skills\                  [NAMED]  methods that apply everywhere
+|   +-- AI-Toolkit\              [NAMED]  skills, rules, hooks, evals for every tool
 |   |   +-- weekly-status\SKILL.md
 |   +-- Projects\ Areas\ Resources\       from atlas.json folders
 |   +-- <any files>              [FREE]
@@ -141,7 +141,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- AGENTS.md            [FIXED]  rules for this bot
 |   |   +-- CLAUDE.md                     one line: "See AGENTS.md." 
 |   |   +-- memory.md            [FIXED]  key facts and decisions here
-|   |   +-- Skills\              [NAMED]  methods this bot wrote
+|   |   +-- AI-Toolkit\          [NAMED]  skills this bot wrote
 |   |   +-- Initiatives\         [NAMED]
 |   |   |   +-- initiative-one\
 |   |   |   |   +-- brief.md     [NAMED]  goal, status, next (about 20 lines)
@@ -158,7 +158,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
         +-- workspace.json       [FIXED]  type: team, members, dream_runner, sensitive_words
         +-- AGENTS.md            [FIXED]  rules for everyone's bots
         +-- memory.md            [FIXED]
-        +-- Projects\ Areas\ Resources\ Skills\  ...
+        +-- Projects\ Areas\ Resources\ AI-Toolkit\  ...
         +-- Archive\history.md   [FIXED]
         +-- .atlas\              [FIXED]  ledger.md, lock
 
@@ -182,7 +182,7 @@ The local data folder is `%LOCALAPPDATA%\atlas` on Windows, `~/Library/Applicati
 | `me.md` | Facts about you | True about you, not the work |
 | `memory.md` | Key facts and decisions about the work | Matters in a month, and not quick to find in a connector |
 | `brief.md` | One initiative: goal, status, next, links | Current state, replaced not appended |
-| `Skills\<name>\SKILL.md` | Step-by-step method for a repeated task | "How to do X" |
+| `AI-Toolkit\skills\<name>\<tool>\SKILL.md` | Step-by-step method for a repeated task, one version per tool | "How to do X" |
 | `Archive\history.md` | Every replaced or removed line, with date and source | Anything old |
 | Connectors | Messages, chats, meetings, files | Everything else stays there |
 
@@ -267,7 +267,7 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 | An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. |
 | A file is no longer needed | `atlas delete` moves it to `Archive\deleted\`. Fixed files cannot be deleted. |
 | `me.md` or `AGENTS.md` changes | Same rule: `atlas update`, previous copy kept. |
-| A day happens | No daily file. Decisions go to `memory.md`, progress to the initiative's `brief.md` Status and Next lines, methods to `Skills\`. |
+| A day happens | No daily file. Decisions go to `memory.md`, progress to the initiative's `brief.md` Status and Next lines, methods to `AI-Toolkit\`. |
 
 Archive is never loaded at session start and is skipped by default search. It is searched when you ask about the past (`atlas search --past`).
 
@@ -431,7 +431,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
 
-One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `Skills\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
+One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
 
 A team workspace also keeps its own `workspace.json` in the shared folder (members, `dream_runner`, `sensitive_words`), because other members need it. A folder's own `workspace.json` wins over `atlas.json`.
 
@@ -444,7 +444,7 @@ Setup also writes one Markdown template per type to `<root>\templates\`: `memory
 ### atlas.json
 ```json
 {
-  "folders": ["Projects", "Areas", "Resources", "Archive", "Skills"],
+  "folders": ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"],
   "limits": { "memory.md": 150, "brief.md": 30, "me.md": 80 },
   "self": { "sensitive_words": [] },
   "workspaces": [
@@ -547,7 +547,7 @@ aliases: [init-one]
 - uses [[session-prep]]
 ```
 
-### workspaces\alpha\Skills\session-prep\SKILL.md
+### workspaces\alpha\AI-Toolkit\skills\session-prep\generic\SKILL.md
 ```markdown
 ---
 name: session-prep
@@ -682,7 +682,7 @@ allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(
 | Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
 | Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as 15 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_admin_status`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
+The MCP server exposes the same operations as 21 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -734,7 +734,7 @@ The MCP server exposes the same operations as 15 tools: `atlas_fetch`, `atlas_cr
 | Dreaming: 7 steps, `--dry-run`, `undo` | Built |
 | Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
 | Pairing: `admin pair`, `create --pair` | Built |
-| Skill, MCP server (15 tools), plugin manifest and marketplace entry | Built |
+| Skill, MCP server (21 tools), plugin manifest and marketplace entry | Built |
 | Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
 ### 13.5 Not built yet

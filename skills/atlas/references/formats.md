@@ -79,7 +79,7 @@ A workspace may link to `[[me]]` in Self. It never links to another workspace. A
 | Facts about the user | `me.md` |
 | Key facts and decisions about the work | `memory.md` |
 | One initiative: goal, status, next, links (about 20 lines, replaced not appended) | `brief.md` |
-| A step-by-step method for a repeated task | `Skills/<name>/SKILL.md` |
+| A step-by-step method for a repeated task | `AI-Toolkit/skills/<name>/<tool>/SKILL.md`, through `atlas ai register` |
 | Every replaced or removed line, with dates and source | `Archive/history.md` |
 
 ## Privacy
