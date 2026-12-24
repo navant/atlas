@@ -18,12 +18,12 @@ FONT = "-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-se
 MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace"
 
 # Three colours only: black, white and blue. Light copy: white background, black lines and text.
-# Dark copy: black background, white lines and text. Blue marks Atlas. Brand marks keep their colours.
+# Dark copy: GitHub's dark page colour (#0D1117) as background, white lines and text. Blue marks Atlas. Brand marks keep their colours.
 THEMES = {
     "light": {"text": "#000000", "muted": "#000000", "line": "#000000", "card": "#FFFFFF", "bg": "#FFFFFF",
               "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#FFFFFF"},
-    "dark": {"text": "#FFFFFF", "muted": "#FFFFFF", "line": "#FFFFFF", "card": "#000000", "bg": "#000000",
-             "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#000000"},
+    "dark": {"text": "#FFFFFF", "muted": "#FFFFFF", "line": "#FFFFFF", "card": "#0D1117", "bg": "#0D1117",
+             "panel_op": "0", "card_op": "0", "chip_op": "0", "code_bg": "#0D1117"},
 }
 
 BLUE = "#2F6FEB"
