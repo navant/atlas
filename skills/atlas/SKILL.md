@@ -47,7 +47,7 @@ Run this before anything else in a new conversation:
 
 1. Run `atlas admin status --json`.
 2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir>`. Do not ask about workspaces, bots, or anything else yet.
-3. Fill Self (see "Fill a new level" below), then show the menu below once, in one short block, then carry on with what the user originally asked.
+3. Fill Self (see "Fill a new level" below), show the menu below once, in one short block, then offer routines (below). Then carry on with what the user originally asked.
 4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas create --root <new dir>`.
 5. Ready: carry on.
 
@@ -63,14 +63,14 @@ Fill a new level. Run it right after `atlas create --root` (Self) and after `atl
 3. Show all drafts in one block and ask: "Save these? Say yes, or tell me what to change." If `sources` is empty, ask instead, in one message, the few questions that fill the gaps (Self: role and organisation, main focus, how they like answers; workspace: purpose, people, rules), then draft from the answers and confirm the same way.
 4. Yes: `atlas update <file> --text "<whole new content>"` (add `--ws <name>` for a workspace). Changes: revise the draft and ask again. "Skip": leave the files as they are.
 
-Menu to show once after setup:
+Menu ("what Atlas can do"). Show it once after setup, and whenever the user says "atlas", "atlas help" or "what can atlas do":
 
-- Remember something: "remember that ..."
-- Find something: "what do we know about ..."
-- See connections: "what is related to ..."
-- Add a workspace: "new workspace <name>"
-- Check health: "atlas status"
-- Undo a cleanup: "undo last cleanup"
+- Remember and find: "remember that ...", "what do we know about ...", "what is related to ..."
+- Workspaces and teams: "new workspace <name>", "fill <workspace> from <folder>", "tell the team ..."
+- AI Toolkit: "register my skills", "install <item>", "migrate <item> to <tool>", "import my memory"
+- Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines"
+
+Routines. Offer them once at the end of setup, and when the user says "set up routines": "Want me to schedule these? Search index hourly (`atlas admin index`), tidy-up nightly (`atlas admin dream`), secret check weekly (`atlas admin scan`)." Schedule only the ones the user picks, with the OS scheduler (cron or launchd on macOS and Linux, Task Scheduler on Windows) and the full path to `atlas` (`command -v atlas`). Show the exact entries before adding them. Before scheduling dream, run `atlas admin dream --dry-run` and summarise it. Atlas never schedules itself; if you cannot schedule on this machine, give the user the entries to add.
 
 ## Session start
 
@@ -130,6 +130,8 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas tags" / "atlas history" | `atlas search --tags` or `--history` (`atlas_search`) |
 | "atlas archive <folder>" | `atlas archive` (`atlas_archive`) |
 | "atlas status" | `atlas admin status` (`atlas_admin_status`) |
+| "atlas" / "atlas help" / "what can atlas do" | Show the menu from "First run" |
+| "atlas set up routines" | Offer routines (see "First run"); schedule only after a yes |
 | "atlas fill <profile or workspace>" | `atlas admin init` (`atlas_admin_init`), then "Fill a new level" |
 | "atlas pair <personal> with <team>" | `atlas admin pair` (`atlas_admin_pair`) |
 | "atlas check <refs>" (already read?) | `atlas admin ledger` (`atlas_admin_ledger`) |
@@ -147,6 +149,8 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 `update` replaces the whole file. Always fetch first and send the full new content, or you will drop what was there.
 
 Search answers are short: file, line, text, source, date. Read those lines, not whole files. If a hit looks stale, apply the connector-first rule below.
+
+Follow-ups. After every Atlas action, offer one next step: the result's `next` field if it has one, otherwise one step that fits what just happened. One suggestion, never a list.
 
 If a command fails, read the `error` and `message` fields, fix the cause (for example a wrong path or workspace), and retry once. Do not work around an error by writing files another way.
 

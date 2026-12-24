@@ -4,6 +4,8 @@ Seven everyday commands. `create` makes things: a workspace (`name`), a folder (
 
 Every CLI command has an MCP tool with the same arguments. The tool name is `atlas_` plus the command path with spaces and `-` replaced by `_` (for example `atlas admin dream` is `atlas_admin_dream`). In MCP, options are JSON properties (for example `{"path": "Notes/plan.md", "text": "...", "ws": "alpha"}`), and repeatable options are arrays.
 
+Some results end with one suggested next step: a `next` field and a last `Next: ...` line in `message` (after setup, a new workspace, `add`, `ai register`, `admin dream` and `admin status`). Offer it to the user.
+
 Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks the workspace (default: `ATLAS_WORKSPACE`, else Self). Paths are relative to the workspace and must be Markdown (`.md`) files outside `.atlas` and `Archive`. Content comes from `--text`, or from stdin if `--text` is missing. Over MCP always pass `text`.
 
 ## Everyday commands

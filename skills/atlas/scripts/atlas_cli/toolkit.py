@@ -510,10 +510,13 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
         manifest["description"] = description
     _write_manifest(item, manifest)
     memory._reindex(root, None)
-    return {"ok": True, "status": status, "kind": kind, "name": name, "convention": conv, "path": str(sub),
-            "files": sorted(found),
-            "message": f"{'Updated' if status == 'updated' else 'Registered'} {kind}/{name} ({conv}) "
-                       f"in {target.name}'s AI Toolkit."}
+    other = next(c["id"] for c in _load_conventions() if c["id"] not in (conv, "generic"))
+    return files.with_next({"ok": True, "status": status, "kind": kind, "name": name, "convention": conv,
+                            "path": str(sub), "files": sorted(found),
+                            "message": f"{'Updated' if status == 'updated' else 'Registered'} {kind}/{name} ({conv}) "
+                                       f"in {target.name}'s AI Toolkit."},
+                           f"make a version for another tool (atlas ai migrate {name} --to {other}), "
+                           f"or install it there (atlas ai install {name} --tool <tool>).")
 
 
 # ---------------------------------------------------------------- migrate and install
