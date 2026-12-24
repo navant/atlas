@@ -80,7 +80,7 @@ def self_dir(root: Path) -> Path:
 
 
 DEFAULT_ATLAS = {
-    "folders": ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"],
+    "folders": ["Projects", "Outputs"],  # where things go; created only when first used
     "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
     "self": {"sensitive_words": []},
     "workspaces": [],

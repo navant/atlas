@@ -80,7 +80,7 @@ def test_resolve_target_unknown_lists_known_names(root):
 
 def test_atlas_json_defaults_when_missing_or_broken(root):
     d = config.read_atlas(root)
-    assert d["folders"] == ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"]
+    assert d["folders"] == ["Projects", "Outputs"]
     assert d["limits"]["memory.md"] == 150 and d["workspaces"] == []
     (root / "atlas.json").write_text("{broken", encoding="utf-8")
     assert config.read_atlas(root)["folders"][0] == "Projects"

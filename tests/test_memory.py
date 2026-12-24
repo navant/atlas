@@ -644,21 +644,27 @@ def test_cli_create_makes_a_workspace_and_needs_a_name(root, capsys):
 
 # ---------------------------------------------------------------- atlas.json folders and note templates
 
-def test_setup_creates_para_folders_from_atlas_json(root):
+def test_setup_creates_no_empty_folders(root):
     memory.setup(root, ["alpha"])
     for base in (root / "self", root / "workspaces" / "alpha"):
-        for d in ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"]:
-            assert (base / d).is_dir(), (base, d)
+        for d in ["Projects", "Outputs", "Areas", "Resources", "AI-Toolkit"]:
+            assert not (base / d).exists(), (base, d)
+        assert (base / "AGENTS.md").is_file() and (base / "Archive" / "history.md").is_file()
+    empty = [p for p in root.rglob("*") if p.is_dir() and not any(p.iterdir()) and ".atlas" not in p.parts]
+    assert empty == []
 
 
-def test_new_workspace_uses_edited_folder_list(root):
+def test_new_workspace_creates_only_the_folders_asked_for(root):
     memory.setup(root)
-    cfg = config.read_atlas(root)
-    cfg["folders"] = ["Clients", "Archive"]
-    config.write_atlas(root, cfg)
-    memory.create("alpha")
+    memory.create("alpha", folders=["Clients", "Outputs"])
     d = root / "workspaces" / "alpha"
-    assert (d / "Clients").is_dir() and not (d / "Projects").exists()
+    assert (d / "Clients").is_dir() and (d / "Outputs").is_dir() and not (d / "Projects").exists()
+
+
+def test_create_folders_rejects_paths_outside(root):
+    memory.setup(root)
+    with pytest.raises(AtlasError):
+        memory.create("alpha", folders=["../escape"])
 
 
 def test_setup_writes_one_template_per_type(root):

@@ -98,7 +98,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | The user says | You run |
 |---|---|
 | "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
-| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run) |
+| "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run). No folders are made up front; add `--folders "Projects,Outputs"` only if the user asks for them |
 | "Fill in my profile" or "fill workspace alpha" | "Fill a new level" (First run) for Self, or with `--ws alpha` |
 | "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids> --pair <personal>` (`--pair` when it goes with a personal workspace). Run the same command on each member's machine: the first creates it, the others join it. |
 | "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |
@@ -114,7 +114,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Archive a finished initiative" | `atlas archive <folder> --ws alpha` |
 | "Atlas status" | `atlas admin status --json`, then report workspaces, sizes, problems |
 | "Undo last cleanup" | `atlas admin undo <date>` (the date of the dreaming run to reverse) |
-| "Save this" (a report, plan, deck or other output) | Text or Markdown: `atlas create <project folder>/<name>.md --text "<content>"`, ending with `(src: <tool>, <date>)`. A file or link (PDF, slides, image, a web app's artifact): one pointer line, `atlas add <project note> --text "- [output] <what it is> for [[Project]]: <link or path> (src: <tool>, <date>)"`. Never copy a binary file into Atlas. Ask which project if it is not clear. |
+| "Save this" (a report, plan, deck or other output) | Where: the `folders` list in `atlas.json` (from `atlas admin status --json`) is the guide. Outputs go in the folder named like Outputs (`Outputs/`, `04 Outputs`), project notes in the one named like Projects; with no match, use `Outputs/`. Ask only if the project is unclear. Text or Markdown: `atlas create <folder>/<name>.md --text "<content>"`, ending with `(src: <tool>, <date>)`. A file or link (PDF, slides, image, a web app's artifact): one pointer line, `atlas add <project note> --text "- [output] <what it is> for [[Project]]: <link or path> (src: <tool>, <date>)"`. Never copy a binary file into Atlas. Ask which project if it is not clear. |
 
 Short form. "atlas <word> ..." always means this skill. Each word maps to one tool (CLI command, or the MCP tool in brackets):
 

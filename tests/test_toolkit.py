@@ -395,11 +395,10 @@ def test_mcp_register_with_text_and_install(root):
 
 # ---------------------------------------------------------------- task 7: session start, levels, dream, scan
 
-def test_new_levels_get_the_toolkit_folders(root):
+def test_new_levels_get_no_empty_toolkit_folders(root):
     memory.setup(root, ["alpha"])
     for lvl in (root / "self", root / "workspaces" / "alpha"):
-        assert all((lvl / "AI-Toolkit" / k).is_dir() for k in toolkit.KINDS)
-        assert not (lvl / "Skills").exists()
+        assert not (lvl / "AI-Toolkit").exists() and not (lvl / "Skills").exists()
 
 
 def test_fetch_lists_toolkit_and_legacy_skills(root, tmp_path):
