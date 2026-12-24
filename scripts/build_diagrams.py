@@ -205,11 +205,11 @@ def architecture(t: dict) -> Svg:
         s.tile(40 + (i % 2) * 150, 70 + (i // 2) * 82, 140, 72, ORANGE, name, line, mark, color)
     # engine
     s.panel(435, 20, 330, 400, INDIGO, "Atlas, on your machine", "chip")
-    s.card(455, 80, 290, 88, ORANGE, "Skill", ["when to save, what to search"], "book")
-    s.card(455, 200, 290, 110, ORANGE, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
-    s.chip(455, 334, 140, ROSE, "secret check", "lock")
-    s.chip(605, 334, 140, TEAL, "team guard", "shield")
-    s.chip(455, 372, 290, AMBER, "every old version kept", "history")
+    s.card(455, 80, 290, 88, BLUE, "Skill", ["when to save, what to search"], "book")
+    s.card(455, 200, 290, 110, BLUE, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
+    s.chip(455, 334, 140, BLUE, "secret check", "lock")
+    s.chip(605, 334, 140, BLUE, "team guard", "shield")
+    s.chip(455, 372, 290, BLUE, "every old version kept", "history")
     # memory
     s.panel(850, 20, 330, 400, GREEN, "Your memory folder", "folder")
     s.card(870, 80, 290, 88, GREEN, "self/  ·  you", ["me.md · AGENTS.md", "memory.md · AI-Toolkit/"], "user")
@@ -262,19 +262,19 @@ def layers(t: dict) -> Svg:
     # 3. Atlas: skill, then CLI and MCP tools, then the three memories
     s.panel(20, 380, 1160, 390, INDIGO, "3 · Atlas: the context layer", "chip")
     s.text(1160, 415, "plain Markdown · linked · every version kept · secrets blocked", 14, 400, t["muted"], "end")
-    s.card(40, 432, 1120, 64, ORANGE, "Atlas skill",
+    s.card(40, 432, 1120, 64, BLUE, "Atlas skill",
            ["knows when to remember, search, save and port · the same guide reaches every MCP tool"], "book")
-    s.arrow("M600 498 L600 512", ORANGE, 2)
-    s.card(40, 514, 1120, 64, ORANGE, "atlas CLI and MCP server",
+    s.arrow("M600 498 L600 512", BLUE, 2)
+    s.card(40, 514, 1120, 64, BLUE, "atlas CLI and MCP server",
            ["one program, 21 tools: your AI calls them, or you type them in a terminal"], "terminal")
     tools = [("fetch", "book"), ("search", "search"), ("add", "pen"), ("update", "pen"), ("create", "folder"),
              ("ai toolkit", "tool"), ("port", "play"), ("dream", "moon"), ("undo", "history"), ("scan", "lock")]
     for i, (label, icon) in enumerate(tools):
-        s.chip(44 + i * 112, 590, 104, ORANGE, label, icon)
-    s.arrow("M600 622 L600 640", ORANGE, 2)
-    s.card(40, 644, 360, 104, ORANGE, "You", ["Self: your profile, preferences", "and the rules every AI follows"], "user")
-    s.card(420, 644, 360, 104, ORANGE, "Your work and interests", ["one workspace per client,", "project, interest or bot"], "brief")
-    s.card(800, 644, 360, 104, GREEN, "Your team", ["team workspaces: shared decisions,", "written only when you say so"], "users")
+        s.chip(44 + i * 112, 590, 104, BLUE, label, icon)
+    s.arrow("M600 622 L600 640", BLUE, 2)
+    s.card(40, 644, 360, 104, BLUE, "You", ["Self: your profile, preferences", "and the rules every AI follows"], "user")
+    s.card(420, 644, 360, 104, BLUE, "Your work and interests", ["one workspace per client,", "project, interest or bot"], "brief")
+    s.card(800, 644, 360, 104, BLUE, "Your team", ["team workspaces: shared decisions,", "written only when you say so"], "users")
     # 4. storage
     s.panel(20, 790, 1160, 140, GREEN, "4 · Where it is stored", "hdd")
     s.card(40, 842, 740, 72, GREEN, "Your storage",
