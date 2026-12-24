@@ -624,8 +624,11 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
         log_path.parent.mkdir(parents=True, exist_ok=True)
         with open(log_path, "a", encoding="utf-8") as f:
             f.write("\n".join(log) + "\n")
-    return {"ok": True, "dry_run": dry_run, "units": results, "log": str(log_path) if log_path else None,
-            "message": "\n".join(log)}
+    r = {"ok": True, "dry_run": dry_run, "units": results, "log": str(log_path) if log_path else None,
+         "message": "\n".join(log)}
+    if dry_run:
+        return files.with_next(r, "if the preview looks right, run it without --dry-run.")
+    return files.with_next(r, f"check the changes in Archive/history.md; atlas admin undo {files.today()} reverses this run.")
 
 
 # ---------------------------------------------------------------- undo

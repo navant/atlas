@@ -252,3 +252,10 @@ def history_read(path: Path) -> list[dict]:
             text, reason = " | ".join(parts[2:-1]), parts[-1]
         rows.append({"started": started, "ended": ended, "file": parts[1], "text": text, "reason": reason})
     return rows
+
+
+def with_next(result: dict, text: str) -> dict:
+    """Add one suggested next step: a `next` field and a last `Next: ...` line in the message."""
+    result["next"] = text
+    result["message"] = (result.get("message") or "").rstrip() + f"\nNext: {text}"
+    return result

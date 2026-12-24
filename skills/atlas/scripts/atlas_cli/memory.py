@@ -121,13 +121,14 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
             _create_workspace(root, name, "personal", None, None, None, w)
     index.reindex(conn, root)
     conn.close()
-    return {
+    return files.with_next({
         "ok": True,
         "message": f"Atlas set up at {root}. Created {len(w.created)} items, skipped {len(w.skipped)}. "
                    f"Index: {config.local_dir() / 'atlas.db'}.",
         "root": str(root), "db": str(config.local_dir() / "atlas.db"),
         "created": w.created, "skipped": w.skipped,
-    }
+    }, "fill your profile from what your AI tools already know (atlas admin init), "
+       "then set up routines: atlas admin index hourly, atlas admin dream nightly, atlas admin scan weekly.")
 
 
 def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: Path | None,
@@ -175,8 +176,11 @@ def create(name: str, type: str = "personal", bot: str | None = None, path: Path
            else f"Added {type} workspace '{name}' at {d}.")
     if pair_with:
         msg += f" Paired with '{pair_with}'."
-    return {"ok": True, "status": "joined" if joined else "created", "message": msg,
-            "name": name, "path": str(d), "created": w.created}
+    r = {"ok": True, "status": "joined" if joined else "created", "message": msg,
+         "name": name, "path": str(d), "created": w.created}
+    if type == "team" and not pair_with:
+        return files.with_next(r, f"link it to your personal workspace: atlas admin pair <personal> {name}.")
+    return files.with_next(r, f"fill it from notes you already have: atlas admin init --ws {name} --from <folder>.")
 
 
 def _missing(base: Path, fixed: list[str]) -> list[str]:
@@ -219,9 +223,12 @@ def status() -> dict:
                 for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
                 if (d / "Skills").is_dir()]
     out += problems
-    return {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
+    r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
+    fix = problems[0].split("Run: ", 1)[1] if problems and "Run: " in problems[0] else None
+    return files.with_next(r, f"fix the first problem: {fix}." if fix
+                           else "preview a tidy-up: atlas admin dream --dry-run.")
 
 
 # ---------------------------------------------------------------- memory writes
@@ -585,7 +592,11 @@ def add(path: str, text: str | None, *, ws: str | None = None, share: bool = Fal
     new = _ready(_team_guard(root, target, _body(text), share), target)
     files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
     _reindex(root, p)
-    return {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
+    r = {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
+    link = re.search(r"\[\[([^\]|#]+)", new)
+    if link:
+        return files.with_next(r, f"see what else connects: atlas search --related {link.group(1).strip()}.")
+    return files.with_next(r, "add a [[link]] to a project or person so this line connects in search and the graph.")
 
 
 def update(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
