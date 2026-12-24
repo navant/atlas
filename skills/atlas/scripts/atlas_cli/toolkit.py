@@ -598,6 +598,7 @@ def install(name: str, tool: str, *, kind: str | None = None, ws: str | None = N
 # ---------------------------------------------------------------- move the old Skills/ folders
 
 _MOVE_RECORD = "move-skills.json"
+_JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
 
 
 def _move_levels(ws: str | None) -> list[tuple[str, Path]]:
@@ -656,6 +657,9 @@ def _undo_moves(levels: list[tuple[str, Path]]) -> dict:
                     except OSError:
                         pass
                 restored.append({"level": level, "name": name})
+        if rec.get("emptied") and not (d / "Skills").exists():
+            (d / "Skills").mkdir()
+            restored.append({"level": level, "name": "(empty Skills/)"})
         if rec.get("folders_changed"):
             _swap_folder("AI-Toolkit", "Skills")
         rec_path.unlink()
@@ -668,10 +672,13 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
     levels = _move_levels(ws)
     if undo:
         return _undo_moves(levels)
-    moves, skipped = [], []
+    moves, skipped, emptied = [], [], []
     for level, d in levels:
         old = d / "Skills"
-        if not old.is_dir():
+        if not old.is_dir() or old.is_symlink():
+            continue
+        if all(p.name in _JUNK for p in old.iterdir()):
+            emptied.append(level)
             continue
         for child in sorted(p for p in old.iterdir() if p.is_dir() and not p.is_symlink()):
             if not _NAME.match(child.name):
@@ -681,9 +688,10 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
             else:
                 moves.append({"level": level, "name": child.name, "from": str(child),
                               "to": (toolkit_dir(d) / "skills" / child.name / "generic").as_posix(), "_dir": d})
-    if apply and moves:
+    level_dirs = dict(levels)
+    if apply and (moves or emptied):
         folders_changed = _swap_folder("Skills", "AI-Toolkit")
-        by_level: dict[str, list] = {}
+        by_level: dict[str, list] = {lv: [level_dirs[lv], []] for lv in emptied}
         for mv in moves:
             d = mv["_dir"]
             item = toolkit_dir(d) / "skills" / mv["name"]
@@ -697,13 +705,19 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
                                                                "files": sorted(collect(sub))}}})
             by_level.setdefault(mv["level"], [d, []])[1].append(mv["name"])
         for i, (level, (d, names)) in enumerate(by_level.items()):
+            if level in emptied:
+                for junk in (d / "Skills").iterdir():
+                    junk.unlink()
             try:
                 (d / "Skills").rmdir()
             except OSError:
                 pass
+            for k in KINDS:
+                (toolkit_dir(d) / k).mkdir(parents=True, exist_ok=True)
             rec_path = d / ".atlas" / _MOVE_RECORD
             rec = json.loads(rec_path.read_text(encoding="utf-8")) if rec_path.is_file() else {"moved": []}
             rec.update({"date": files.today(), "moved": rec["moved"] + names,
+                        "emptied": rec.get("emptied", False) or level in emptied,
                         "folders_changed": rec.get("folders_changed", False) or (folders_changed and i == 0)})
             rec_path.parent.mkdir(parents=True, exist_ok=True)
             files.write_text(rec_path, json.dumps(rec, indent=2) + "\n")
@@ -712,7 +726,9 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
     lines = [f"{'Moved' if apply else 'Would move'} {m['level']}/Skills/{m['name']} to AI-Toolkit/skills/{m['name']}/generic"
              for m in moves]
     lines += [f"Skipped {s['level']}/Skills/{s['name']}: {s['reason']}" for s in skipped]
-    if moves and not apply:
+    lines += [f"{'Renamed' if apply else 'Would rename'} the empty {lv}/Skills/ to AI-Toolkit/" for lv in emptied]
+    if (moves or emptied) and not apply:
         lines.append("Nothing moved yet. Run again with --apply.")
-    return {"ok": True, "moves": moves, "skipped": skipped, "applied": bool(apply and moves),
+    return {"ok": True, "moves": moves, "skipped": skipped, "emptied": emptied,
+            "applied": bool(apply and (moves or emptied)),
             "message": "\n".join(lines) or "No Skills/ folders left to move."}

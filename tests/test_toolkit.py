@@ -644,3 +644,20 @@ def test_install_tells_the_ai_not_to_replace_existing_files(root):
     assert "Add to an existing file" in r["message"]
     skill = (Path(__file__).parents[1] / "skills/atlas/SKILL.md").read_text()
     assert "add to it, never replace it" in skill
+
+
+def test_move_skills_renames_an_empty_skills_folder(root):
+    from atlas_cli import config
+    memory.setup(root)
+    _old_folders(root)
+    (root / "self/Skills").mkdir()
+    plan = toolkit.move_skills(ws="self")
+    assert plan["emptied"] == ["self"] and (root / "self/Skills").exists()
+    toolkit.move_skills(ws="self", apply=True)
+    assert not (root / "self/Skills").exists()
+    assert all((root / "self/AI-Toolkit" / k).is_dir() for k in toolkit.KINDS)
+    assert config.read_atlas(root)["folders"][-1] == "AI-Toolkit"
+    assert not memory.status()["problems"]
+    toolkit.move_skills(ws="self", undo=True)
+    assert (root / "self/Skills").is_dir()
+    assert config.read_atlas(root)["folders"][-1] == "Skills"
