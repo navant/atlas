@@ -67,15 +67,15 @@ No Python, or not sure? This installs [uv](https://docs.astral.sh/uv/) (a small 
 
 ```bash
 # macOS or Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip && ~/.local/bin/uv tool update-shell
 ```
 
 ```powershell
 # Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip; uv tool update-shell
 ```
 
-Then close the terminal and open a new one, so it finds `atlas`.
+Then close the terminal and open a new one, so it finds `atlas`. Still `command not found`? Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
 
 Using **Claude Code**? You can skip this and install the plugin instead: `/plugin marketplace add navant/atlas`, then `/plugin install atlas@atlas`.
 
