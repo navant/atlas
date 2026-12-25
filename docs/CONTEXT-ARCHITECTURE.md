@@ -63,7 +63,7 @@ In Claude Code, install the plugin (skill and MCP server, nothing else to instal
 Then say "set up my context". For any other tool, install the command and register its MCP server:
 
 ```powershell
-pipx install git+https://github.com/<your-org>/atlas
+pipx install https://github.com/<your-org>/atlas/archive/refs/heads/main.zip
 atlas create --root <dir>
 atlas create my-workspace
 ```

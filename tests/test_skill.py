@@ -179,7 +179,7 @@ def test_plugin_version_matches_package_version():
 
 def test_readme_mentions_install_setup_add_and_mcp():
     text = read(README)
-    for fragment in ("pipx install git+https://github.com/navant/atlas", "/plugin marketplace add", "atlas create", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
+    for fragment in ("pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip", "install.py | python3 -", "/plugin marketplace add", "atlas create", "atlas add", "atlas mcp", "ATLAS_WORKSPACE",
                      "mcpServers", ".claude-plugin", "atlas.db", "password manager", "[sensitive]", "pytest"):
         assert fragment in text, fragment
 
