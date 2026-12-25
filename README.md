@@ -47,9 +47,11 @@ Leaving one AI tool for another, or using several? Atlas carries your setup acro
 
 ## Quick start
 
-Three steps, about five minutes.
+Four steps, about five minutes. Each step ends with a check, so you know it worked.
 
-**1. Install Atlas.** Open a terminal and paste one line. Neither needs git or Apple's developer tools.
+### Step 1. Install Atlas
+
+Open a terminal and paste one line. Neither needs git or Apple's developer tools.
 
 Have Python 3.10 or newer? Use the installer:
 
@@ -75,7 +77,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install 
 powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip; uv tool update-shell
 ```
 
-Then close the terminal and open a new one, so it finds `atlas`. Still `command not found`? Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
+**Check:** close the terminal, open a new one, and run `atlas --version`. It prints a version number. Still `command not found`? Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
 
 Using **Claude Code**? You can skip this and install the plugin instead: `/plugin marketplace add navant/atlas`, then `/plugin install atlas@atlas`.
 
@@ -95,7 +97,9 @@ Without uv, Atlas needs Python 3.10 or newer, and nothing else. On macOS the bui
 
 </details>
 
-**2. Connect your AI tool.** Pick yours below and follow its two or three steps. Then restart the tool.
+### Step 2. Connect your AI tool
+
+Open your tool below and follow its two or three steps.
 
 <details>
 <summary>🔌 <b>Connect Atlas to your AI tool</b>: Claude, Cursor, Copilot, Windsurf, Codex, Gemini, Grok and others</summary>
@@ -291,15 +295,32 @@ Every command is in [Commands](#commands). Add `--json` to any of them for scrip
 
 </details>
 
-**3. Say "set up atlas"** in your AI tool. It asks for one thing: **which folder to keep your memory in**. Any folder works:
+**Check:** restart the tool. Atlas is listed in its MCP servers (`/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor).
+
+### Step 3. Choose your memory folder
+
+**First time using Atlas?** In your AI tool, say **"set up atlas"**. It asks for one thing: which folder to keep your memory in. Any folder works:
 
 - a folder on your computer, such as `Documents/Memory`, or
 - a folder in **OneDrive, Google Drive, Dropbox or iCloud**, so your memory follows you to every computer.
 
-Then your AI fills in your profile from what your tools already know about you, and saves it only after you say yes. Prefer a terminal? `atlas create --root "<folder>"` does the same.
+Your AI then drafts your profile from what your tools already know about you, and saves it only after you say yes.
+
+**Already have Atlas memory** (another computer, a synced folder)? Say **"set up atlas"** and give it that folder. Atlas finds your memory there and uses it as it is: nothing is overwritten and nothing is asked again. It only builds this computer's search index.
+
+Prefer a terminal? `atlas create --root "<folder>"` does the same, for a new or an existing folder.
+
+**Check:** say **"atlas status"** (terminal: `atlas admin status`). It names your memory folder and lists your workspaces.
+
+### Step 4. Try it
+
+1. In one AI tool, say: **"atlas remember that I prefer short answers"**.
+2. Open a different tool, or a new chat, and ask: **"what does atlas know about me?"**
+
+It answers with what you just saved. That's Atlas working. Next: [set up routines](#after-you-install) so search stays fresh and memory stays tidy.
 
 <details>
-<summary>📋 <b>Let your coding agent do all three steps</b></summary>
+<summary>📋 <b>Let your coding agent do all of this</b></summary>
 
 Paste this into Claude Code, Codex, Gemini CLI or any agent that can run commands:
 
@@ -355,10 +376,9 @@ After each action your AI suggests one sensible next step.
 
 | | Step | How |
 |---|---|---|
-| 🔄 | **Restart your tools** | Check Atlas shows up: `/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor |
 | 👤 | **Fill your profile** | Say "fill in my profile" |
 | ⏰ | **Set up routines** | Say "set up routines": your AI offers a search refresh hourly, a tidy-up nightly and a secret check weekly, and schedules only what you pick |
-| 💻 | **Another computer** | Install Atlas there and say "set up atlas" with the same synced folder. Your memory is already there |
+| 💻 | **Another computer** | Install Atlas there, then follow [Step 3](#step-3-choose-your-memory-folder) with the folder you already have |
 
 <details>
 <summary>⏰ <b>Routines in detail</b></summary>

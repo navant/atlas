@@ -47,8 +47,9 @@ Pick once per session, then stay with it.
 Run this before anything else in a new conversation:
 
 1. Run `atlas admin status --json`.
-2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir>`. Do not ask about workspaces, bots, or anything else yet.
-3. Fill Self (see "Fill a new level" below), show the menu below once, in one short block, then offer routines (below). Then carry on with what the user originally asked.
+2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir> --json`. Do not ask about workspaces, bots, or anything else yet.
+   - The result says `existing: true` (the folder already holds Atlas memory, for example from another computer): use it as it is. Tell the user you found their memory and name its workspaces. Skip step 3: do not fill Self, do not redraft any file. Offer routines for this computer, then carry on.
+3. New memory (`existing: false`): fill Self (see "Fill a new level" below), show the menu below once, in one short block, then offer routines (below). Then carry on with what the user originally asked.
 4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas create --root <new dir>`.
 5. Ready: carry on.
 

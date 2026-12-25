@@ -536,6 +536,29 @@ def test_setup_twice_keeps_user_edits(root):
     assert [w.name for w in config.load_workspaces(root)] == ["alpha"]
 
 
+def test_setup_new_folder_is_not_existing(root):
+    res = memory.setup(root)
+    assert res["existing"] is False
+    assert "admin init" in res["next"]
+
+
+def test_setup_on_existing_memory_uses_it_as_is(root, atlas_env):
+    """A second computer: same synced folder, empty local data dir."""
+    import shutil
+    memory.setup(root, ["alpha"])
+    me = root / "self" / "me.md"
+    me.write_text("---\ntitle: me\n---\n- [fact] I edited this\n", encoding="utf-8")
+    shutil.rmtree(atlas_env)
+    res = memory.setup(root)
+    assert res["existing"] is True
+    assert res["created"] == []
+    assert res["workspaces"] == ["alpha"]
+    assert "Found existing Atlas memory" in res["message"]
+    assert "admin init" not in res["next"]
+    assert "I edited this" in me.read_text(encoding="utf-8")
+    assert memory.status()["db"]["exists"]
+
+
 def test_setup_indexes_everything(root):
     memory.setup(root, ["alpha"])
     st = memory.status()
