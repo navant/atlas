@@ -115,6 +115,7 @@ def _make_self(root: Path, w: _Writer) -> None:
 
 def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     root = Path(root).resolve()
+    existing_memory = config.atlas_path(root).exists()
     root.mkdir(parents=True, exist_ok=True)
     w = _Writer(root)
     _seed(root, w)
@@ -131,14 +132,23 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
             _create_workspace(root, name, "personal", None, None, None, w)
     index.reindex(conn, root)
     conn.close()
-    return files.with_next({
-        "ok": True,
-        "message": f"Atlas set up at {root}. Created {len(w.created)} items, skipped {len(w.skipped)}. "
-                   f"Index: {config.local_dir() / 'atlas.db'}.",
+    result = {
+        "ok": True, "existing": existing_memory,
         "root": str(root), "db": str(config.local_dir() / "atlas.db"),
         "created": w.created, "skipped": w.skipped,
-    }, "fill your profile from what your AI tools already know (atlas admin init), "
-       "then set up routines: atlas admin index hourly, atlas admin dream nightly, atlas admin scan weekly.")
+    }
+    routines = "atlas admin index hourly, atlas admin dream nightly, atlas admin scan weekly"
+    if existing_memory:
+        names = sorted(x.name for x in config.load_workspaces(root))
+        result["workspaces"] = names
+        result["message"] = (f"Found existing Atlas memory at {root}. Using it as it is"
+                             f" ({len(names)} workspace{'' if len(names) == 1 else 's'}). Index: {config.local_dir() / 'atlas.db'}.")
+        return files.with_next(result, f"set up routines on this computer if you want them: {routines} "
+                                       "(dream on one computer only).")
+    result["message"] = (f"Atlas set up at {root}. Created {len(w.created)} items, skipped {len(w.skipped)}. "
+                         f"Index: {config.local_dir() / 'atlas.db'}.")
+    return files.with_next(result, "fill your profile from what your AI tools already know (atlas admin init), "
+                                   f"then set up routines: {routines}.")
 
 
 def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: Path | None,

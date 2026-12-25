@@ -47,21 +47,37 @@ Leaving one AI tool for another, or using several? Atlas carries your setup acro
 
 ## Quick start
 
-Three steps, about five minutes.
+Four steps, about five minutes. Each step ends with a check, so you know it worked.
 
-**1. Install Atlas.** Open a terminal and paste one line. It installs [uv](https://docs.astral.sh/uv/) (a small installer that also gets Python for you, if needed), then Atlas.
+### Step 1. Install Atlas
+
+Open a terminal and paste one line. Neither needs git or Apple's developer tools.
+
+Have Python 3.10 or newer? Use the installer:
 
 ```bash
 # macOS or Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install git+https://github.com/navant/atlas
+curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 -
 ```
 
 ```powershell
 # Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install git+https://github.com/navant/atlas
+(Invoke-WebRequest -Uri https://raw.githubusercontent.com/navant/atlas/main/install.py -UseBasicParsing).Content | py -
 ```
 
-Then close the terminal and open a new one, so it finds `atlas`.
+No Python, or not sure? This installs [uv](https://docs.astral.sh/uv/) (a small installer that brings its own Python), then Atlas:
+
+```bash
+# macOS or Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip && ~/.local/bin/uv tool update-shell
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip; uv tool update-shell
+```
+
+**Check:** close the terminal, open a new one, and run `atlas --version`. It prints a version number. Still `command not found`? Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
 
 Using **Claude Code**? You can skip this and install the plugin instead: `/plugin marketplace add navant/atlas`, then `/plugin install atlas@atlas`.
 
@@ -70,16 +86,20 @@ Using **Claude Code**? You can skip this and install the plugin instead: `/plugi
 
 | You have | Run |
 |---|---|
-| uv already | `uv tool install git+https://github.com/navant/atlas` |
-| [pipx](https://pipx.pypa.io/) | `pipx install git+https://github.com/navant/atlas` |
-| Only pip | `python3 -m pip install --user git+https://github.com/navant/atlas` |
+| uv already | `uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
+| [pipx](https://pipx.pypa.io/) | `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
+| Only pip | `python3 -m pip install --user https://github.com/navant/atlas/archive/refs/heads/main.zip` |
 | A clone of this repo | Run any command as `python3 skills/atlas/scripts/atlas.py <command>` |
 
-Without uv, Atlas needs Python 3.10 or newer, and nothing else. On macOS the built-in `python3` is 3.9: `brew install python` or python.org. To update later: `uv tool upgrade atlas-context`.
+Without uv, Atlas needs Python 3.10 or newer, and nothing else. On macOS the built-in `python3` is 3.9, and on a Mac without developer tools it asks to install them: cancel, and use the uv line or get Python from python.org (or `brew install python`).
+
+**To update:** run the same install line again. With uv: `uv tool install --reinstall https://github.com/navant/atlas/archive/refs/heads/main.zip`. **To remove** what the installer added: `curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 - --uninstall` (your memory folder is not touched).
 
 </details>
 
-**2. Connect your AI tool.** Pick yours below and follow its two or three steps. Then restart the tool.
+### Step 2. Connect your AI tool
+
+Open your tool below and follow its two or three steps.
 
 <details>
 <summary>🔌 <b>Connect Atlas to your AI tool</b>: Claude, Cursor, Copilot, Windsurf, Codex, Gemini, Grok and others</summary>
@@ -135,7 +155,7 @@ Atlas must run on your computer to reach your memory folder, so register it as a
 
 **Uploading `atlas.plugin` instead** (Cowork: drag [`dist/atlas.plugin`](dist/atlas.plugin) into a chat, or Customize > Plugins) gives Claude the skill. Uploaded plugins run in Claude's own sandbox, which may not see a memory folder on your computer, so the tools can start empty or report "not set up". Use the config above for your real memory, and check with "atlas status".
 
-**After an Atlas update:** reinstall the `atlas` command (`uv tool install --force git+https://github.com/navant/atlas`), quit and reopen the Claude app, and start a new Cowork task.
+**After an Atlas update:** reinstall the `atlas` command (run your install line again), quit and reopen the Claude app, and start a new Cowork task.
 </details>
 
 <details>
@@ -266,7 +286,7 @@ Tools exposed: `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atla
 <summary><img src="https://img.shields.io/badge/-Terminal-2E3440?logo=gnubash&logoColor=white" height="20" alt="Terminal"> <b>Terminal only (no AI tool)</b></summary>
 
 ```
-uv tool install git+https://github.com/navant/atlas    # or: pipx install ...
+uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip    # or the installer above
 atlas create --root <dir>
 ```
 
@@ -275,15 +295,32 @@ Every command is in [Commands](#commands). Add `--json` to any of them for scrip
 
 </details>
 
-**3. Say "set up atlas"** in your AI tool. It asks for one thing: **which folder to keep your memory in**. Any folder works:
+**Check:** restart the tool. Atlas is listed in its MCP servers (`/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor).
+
+### Step 3. Choose your memory folder
+
+**First time using Atlas?** In your AI tool, say **"set up atlas"**. It asks for one thing: which folder to keep your memory in. Any folder works:
 
 - a folder on your computer, such as `Documents/Memory`, or
 - a folder in **OneDrive, Google Drive, Dropbox or iCloud**, so your memory follows you to every computer.
 
-Then your AI fills in your profile from what your tools already know about you, and saves it only after you say yes. Prefer a terminal? `atlas create --root "<folder>"` does the same.
+Your AI then drafts your profile from what your tools already know about you, and saves it only after you say yes.
+
+**Already have Atlas memory** (another computer, a synced folder)? Say **"set up atlas"** and give it that folder. Atlas finds your memory there and uses it as it is: nothing is overwritten and nothing is asked again. It only builds this computer's search index.
+
+Prefer a terminal? `atlas create --root "<folder>"` does the same, for a new or an existing folder.
+
+**Check:** say **"atlas status"** (terminal: `atlas admin status`). It names your memory folder and lists your workspaces.
+
+### Step 4. Try it
+
+1. In one AI tool, say: **"atlas remember that I prefer short answers"**.
+2. Open a different tool, or a new chat, and ask: **"what does atlas know about me?"**
+
+It answers with what you just saved. That's Atlas working. Next: [set up routines](#after-you-install) so search stays fresh and memory stays tidy.
 
 <details>
-<summary>📋 <b>Let your coding agent do all three steps</b></summary>
+<summary>📋 <b>Let your coding agent do all of this</b></summary>
 
 Paste this into Claude Code, Codex, Gemini CLI or any agent that can run commands:
 
@@ -339,10 +376,9 @@ After each action your AI suggests one sensible next step.
 
 | | Step | How |
 |---|---|---|
-| 🔄 | **Restart your tools** | Check Atlas shows up: `/mcp` in Claude Code and Gemini CLI, Settings > MCP in Cursor |
 | 👤 | **Fill your profile** | Say "fill in my profile" |
 | ⏰ | **Set up routines** | Say "set up routines": your AI offers a search refresh hourly, a tidy-up nightly and a secret check weekly, and schedules only what you pick |
-| 💻 | **Another computer** | Install Atlas there and say "set up atlas" with the same synced folder. Your memory is already there |
+| 💻 | **Another computer** | Install Atlas there, then follow [Step 3](#step-3-choose-your-memory-folder) with the folder you already have |
 
 <details>
 <summary>⏰ <b>Routines in detail</b></summary>
