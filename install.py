@@ -6,8 +6,9 @@
         (Invoke-WebRequest -Uri https://raw.githubusercontent.com/navant/atlas/main/install.py -UseBasicParsing).Content | py -
 
 Atlas goes into its own virtual environment, and the `atlas` command is linked into
-~/.local/bin (Windows: %APPDATA%\\Python\\Scripts). Run it again to update. To remove it, add
---uninstall (piped: `python3 - --uninstall`). Your memory folder is never touched.
+~/.local/bin (Windows: %APPDATA%\\Python\\Scripts). It installs the latest release from PyPI
+(atlas-context); add --main for unreleased changes from GitHub. Run it again to update. To remove
+it, add --uninstall (piped: `python3 - --uninstall`). Your memory folder is never touched.
 """
 from __future__ import annotations
 
@@ -18,7 +19,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-SOURCE = "https://github.com/navant/atlas/archive/refs/heads/main.zip"
+SOURCE = "atlas-context"  # the latest release on PyPI
+MAIN_ZIP = "https://github.com/navant/atlas/archive/refs/heads/main.zip"  # unreleased changes
 WINDOWS = os.name == "nt"
 NO_PYTHON_HINT = ("Or install with uv, which gets Python for you: "
                   "https://github.com/navant/atlas#1-install-the-cli")
@@ -120,9 +122,13 @@ def uninstall() -> int:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description="Install or remove the atlas command.")
     parser.add_argument("--uninstall", action="store_true", help="remove the atlas command")
+    parser.add_argument("--main", action="store_true", help="install unreleased changes from GitHub main")
     parser.add_argument("--source", default=os.environ.get("ATLAS_INSTALL_SOURCE", SOURCE),
-                        help="what to install: a zip URL, a wheel or a local folder (default: latest main)")
+                        help="what to install: a package name, zip URL, wheel or local folder "
+                             "(default: the latest release, atlas-context on PyPI)")
     args = parser.parse_args(argv)
+    if args.main:
+        args.source = MAIN_ZIP
     if sys.version_info < (3, 10):
         print(f"Atlas needs Python 3.10 or newer. This is Python {sys.version.split()[0]}.")
         print("Get a newer Python from https://www.python.org/downloads/ (macOS: brew install python).")

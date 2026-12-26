@@ -12,8 +12,14 @@ inst = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(inst)
 
 
-def test_installs_from_a_zip_not_git():
-    assert inst.SOURCE.endswith(".zip") and "git+" not in inst.SOURCE
+def test_installs_the_pypi_release_by_default_and_main_on_request(monkeypatch):
+    assert inst.SOURCE == "atlas-context"
+    assert inst.MAIN_ZIP.endswith("/main.zip") and "git+" not in inst.MAIN_ZIP  # no git needed
+    seen = []
+    monkeypatch.setattr(inst, "install", lambda source: seen.append(source) or 0)
+    monkeypatch.delenv("ATLAS_INSTALL_SOURCE", raising=False)
+    assert inst.main([]) == 0 and inst.main(["--main"]) == 0
+    assert seen == ["atlas-context", inst.MAIN_ZIP]
 
 
 def test_old_python_is_refused_with_a_way_forward(monkeypatch, capsys):
