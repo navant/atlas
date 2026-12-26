@@ -635,13 +635,3 @@ A team workspace lives in its own shared folder. A coding workspace lives here l
 
 - Secrets (API keys, tokens, passwords) are never written. Atlas blocks a write that holds one, and `atlas admin scan` reports any already in your files. Keep them in your password manager.
 - Sensitive content (pay, health, personal details) is tagged `[sensitive]`. It is left out of normal search and of what an AI loads at session start.
-
-## Development
-
-```
-python -m venv .venv
-.venv/Scripts/python -m pip install -e .[dev]
-.venv/Scripts/python -m pytest
-```
-
-On macOS and Linux use `.venv/bin/python`. Standard library only. Design: [docs/CONTEXT-ARCHITECTURE.md](https://github.com/navant/atlas/blob/main/docs/CONTEXT-ARCHITECTURE.md).
