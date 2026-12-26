@@ -8,7 +8,7 @@ description: >
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
   "atlas find", "atlas search", "tell the team", "share with the team",
   "register my skills", "AI toolkit", "install from my toolkit", "import my memory",
-  "port to <tool>", "move my setup to <tool>", "save this", or any
+  "port to another tool", "move my setup to a new tool", "save this", or any
   request that starts with "atlas" ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
 ---
