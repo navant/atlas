@@ -38,7 +38,7 @@ Two ways. Pick one.
 | Claude Desktop, Cowork or another chat app | **Way 2.** One install line, then a copy-paste config. No other terminal work. |
 | Claude Code, step by step | **Way 2**, from step 2: the plugin brings the CLI too. |
 
-### Way 1: Let your AI set it up
+## Way 1: Let your AI set it up
 
 Works with any AI that can run commands on your computer: Claude Code, Codex, Gemini CLI, Cursor, Copilot agent. Paste this:
 
@@ -55,13 +55,42 @@ Finish by listing what you connected, anything that failed, and which tools I ne
 
 It installs Atlas, connects the tools you pick, and asks you for the folder and which space to start with. Each change is shown to you first. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
 
-### Way 2: Do it yourself
+## Way 2: Do it yourself
 
 Three steps, about five minutes. Each ends with a check.
 
-#### 1. Install the CLI
+### 1. Install the CLI
 
-Open a terminal and paste one line. It installs the latest release from PyPI. It needs Python 3.10 or newer, and no git.
+Atlas is on PyPI as [`atlas-context`](https://pypi.org/p/atlas-context). The command is `atlas`. It needs Python 3.10 or newer (uv brings its own).
+
+```bash
+uv tool install atlas-context
+```
+
+Or, with pipx:
+
+```bash
+pipx install atlas-context
+```
+
+**Check:** open a new terminal and run `atlas --version`. It prints a version number.
+
+<details>
+<summary>📦 <b>No uv or pipx? Other ways, updating and removing</b></summary>
+
+**No uv, no Python, or not sure?** This installs [uv](https://docs.astral.sh/uv/) (a small installer that brings its own Python), then Atlas:
+
+```bash
+# macOS or Linux
+curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install atlas-context && ~/.local/bin/uv tool update-shell
+```
+
+```powershell
+# Windows (PowerShell)
+powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install atlas-context; uv tool update-shell
+```
+
+**Have Python 3.10+ but no uv or pipx?** The Atlas installer makes its own virtual environment and links `atlas` into `~/.local/bin`:
 
 ```bash
 # macOS or Linux
@@ -73,42 +102,23 @@ curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | pyth
 (Invoke-WebRequest -Uri https://raw.githubusercontent.com/navant/atlas/main/install.py -UseBasicParsing).Content | py -
 ```
 
-**Have uv or pipx?** `uv tool install atlas-context` or `pipx install atlas-context` installs it from [PyPI](https://pypi.org/p/atlas-context). The command is still `atlas`.
-
-**Check:** open a new terminal and run `atlas --version`. It prints a version number.
-
-<details>
-<summary>📦 <b>No Python? Other ways, updating and removing</b></summary>
-
-**No Python, or not sure?** This installs [uv](https://docs.astral.sh/uv/) (a small installer that brings its own Python), then Atlas:
-
-```bash
-# macOS or Linux
-curl -LsSf https://astral.sh/uv/install.sh | sh && ~/.local/bin/uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip && ~/.local/bin/uv tool update-shell
-```
-
-```powershell
-# Windows (PowerShell)
-powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | iex"; uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip; uv tool update-shell
-```
+Prefer to read it first? Download [`install.py`](https://raw.githubusercontent.com/navant/atlas/main/install.py), look it over, then run `python3 install.py`.
 
 | You have | Run |
 |---|---|
-| uv already | `uv tool install atlas-context` |
-| [pipx](https://pipx.pypa.io/) | `pipx install atlas-context` |
 | Only pip | `python3 -m pip install --user atlas-context` |
-| Want unreleased changes from `main` | Add `--main` to the installer (piped: `python3 - --main`), or `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
+| Want unreleased changes from `main` | `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` (or the installer with `--main`) |
 | A clone of this repo | Run any command as `python3 skills/atlas/scripts/atlas.py <command>` |
 
 On macOS the built-in `python3` is 3.9, and on a Mac without developer tools it asks to install them: cancel, and use the uv line or get Python from python.org (or `brew install python`).
 
 **`command not found`?** Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
 
-**To update:** run the same install line again, or `uv tool upgrade atlas-context` / `pipx upgrade atlas-context`. Each release has a new version number. **To remove** what the installer added: `curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 - --uninstall` (your memory folder is not touched).
+**To update:** `uv tool upgrade atlas-context` or `pipx upgrade atlas-context` (installer: run it again). Each release has a new version number. **To remove:** `uv tool uninstall atlas-context` or `pipx uninstall atlas-context`. Installer: `curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 - --uninstall`. Your memory folder is never touched.
 
 </details>
 
-#### 2. Add Atlas to your AI tool
+### 2. Add Atlas to your AI tool
 
 **Claude Code** (no step 1 needed): the plugin gives you the skill and the MCP server together.
 
@@ -282,7 +292,7 @@ Run `atlas create --root <dir>`, then any command in [Commands](#commands). Add 
 
 **Check:** restart the tool. Atlas is listed in its MCP servers.
 
-#### 3. Create your space
+### 3. Create your space
 
 Pick where your memory lives: any folder, on your computer or in **OneDrive, Google Drive, Dropbox or iCloud** so it follows you to every computer. Then pick what to start with. Start with one, add others any time. **You don't need Self** for a workspace, a coding workspace or a team.
 
