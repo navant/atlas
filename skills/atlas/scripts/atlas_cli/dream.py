@@ -256,6 +256,8 @@ def _stems(u: _Unit) -> dict[str, str]:
     for stem, paths in by_stem.items():
         if len(paths) != 1 or not _is_target(paths[0]):
             continue  # repeated names and fixed files are not link targets
+        if u.rel(paths[0]).split("/")[0] == "Archive":
+            continue  # old versions and deleted files keep their titles, but a link must point at the live page
         got = u.read(paths[0])
         if not got:
             continue
@@ -294,58 +296,6 @@ def _front_matter(u: _Unit) -> None:
         if missing:
             u.write(p, "\n".join(lines[:fm - 1] + missing + lines[fm - 1:]), nl)
             u.counts["front_matter_added"] += 1
-
-
-def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = None) -> None:
-    cands = sorted((n for n in names if len(n) >= 3), key=len, reverse=True)
-    if not cands:
-        return
-    for p in u.edits():
-        if _skip_prose(p):
-            continue
-        got = u.read(p)
-        if not got:
-            continue
-        text, nl = got
-        lines = text.split("\n")
-        meta, _ = files.split_front_matter(text)
-        own = {str(meta.get("title") or p.stem).lower()}
-        fm = files.fm_end(lines)
-        section, changed = "", 0
-        for i in range(fm, len(lines)):
-            ln = lines[i]
-            if ln.startswith("#"):
-                section = ln.lstrip("#").strip().lower()
-                continue
-            if not _is_bullet(ln) or section == "relations" or "[sensitive]" in ln:
-                continue
-            segs = _segments(ln)
-            existing = set()
-            for m in _LINK.finditer(ln):
-                existing.add(m.group(1).strip().lower())
-                if m.group(3):
-                    existing.add(m.group(4).strip().lower())
-            existing |= {k for k, s in (stems or {}).items() if s.lower() in existing}
-            for name in cands:
-                if name in own or name in existing:
-                    continue
-                rx = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", re.I)
-                for k, (seg, prot) in enumerate(segs):
-                    if prot:
-                        continue
-                    m = rx.search(seg)
-                    if m:
-                        shown, title = m.group(0), names[name]
-                        target = (stems or {}).get(name) or title
-                        link = f"[[{target}]]" if shown == target else f"[[{target}|{shown}]]"
-                        segs[k:k + 1] = [(seg[:m.start()], False), (link, True), (seg[m.end():], False)]
-                        existing.add(name)
-                        changed += 1
-                        break
-            lines[i] = "".join(s for s, _ in segs)
-        if changed:
-            u.write(p, "\n".join(lines), nl)
-            u.counts["links_added"] += changed
 
 
 def _obsidian_links(u: _Unit, stems: dict[str, str], names: dict[str, str] | None = None) -> None:
@@ -642,11 +592,9 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
             allowed = own | ({"me"} if memory._reads_me(target) and typ != "self" else set())
             _cross_level(u, allowed, elsewhere)
             stems = _stems(u)
-            _add_links(u, _names(u), stems)
             _obsidian_links(u, stems, _names(u))
             _canon_tags(u)
-            say(f"links and tags: {u.counts['links_added']} links added, "
-                f"{u.counts['links_fixed_for_obsidian']} links pointed at file names, {u.counts['tags_merged']} tags merged, "
+            say(f"links and tags: {u.counts['links_fixed_for_obsidian']} links pointed at file names, {u.counts['tags_merged']} tags merged, "
                 f"{u.counts['cross_level_links']} cross-level links removed, "
                 f"{u.counts['front_matter_added']} front matter fixes")
             _overflow(u)
