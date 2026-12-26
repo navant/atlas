@@ -23,7 +23,7 @@ SOURCE = "atlas-context"  # the latest release on PyPI
 MAIN_ZIP = "https://github.com/navant/atlas/archive/refs/heads/main.zip"  # unreleased changes
 WINDOWS = os.name == "nt"
 NO_PYTHON_HINT = ("Or install with uv, which gets Python for you: "
-                  "https://github.com/navant/atlas#1-install-the-cli")
+                  "https://github.com/navant/atlas#way-2-do-it-yourself")
 
 
 def data_dir() -> Path:

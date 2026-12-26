@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Add another AI](#add-another-ai) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
+[Install](#install) · [Add another AI](#add-another-ai) · [Connect your AI tool](#connect-your-ai-tool) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
 
 </div>
 
@@ -30,14 +30,11 @@ Your AI tools do the work, with their own connectors and skills. Atlas is the la
 
 ## Install
 
-Two ways. Pick one. Atlas already set up in one AI? Skip to [Add another AI](#add-another-ai).
-
-| You use | Your way |
+| You | Do this |
 |---|---|
-| A coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent) | **Way 1.** Paste one prompt and your agent does it all. |
-| Claude Desktop, Cowork or another chat app | **Way 2.** One install line, then a copy-paste config. No other terminal work. |
-| Claude Code, step by step | **Way 2**, from step 2: the plugin brings the CLI too. |
-| Atlas already set up, now adding another AI | **[Add another AI](#add-another-ai).** A short prompt. |
+| Use a coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot) and are new to Atlas | **[Way 1](#way-1-let-your-ai-set-it-up).** Paste one prompt; your agent does it all. |
+| Use a desktop or chat app (Claude Desktop, Cowork, ChatGPT desktop), or want to do it by hand | **[Way 2](#way-2-do-it-yourself).** Install, connect, create your space. About five minutes. |
+| Already have Atlas in one AI and want it in another | **[Add another AI](#add-another-ai).** A short prompt, or one config block. |
 
 ## Way 1: Let your AI set it up
 
@@ -46,7 +43,7 @@ Works with any AI that can run commands on your computer: Claude Code, Codex, Ge
 ```text
 Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools. Read the README first.
 1. Install the atlas command as the README's "Way 2", step 1 says. Ask me before installing anything other than uv and Atlas. Check: atlas --version.
-2. List the AI tools installed on this computer and ask which to connect. Connect each one I pick as "Way 2", step 2 says (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up each config file first and keep my settings.
+2. List the AI tools installed on this computer and ask which to connect. Connect each one I pick as the README's "Connect your AI tool" says (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up each config file first and keep my settings.
 3. Until I restart, use the atlas command, not Atlas MCP tools. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). If the folder already holds Atlas memory, use it as it is. Otherwise create the space as "Way 2", step 3 says. Check: atlas admin status.
 4. Fill that space as "First run" in https://raw.githubusercontent.com/navant/atlas/main/skills/atlas/SKILL.md says. Show me the drafts and save them only after I say yes.
 5. Go through the README's "Next steps" with me: add the rules to each connected tool's instructions file, then offer capture, skills, routines and the hook one at a time. Show me each change first.
@@ -56,9 +53,32 @@ Finish by listing what you connected, anything that failed, and which tools I ne
 
 It installs Atlas, connects the tools you pick, and asks you for the folder and which space to start with. Each change is shown to you first. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
 
+## Add another AI
+
+Atlas is already set up and you want another AI to use the same memory. Nothing new to install and no new space: the other AI only needs to connect.
+
+**An AI that can run commands** (Claude Code, Codex, Gemini CLI, Cursor, Copilot): open it and paste this.
+
+```text
+Atlas (https://github.com/navant/atlas) is already installed on this computer and holds my shared memory. Connect yourself to it. Read the README first.
+1. Check that atlas --version and atlas admin status work. If either fails, stop and tell me.
+2. Connect yourself as the README's "Connect your AI tool" says for this tool, using the full path from `command -v atlas`. Back up the config file first and keep my settings.
+3. Ask me which space this tool should start in (Self, or a workspace that atlas admin status lists). Set ATLAS_WORKSPACE only if I pick a workspace.
+4. Add the Atlas rules from the README's "Next steps" to your instructions file. Show me the change first.
+5. Until I restart, use the atlas command, not Atlas MCP tools. Run atlas fetch, then find one thing I saved before with atlas search, to show it works.
+Finish by telling me what you changed and whether I need to restart.
+```
+
+**A desktop or chat app** (Claude Desktop, Cowork, ChatGPT desktop, Grok Bot): open it in [Connect your AI tool](#connect-your-ai-tool), add the config, restart the app, then ask "what do you know about me from atlas?"
+
+Your memory is already there: the new AI sees everything you saved from the first one. To bring this AI's own rules and skills over too, see [Switch AI tools](#switch-ai-tools).
+
 ## Way 2: Do it yourself
 
-Three steps, about five minutes. Each ends with a check.
+Three steps, each with a check: install the `atlas` command, connect your AI tool, create your space.
+
+<details>
+<summary>📋 <b>Show the three steps</b></summary>
 
 ### 1. Install the CLI
 
@@ -119,179 +139,9 @@ On macOS the built-in `python3` is 3.9, and on a Mac without developer tools it 
 
 </details>
 
-### 2. Add Atlas to your AI tool
+### 2. Connect your AI tool
 
-**Claude Code** (no step 1 needed): the plugin gives you the skill and the MCP server together.
-
-```
-/plugin marketplace add navant/atlas
-/plugin install atlas@atlas
-```
-
-Restart Claude Code. **Check:** `/mcp` lists Atlas.
-
-**Every other tool** runs the same MCP server, `atlas mcp`. Open yours below. Desktop apps often cannot find `atlas` on their own, so give them the full path: `command -v atlas` (macOS, Linux) or `where atlas` (Windows) prints it. To make one workspace a tool's default, add `ATLAS_WORKSPACE=<name>` to its env. Leave it out to start in your own memory (Self).
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code: more options</b></summary>
-
-**Install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](https://github.com/navant/atlas/blob/main/dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
-
-**Python.** The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
-
-**Updating.** Each release has a new version number, so `claude plugin marketplace update atlas`, then `claude plugin update atlas@atlas`, then restart Claude Code. If it still says "already at the latest version" (installs from before 0.2.0), reinstall once: `claude plugin uninstall atlas@atlas`, `claude plugin install atlas@atlas`.
-
-**MCP server only:** `claude mcp add atlas --scope user atlas mcp`. **Skill only:** copy `skills/atlas` to `~/.claude/skills/atlas`.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Desktop and Cowork</b></summary>
-
-Atlas must run on your computer to reach your memory folder, so register it as a local MCP server in the Claude app. Desktop chats and Cowork then share it.
-
-1. Find the full path of `atlas`: `command -v atlas` (macOS, Linux) or `where atlas` (Windows).
-2. Open **Settings > Developer > Edit Config**. This opens `claude_desktop_config.json`. Add Atlas under `mcpServers` and keep everything else in the file:
-
-   ```json
-   {
-     "mcpServers": {
-       "atlas": { "command": "/full/path/to/atlas", "args": ["mcp"] }
-     }
-   }
-   ```
-
-   Optional: add `"env": { "ATLAS_WORKSPACE": "<your workspace>" }` to make one workspace the default.
-3. Quit and reopen the Claude app (on macOS, Cmd+Q). Atlas tools show under the tools icon. In Cowork, start a new task: a task that was already open does not pick up new tools.
-
-**Why not upload `atlas.plugin`?** An uploaded plugin runs in Claude's own sandbox, which cannot see a memory folder on your computer, so its tools start empty or report "not set up". Use the config above.
-
-**After an Atlas update:** run your install line again, quit and reopen the Claude app, and start a new Cowork task.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude.ai (web)</b></summary>
-
-The web app cannot start a local MCP server. Use Claude Desktop or Claude Code for full Atlas. You can still upload the skill (zip `skills/atlas`, then **Settings > Capabilities > Skills**) so Claude knows the memory format.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Cursor-000000?logo=cursor&logoColor=white" height="20" alt="Cursor"> <b>Cursor</b></summary>
-
-Open `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project), or **Settings > MCP > Add new MCP server**, and add:
-
-```json
-{
-  "mcpServers": {
-    "atlas": { "command": "atlas", "args": ["mcp"] }
-  }
-}
-```
-
-Check: **Settings > MCP** shows Atlas with a green dot. Optional: a rule (`.cursor/rules/atlas.md`) saying "Use Atlas tools to search and save memory".
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-VS_Code_%2B_Copilot-007ACC?logo=githubcopilot&logoColor=white" height="20" alt="VS Code + Copilot"> <b>VS Code (GitHub Copilot)</b></summary>
-
-Create `.vscode/mcp.json` in your project, or run **MCP: Add Server** from the command palette for all projects. The key is `servers`, not `mcpServers`:
-
-```json
-{
-  "servers": {
-    "atlas": { "type": "stdio", "command": "atlas", "args": ["mcp"] }
-  }
-}
-```
-
-Check: in Copilot Chat **Agent** mode, Atlas tools appear in the tools list.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Windsurf-0B100F?logo=windsurf&logoColor=white" height="20" alt="Windsurf"> <b>Windsurf</b></summary>
-
-Open `~/.codeium/windsurf/mcp_config.json`, or **Settings > Cascade > MCP Servers > View raw config**, add the block below, then press refresh in the MCP panel.
-
-```json
-{
-  "mcpServers": {
-    "atlas": { "command": "atlas", "args": ["mcp"] }
-  }
-}
-```
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Codex-412991" height="20" alt="Codex"> <b>OpenAI Codex CLI</b></summary>
-
-Add this to `~/.codex/config.toml`:
-
-```toml
-[mcp_servers.atlas]
-command = "atlas"
-args = ["mcp"]
-```
-
-Optional: add "Use Atlas tools for memory" to your `AGENTS.md`.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Gemini-8E75B2?logo=googlegemini&logoColor=white" height="20" alt="Gemini"> <b>Gemini CLI</b></summary>
-
-Add to `~/.gemini/settings.json`, then run `/mcp` in Gemini CLI to check:
-
-```json
-{
-  "mcpServers": {
-    "atlas": { "command": "atlas", "args": ["mcp"] }
-  }
-}
-```
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Grok_and_your_bots-000000?logo=x&logoColor=white" height="20" alt="Grok and your bots"> <b>Grok and your own bots</b></summary>
-
-Any bot that can start a local process or call a command can use Atlas. Point it at the MCP server (`atlas mcp`) or have it call the `atlas` command directly. In Grok Bot (or any desktop bot):
-
-| Field | Value |
-|---|---|
-| Command | the full path from `command -v atlas`, for example `/Users/<you>/.local/bin/atlas` |
-| Args | `["mcp"]` |
-| Env | none (uses Self). Optional: `ATLAS_WORKSPACE=<name>` to pin a workspace |
-| Run on | This computer |
-
-**Bots in the cloud.** Atlas needs the memory folder as a real folder on the machine it runs on. A cloud bot can use your memory only if that machine mounts or syncs your drive (rclone, or the OneDrive or Google Drive client), then runs `atlas create --root <mounted folder>`. A Drive or OneDrive connector alone is not enough. Each machine keeps its own index. Run dreaming on one machine only.
-
-Create the bot's workspace with `--bot <name>` so the ledger records which bot read what:
-
-```
-atlas create acme --bot grokbot
-atlas admin ledger mail:<id> --ws acme            # which items are new
-atlas admin ledger mail:<id> --record --by grokbot --ws acme
-```
-
-A bot that only uses the tools, without the Atlas skill, still gets the secret check, the team guard and version history, because those are in the code.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Any_MCP_tool-444444?logo=modelcontextprotocol&logoColor=white" height="20" alt="Any MCP tool"> <b>Any other MCP tool</b></summary>
-
-Atlas is a standard MCP server over stdio. Give the tool:
-
-- command: `atlas` (or `python`)
-- args: `["mcp"]` (or `["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`)
-- env (optional): `ATLAS_WORKSPACE=<workspace name>`
-
-Tools exposed: `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive` and the rest of `atlas admin`.
-</details>
-
-<details>
-<summary><img src="https://img.shields.io/badge/-Terminal-2E3440?logo=gnubash&logoColor=white" height="20" alt="Terminal"> <b>Terminal only (no AI tool)</b></summary>
-
-Run `atlas create --root <dir>`, then any command in [Commands](#commands). Add `--json` to any of them for scripting.
-</details>
-
-**Check:** restart the tool. Atlas is listed in its MCP servers.
+Open your tool in [Connect your AI tool](#connect-your-ai-tool) and add the config shown there. **Claude Code** needs no step 1: its plugin brings the command too.
 
 ### 3. Create your space
 
@@ -314,25 +164,242 @@ Then see [Next steps](#next-steps).
 
 **Try it:** in one tool say **"atlas remember we chose option B"** (in a repo or with your workspace named). Open a different tool, or a new chat, and ask **"what did we decide?"** It answers with what you just saved.
 
-## Add another AI
+</details>
 
-Atlas is already set up for one AI and you want another to use the same memory. Nothing new to install and no new space: the other AI only needs to connect.
+## Connect your AI tool
 
-**An AI that can run commands** (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent): open it and paste this.
+Your AI tool starts Atlas as a small local server (MCP, over stdio) with the command `atlas mcp`. Each tool keeps that setting in its own place, so pick yours below. Claude Code's plugin does it for you.
 
-```text
-Atlas (https://github.com/navant/atlas) is already installed on this computer and holds my shared memory. Connect yourself to it. Read the README first.
-1. Check that atlas --version and atlas admin status work. If either fails, stop and tell me.
-2. Connect yourself as the README's "Way 2", step 2 says for this tool (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up the config file first and keep my settings.
-3. Ask me which space this tool should start in (Self, or a workspace that atlas admin status lists). Set ATLAS_WORKSPACE only if I pick a workspace.
-4. Add the Atlas rules from the README's "Next steps" to your instructions file. Show me the change first.
-5. Until I restart, use the atlas command, not Atlas MCP tools. Run atlas fetch, then find one thing I saved before with atlas search, to show it works.
-Finish by telling me what you changed and whether I need to restart.
+Two tips for every tool:
+
+- **Use the full path** to `atlas`: `command -v atlas` (macOS, Linux) or `where atlas` (Windows) prints it. Desktop apps often cannot find `atlas` on their own.
+- **To start in one workspace**, add the env value `ATLAS_WORKSPACE=<name>`. Leave it out to start in your own memory (Self).
+
+| Tool | Where Atlas goes | Check |
+|---|---|---|
+| Claude Code | The plugin: `/plugin marketplace add navant/atlas`, `/plugin install atlas@atlas` | `/mcp` |
+| Claude Desktop, Cowork | `claude_desktop_config.json` (Settings > Developer > Edit Config) | Connectors list |
+| ChatGPT desktop, Codex | Settings > MCP servers, or `~/.codex/config.toml` (shared) | `/mcp` |
+| Cursor | `~/.cursor/mcp.json` | MCP list shows Atlas enabled |
+| VS Code with Copilot | `code --add-mcp ...` or **MCP: Add Server** | **MCP: List Servers** |
+| Copilot CLI | `copilot mcp add atlas -- atlas mcp` | `/mcp` |
+| Gemini CLI | `gemini mcp add -s user atlas atlas mcp` | `gemini mcp list` |
+| Windsurf | The MCP config file, opened from Windsurf | MCP list after refresh |
+| opencode | `opencode mcp add atlas --global -- atlas mcp` | `opencode mcp list` |
+| Grok Bot desktop | Command, args and env fields in the app | Tools list |
+| Claude.ai, ChatGPT web, grok.com | Not possible: they only reach servers on the internet, not your computer | |
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757&logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code</b></summary>
+
+The plugin gives you the skill and the MCP server together, and brings the `atlas` code with it.
+
+```
+/plugin marketplace add navant/atlas
+/plugin install atlas@atlas
 ```
 
-**A desktop or chat app** (Claude Desktop, Cowork, Claude.ai): do [Way 2, step 2](#2-add-atlas-to-your-ai-tool) for it, then restart it. Ask "what do you know about me from atlas?" to check.
+Restart Claude Code. **Check:** `/mcp` lists Atlas.
+</details>
 
-Your memory is already there: the new AI sees everything you saved from the first one. To bring its own rules and skills over too, see [Switch AI tools](#switch-ai-tools).
+<details>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code: more options</b></summary>
+
+**Install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](https://github.com/navant/atlas/blob/main/dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
+
+**Python.** The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
+
+**Updating.** Each release has a new version number, so `claude plugin marketplace update atlas`, then `claude plugin update atlas@atlas`, then restart Claude Code. If it still says "already at the latest version" (installs from before 0.2.0), reinstall once: `claude plugin uninstall atlas@atlas`, `claude plugin install atlas@atlas`.
+
+**MCP server only:** `claude mcp add --scope user atlas -- atlas mcp`, then `claude mcp list` shows it Connected. **Skill only:** copy `skills/atlas` to `~/.claude/skills/atlas`.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Claude-D97757&logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Desktop and Cowork</b></summary>
+
+Atlas must run on your computer to reach your memory folder, so add it as a local MCP server. Desktop chats and Cowork then share it.
+
+1. Find the full path of `atlas`: `command -v atlas` (macOS, Linux) or `where atlas` (Windows).
+2. In the Claude app open **Settings > Developer > Edit Config** (on macOS, Settings is in the Claude menu in the menu bar). This opens `claude_desktop_config.json` (macOS `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`). Add Atlas under `mcpServers` and keep everything else in the file:
+
+   ```json
+   {
+     "mcpServers": {
+       "atlas": { "command": "/full/path/to/atlas", "args": ["mcp"] }
+     }
+   }
+   ```
+
+   Optional: add `"env": { "ATLAS_WORKSPACE": "<your workspace>" }`.
+3. Quit the Claude app fully (on macOS, Cmd+Q) and reopen it.
+
+**Check:** the **+** button > **Connectors** lists Atlas. In Cowork, start a new task: an open task does not pick up new tools. Cowork can use Atlas only in tasks that run on this computer, not in the cloud. Not there? See `mcp-server-atlas.log` in `~/Library/Logs/Claude` (Windows `%APPDATA%\Claude\logs`).
+
+**Why not upload `atlas.plugin`?** An uploaded plugin runs in Claude's own sandbox, which cannot see a memory folder on your computer. Use the config above.
+
+**After an Atlas update:** update the command, quit and reopen the Claude app, and start a new Cowork task.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-ChatGPT_and_Codex-412991" height="20" alt="ChatGPT and Codex"> <b>ChatGPT desktop and Codex</b></summary>
+
+The ChatGPT desktop app, the Codex CLI and the Codex IDE extension share one config, `~/.codex/config.toml`. Add Atlas once and all three have it.
+
+**In the ChatGPT desktop app:** **Settings > MCP servers > Add server**, choose **STDIO**, enter the full path to `atlas` as the command and `mcp` as the argument, save, then restart the app.
+
+**Or in a terminal:**
+
+```bash
+codex mcp add atlas -- atlas mcp
+```
+
+**Or in the file** `~/.codex/config.toml`:
+
+```toml
+[mcp_servers.atlas]
+command = "/full/path/to/atlas"
+args = ["mcp"]
+```
+
+Optional: a `[mcp_servers.atlas.env]` table with `ATLAS_WORKSPACE = "<name>"`.
+
+**Check:** `codex mcp list`, or type `/mcp` in the ChatGPT app or Codex. In the ChatGPT app, use Atlas from a Work or Codex thread: local tools may not show up in a plain chat yet.
+
+**ChatGPT on the web** cannot reach a server on your computer.
+
+Optional: add "Use Atlas tools for memory" to your `AGENTS.md`.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Cursor-000000&logo=cursor&logoColor=white" height="20" alt="Cursor"> <b>Cursor</b></summary>
+
+Add this to `~/.cursor/mcp.json` (all projects) or `.cursor/mcp.json` (one project):
+
+```json
+{
+  "mcpServers": {
+    "atlas": { "type": "stdio", "command": "/full/path/to/atlas", "args": ["mcp"] }
+  }
+}
+```
+
+**Check:** Cursor's MCP list shows Atlas enabled, with its tools listed. Problems show in the Output panel under **MCP Logs**. Cursor asks before it runs a tool. Its cloud agents do not read this file.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Copilot-007ACC&logo=githubcopilot&logoColor=white" height="20" alt="Copilot"> <b>GitHub Copilot (VS Code and Copilot CLI)</b></summary>
+
+**VS Code:** run this once, or use **MCP: Add Server** from the command palette:
+
+```bash
+code --add-mcp '{"name":"atlas","type":"stdio","command":"/full/path/to/atlas","args":["mcp"]}'
+```
+
+In a config file VS Code uses the key `servers` (not `mcpServers`) and needs `"type": "stdio"`. **Check:** **MCP: List Servers** shows Atlas. Then ask Copilot Chat, in Agent mode, "what do you know about me from atlas?" and accept the trust prompt.
+
+**Copilot CLI:**
+
+```bash
+copilot mcp add atlas -- atlas mcp
+```
+
+It saves to `~/.copilot/mcp-config.json`. **Check:** `/mcp` in a session, or `copilot mcp list`.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Gemini-8E75B2&logo=googlegemini&logoColor=white" height="20" alt="Gemini"> <b>Gemini CLI</b></summary>
+
+```bash
+gemini mcp add -s user atlas /full/path/to/atlas mcp
+```
+
+`-s user` makes it work in every folder (the default is this project only). It writes `mcpServers` in `~/.gemini/settings.json`. **Check:** `gemini mcp list` shows Atlas connected, or `/mcp` in a session. Shows disconnected? Run `gemini trust` in that folder.
+
+**Antigravity CLI** (`agy`, which took over from Gemini CLI) reads MCP servers from `~/.gemini/config/mcp_config.json`, with the same `mcpServers` block.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Windsurf-0B100F&logo=windsurf&logoColor=white" height="20" alt="Windsurf"> <b>Windsurf</b></summary>
+
+In Windsurf, open the MCP menu in Cascade and choose **Open MCP config file** (or **Settings > Tools > Add Server**). The file's location has changed between versions, so open it from Windsurf. Add:
+
+```json
+{
+  "mcpServers": {
+    "atlas": { "command": "/full/path/to/atlas", "args": ["mcp"] }
+  }
+}
+```
+
+Then press refresh in the MCP panel. **Check:** Atlas is in the MCP list. On a company plan an admin may need to allow it.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-opencode-333333" height="20" alt="opencode"> <b>opencode</b></summary>
+
+```bash
+opencode mcp add atlas --global -- atlas mcp
+```
+
+Or in `~/.config/opencode/opencode.json`:
+
+```json
+{
+  "mcp": {
+    "servers": {
+      "atlas": { "type": "local", "command": ["/full/path/to/atlas", "mcp"] }
+    }
+  }
+}
+```
+
+Env goes under `environment`. **Check:** `opencode mcp list`, or `/mcps` in a session.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Grok_Bot-000000&logo=x&logoColor=white" height="20" alt="Grok Bot"> <b>Grok Bot (desktop) and your own bots</b></summary>
+
+Any bot that can start a local process can use Atlas. In Grok Bot (or any desktop bot), add an MCP server:
+
+| Field | Value |
+|---|---|
+| Command | the full path from `command -v atlas`, for example `/Users/<you>/.local/bin/atlas` |
+| Args | `["mcp"]` |
+| Env | none (uses Self). Optional: `ATLAS_WORKSPACE=<name>` |
+| Run on | This computer |
+
+**grok.com** connectors only accept servers on the internet, so they cannot reach Atlas on your computer.
+
+**Bots in the cloud.** Atlas needs the memory folder as a real folder on the machine it runs on. A cloud bot can use your memory only if that machine mounts or syncs your drive (rclone, or the OneDrive or Google Drive client), then runs `atlas create --root <mounted folder>`. A Drive or OneDrive connector alone is not enough. Each machine keeps its own index. Run dreaming on one machine only.
+
+Create the bot's workspace with `--bot <name>` so the ledger records which bot read what:
+
+```
+atlas create acme --bot grokbot
+atlas admin ledger mail:<id> --ws acme            # which items are new
+atlas admin ledger mail:<id> --record --by grokbot --ws acme
+```
+
+A bot that only uses the tools, without the Atlas skill, still gets the secret check, the team guard and version history, because those are in the code.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Any_MCP_tool-444444&logo=modelcontextprotocol&logoColor=white" height="20" alt="Any MCP tool"> <b>Any other MCP tool</b></summary>
+
+Atlas is a standard MCP server over stdio. Give the tool:
+
+- command: the full path to `atlas` (or `python3`)
+- args: `["mcp"]` (or `["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`)
+- env (optional): `ATLAS_WORKSPACE=<workspace name>`
+
+Tools exposed: `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive` and the rest of `atlas admin`.
+</details>
+
+<details>
+<summary><img src="https://img.shields.io/badge/-Terminal-2E3440?logo=gnubash&logoColor=white" height="20" alt="Terminal"> <b>Terminal only (no AI tool)</b></summary>
+
+Run `atlas create --root <dir>`, then any command in [Commands](#commands). Add `--json` to any of them for scripting.
+</details>
 
 ## Next steps
 
