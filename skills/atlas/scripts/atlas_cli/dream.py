@@ -88,6 +88,19 @@ class _Unit:
         self.counts: Counter = Counter()
         self.notes: list[str] = []
         self.target = config.Target(name, type_, self.base)
+        atlas = config.read_atlas(config.get_root())
+        self.scope = atlas.get("dream_scope") or "memory"
+        self.memory_files = set(atlas.get("limits") or LIMITS)
+
+    def owns(self, p: Path) -> bool:
+        """True when the dream may change this file. By default that is only Atlas's own memory
+        files at the top of the level (memory.md, me.md, brief.md): other notes in the folder are
+        the user's. dream_scope "all" in atlas.json opens every Markdown file to the dream."""
+        return self.scope == "all" or (p.parent == self.base and p.name in self.memory_files)
+
+    def edits(self):
+        """Files the dream may change. Every file is still read for link targets."""
+        return (p for p in self.md_files() if self.owns(p))
 
     def md_files(self, include_archive: bool = False):
         for p in scan._md_files(self.base):
@@ -143,7 +156,7 @@ def _is_bullet(ln: str) -> bool:
 # ---------------------------------------------------------------- step 4: clean
 
 def _dedupe(u: _Unit) -> None:
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -178,7 +191,7 @@ def _conflicts(u: _Unit) -> None:
                 base = m.group("base")
                 break
         main = p.with_name(f"{base}.md") if base else None
-        if not main or not main.exists() or main == p:
+        if not main or not main.exists() or main == p or not u.owns(main):
             continue
         got, mgot = u.read(p), u.read(main)
         if not got or not mgot:
@@ -261,7 +274,7 @@ def _file_names(u: _Unit) -> set[str]:
 
 
 def _front_matter(u: _Unit) -> None:
-    for p in u.md_files():
+    for p in u.edits():
         if p.name in ("AGENTS.md", "CLAUDE.md", "history.md"):  # rules, pointer, Atlas's own log
             continue
         got = u.read(p)
@@ -287,7 +300,7 @@ def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = N
     cands = sorted((n for n in names if len(n) >= 3), key=len, reverse=True)
     if not cands:
         return
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -362,7 +375,7 @@ def _obsidian_links(u: _Unit, stems: dict[str, str], names: dict[str, str] | Non
         shown = m.group(4) if m.group(3) else name
         return f"[[{stem}{m.group(2) or ''}|{shown}]]"
 
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -390,7 +403,7 @@ def _canon_tags(u: _Unit) -> None:
         return k[:-1] if len(k) > 3 and k.endswith("s") and not k.endswith("ss") else k
 
     seen: dict[str, Counter] = defaultdict(Counter)
-    paths = [p for p in u.md_files() if not _skip_prose(p)]
+    paths = [p for p in u.edits() if not _skip_prose(p)]
     for p in paths:
         got = u.read(p)
         if not got:
@@ -439,7 +452,7 @@ def _canon_tags(u: _Unit) -> None:
 
 def _cross_level(u: _Unit, allowed: set[str], elsewhere: set[str]) -> None:
     """Remove links whose target exists only in another level, archiving the old line."""
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)

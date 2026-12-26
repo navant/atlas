@@ -63,7 +63,7 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
 
 ## Dreaming
 
-Steps in order: lock, index, scan (report only), clean (duplicates, conflict copies), links and tags, overflow, log and unlock. All plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas admin dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
+Steps in order: lock, index, scan (report only), clean (duplicates, conflict copies), links and tags, overflow, log and unlock. By default every step changes only the memory files listed in `limits` (and their conflict copies); other notes are read, never edited, unless `atlas.json` sets `"dream_scope": "all"`. All plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas admin dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
 
 ## Build order
 

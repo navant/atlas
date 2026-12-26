@@ -392,6 +392,8 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 
 `atlas admin dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas admin undo <date>` brings it back.
 
+**What dreaming may change.** By default only Atlas's own memory files at the top of each level: `memory.md`, `me.md` and `brief.md` (the files listed under `limits`), plus their sync conflict copies. Every other note in the folder belongs to the user: dreaming reads it for link targets but never edits, dedupes, links or moves it. Set `"dream_scope": "all"` in `atlas.json` to let dreaming tidy every Markdown file.
+
 | # | Step | Result |
 |---|---|---|
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |

@@ -132,7 +132,8 @@ My Memory\
 ```
 
 - `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
-- `limits`: the most lines a file may hold before dreaming moves the overflow out.
+- `limits`: the most lines a file may hold before dreaming moves the overflow out. These are also the only files dreaming changes.
+- `dream_scope`: leave it out to keep dreaming to the files in `limits`. Set `"all"` to let it tidy every Markdown note.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
 
@@ -298,6 +299,8 @@ atlas admin dream              all levels
 atlas admin dream --ws alpha   one workspace
 atlas admin dream --dry-run    report what would change, change nothing
 ```
+
+Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`). Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
 
 | Step | What it does |
 |---|---|

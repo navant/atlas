@@ -22,6 +22,14 @@ def history(alpha):
     return read(alpha / "Archive" / "history.md")
 
 
+def scope_all(alpha):
+    """Let the dream change every note, not only Atlas's memory files."""
+    root = alpha.parents[1]
+    data = config.read_atlas(root)
+    data["dream_scope"] = "all"
+    config.write_atlas(root, data)
+
+
 # ---------------------------------------------------------------- lock
 
 def test_run_releases_lock_and_writes_log(alpha, sample):
@@ -100,6 +108,7 @@ def test_conflict_copy_merged_and_moved(alpha):
 # ---------------------------------------------------------------- links and tags
 
 def test_front_matter_added(alpha):
+    scope_all(alpha)
     (alpha / "notes.md").write_text("- [fact] A loose note.\n", encoding="utf-8")
     dream.dream(ws="alpha")
     text = read(alpha / "notes.md")
@@ -108,6 +117,7 @@ def test_front_matter_added(alpha):
 
 
 def test_plain_mention_becomes_link(alpha):
+    scope_all(alpha)
     (alpha / "talk.md").write_text(
         "---\ntitle: talk\ntype: note\ntags: []\naliases: []\n---\n- [fact] Talked about initiative one today.\n",
         encoding="utf-8")
@@ -124,6 +134,7 @@ def _page(base, rel, title, body="", aliases="[]"):
 
 
 def test_title_links_are_pointed_at_the_file_name_for_obsidian(alpha):
+    scope_all(alpha)
     _page(alpha, "Projects/web-relaunch.md", "WebRelaunch", aliases="[Fusion]")
     talk = _page(alpha, "talk.md", "talk", "- [fact] Kickoff for [[WebRelaunch]] and [[Fusion#Scope|the scope]].\n"
                                            "- [fact] Plain [[Initiative two]] stays.\n")
@@ -143,11 +154,37 @@ def test_file_name_links_resolve_in_atlas(alpha):
 
 
 def test_link_to_a_file_name_that_repeats_falls_back_to_the_title(alpha):
+    scope_all(alpha)
     _page(alpha, "Projects/a/plan.md", "Alpha plan")
     talk = _page(alpha, "talk.md", "talk", "- [fact] See [[plan|Alpha plan]].\n")
     _page(alpha, "Projects/b/plan.md", "Beta plan")      # plan.md is no longer unique
     dream.dream(ws="alpha")
     assert "[[Alpha plan]]" in read(talk)
+
+
+def test_by_default_only_memory_files_change(alpha):
+    _page(alpha, "Projects/web-relaunch.md", "WebRelaunch")
+    note = alpha / "Notes" / "weekly.md"
+    note.parent.mkdir()
+    body = "## Monday\n- Goal:\n- [ ] \n## Tuesday\n- Goal:\n- [ ] \n- WebRelaunch review.\n"
+    note.write_text(body, encoding="utf-8")
+    copy = alpha / "Notes" / "weekly (1).md"
+    copy.write_text("- Only in the copy.\n", encoding="utf-8")
+    mem = alpha / "memory.md"
+    mem.write_text(read(mem).replace("## Decisions\n", "## Decisions\n- [decision] Ship WebRelaunch in May. "
+                                     "(src: mail:M9, 2026-12-20)\n"), encoding="utf-8")
+    dream.dream(ws="alpha")
+    assert read(note) == body                       # no front matter, no dedupe, no links
+    assert copy.exists()                            # a user note's copy is the user's to merge
+    assert "Ship [[web-relaunch|WebRelaunch]] in May." in read(mem)
+
+
+def test_memory_file_conflict_copy_is_still_merged(alpha):
+    (alpha / "memory (1).md").write_text("- [fact] Only in the copy. (src: mail:M8, 2026-12-10)\n",
+                                         encoding="utf-8")
+    dream.dream(ws="alpha")
+    assert "Only in the copy." in read(alpha / "memory.md")
+    assert not (alpha / "memory (1).md").exists()
 
 
 def test_obsidian_link_fix_never_touches_sensitive_lines(alpha):
