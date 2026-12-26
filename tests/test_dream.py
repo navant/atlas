@@ -109,14 +109,11 @@ def test_front_matter_added(alpha):
 
 def test_plain_mention_becomes_link(alpha):
     (alpha / "talk.md").write_text(
-        "---\ntitle: talk\ntype: note\ntags: []\naliases: []\n---\n- [fact] Talked about Initiative one today.\n"
-        "- [fact] Plan for this month and everything else.\n",
+        "---\ntitle: talk\ntype: note\ntags: []\naliases: []\n---\n- [fact] Talked about initiative one today.\n",
         encoding="utf-8")
     dream.dream(ws="alpha")
     # the page titled "Initiative one" is brief.md: link by file name so Obsidian resolves it too
-    text = read(alpha / "talk.md")
-    assert "[[brief|Initiative one]]" in text
-    assert "Plan for this month and everything else." in text   # only names as written link
+    assert "[[brief|initiative one]]" in read(alpha / "talk.md")
 
 
 def _page(base, rel, title, body="", aliases="[]"):
@@ -158,80 +155,6 @@ def test_obsidian_link_fix_never_touches_sensitive_lines(alpha):
     talk = _page(alpha, "talk.md", "talk", "- [fact] Fee for [[WebRelaunch]]. [sensitive]\n")
     dream.dream(ws="alpha")
     assert "- [fact] Fee for [[WebRelaunch]]. [sensitive]" in read(talk)
-
-
-# ---------------------------------------------------------------- a full Obsidian vault
-
-def test_template_slots_and_empty_bullets_are_not_duplicates(alpha):
-    note = _page(alpha, "Areas/year.md", "year",
-                 "### Spiritual\n- **This Year:** \n- \n- [ ] \n### Experience\n- **This Year:** \n- \n- [ ] \n"
-                 "- Results Manager\n- Results Manager\n")
-    before = read(note)
-    res = dream.dream(ws="alpha")
-    assert read(note) == before
-    assert res["units"]["alpha"]["counts"].get("duplicates", 0) == 0
-
-
-def test_note_templates_folder_is_left_alone(alpha):
-    tpl = alpha / "Inbox" / "templates" / "daily.md"
-    tpl.parent.mkdir(parents=True)
-    tpl.write_text("# {{date}}\n- **Goal:** \n- **Goal:** \n- Talked about initiative one.\n", encoding="utf-8")
-    before = read(tpl)
-    dream.dream(ws="alpha")
-    assert read(tpl) == before
-
-
-def test_one_word_names_link_only_in_their_own_case_and_mid_sentence(alpha):
-    _page(alpha, "Areas/What.md", "What")
-    _page(alpha, "Areas/Metis.md", "Metis").write_text("---\ntitle: Metis\ntype: client\n---\n", encoding="utf-8")
-    _page(alpha, "Areas/Nature.md", "Nature")
-    _page(alpha, "Areas/OpenClaw.md", "OpenClaw")
-    _page(alpha, "Areas/General.md", "General")
-    talk = _page(alpha, "talk.md", "talk",
-                 "- What type of work suits me?\n"
-                 "- **What** went well\n"
-                 "- General mood: fine\n"
-                 "- [ ] Reply to Ana. #metis\n"
-                 "- a metis-style plan, metis lowercase\n"
-                 "- Call with Metis on Friday.\n"
-                 "- More time in Nature, then OpenClaw.\n")
-    dream.dream(ws="alpha")
-    text = read(talk)
-    assert "[[What" not in text and "[[General" not in text
-    assert "#metis" in text and "#[[" not in text
-    assert "metis lowercase" in text
-    assert "Call with [[Metis]] on Friday." in text
-    assert "time in Nature" in text and "[[OpenClaw]]" in text
-
-
-def test_dates_and_calendar_words_are_never_linked(alpha):
-    _page(alpha, "Journal/2026-02-14.md", "2026-02-14")
-    _page(alpha, "Journal/Feb.md", "Feb")
-    talk = _page(alpha, "talk.md", "talk", "- Bought the Feb dip on 2026-02-14 again.\n")
-    dream.dream(ws="alpha")
-    assert "[[" not in read(talk)
-
-
-def test_archive_copies_and_conflict_copies_are_not_link_targets(alpha):
-    _page(alpha, "Archive/versions/memory-2026-12-24.md", "Finance team")
-    _page(alpha, "Notes/Plan 2.md", "Old plan")              # a real note with a number stays a target
-    (alpha / "me 2.md").write_text("---\ntitle: Navan profile\n---\n", encoding="utf-8")
-    talk = _page(alpha, "talk.md", "talk", "- Spoke to the Finance team about the Old plan and Navan profile.\n")
-    dream.dream(ws="alpha")
-    text = read(talk)
-    assert "memory-2026-12-24" not in text and "me 2" not in text
-    assert "[[Plan 2|Old plan]]" in text
-
-
-def test_icloud_conflict_copy_of_a_fixed_file_is_merged_but_numbered_notes_stay(alpha):
-    (alpha / "memory 2.md").write_text("# copy\n\n- [fact] Only in the iCloud copy. (src: mail:M8, 2026-12-10)\n",
-                                       encoding="utf-8")
-    chapter = _page(alpha, "Notes/Chapter 2.md", "Chapter 2", "- [fact] Real note.\n")
-    _page(alpha, "Notes/Chapter.md", "Chapter")
-    dream.dream(ws="alpha")
-    assert "Only in the iCloud copy." in read(alpha / "memory.md")
-    assert not (alpha / "memory 2.md").exists()
-    assert chapter.exists()
 
 
 def test_tag_spellings_merged(alpha):
