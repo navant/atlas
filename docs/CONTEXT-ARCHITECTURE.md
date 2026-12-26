@@ -397,8 +397,8 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
-| 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file |
-| 5 | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]`, points links at the file name when it differs from the title (for Obsidian), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
+| 4 | **Clean** | Removes exact duplicate memory lines (`- [category] ...`), merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`, iCloud's `memory 2.md` for the fixed files) into the main file. Empty bullets, task boxes and template slots repeat on purpose and are never duplicates. Note templates (any `templates` folder) are left alone by every step |
+| 5 | **Links and tags** | Adds missing front matter, turns plain mentions of an existing title or alias into `[[links]]` (only when written exactly as the title or alias; a one-word name only when it looks like a name, such as `OpenClaw` or `NVDA`, or its page is a person, project, client or area page, and never at the start of a sentence; never dates, calendar words, tags, Archive copies or conflict copies), points links at the file name when it differs from the title (for Obsidian), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
 | 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
 | 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
