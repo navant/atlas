@@ -44,7 +44,7 @@ Works with any AI that can run commands on your computer: Claude Code, Codex, Ge
 Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools. Read the README first.
 1. Install the atlas command as the README's "Way 2", step 1 says. Ask me before installing anything other than uv and Atlas. Check: atlas --version.
 2. List the AI tools installed on this computer and ask which to connect. Connect each one I pick as the README's "Connect your AI tool" says (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up each config file first and keep my settings.
-3. Until I restart, use the atlas command, not Atlas MCP tools. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). If the folder already holds Atlas memory, use it as it is. Otherwise create the space as "Way 2", step 3 says. Check: atlas admin status.
+3. Use Atlas MCP tools if you already have them in this session; otherwise use the atlas command (new MCP tools only appear after a restart). If an atlas command fails with a read-only or sandbox error, ask me to approve it or use the MCP tools instead. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). If the folder already holds Atlas memory, use it as it is. Otherwise create the space as "Way 2", step 3 says. Check: atlas admin status.
 4. Fill that space as "First run" in https://raw.githubusercontent.com/navant/atlas/main/skills/atlas/SKILL.md says. Show me the drafts and save them only after I say yes.
 5. Go through the README's "Next steps" with me: add the rules to each connected tool's instructions file, then offer capture, skills, routines and the hook one at a time. Show me each change first.
 6. Check it works: ask me for one real thing to remember, save it with atlas add, then find it with atlas search.
@@ -57,15 +57,15 @@ It installs Atlas, connects the tools you pick, and asks you for the folder and 
 
 Atlas is already set up and you want another AI to use the same memory. Nothing new to install and no new space: the other AI only needs to connect.
 
-**An AI that can run commands** (Claude Code, Codex, Gemini CLI, Cursor, Copilot): open it and paste this.
+**An AI that can run commands** (Claude Code, Codex, ChatGPT desktop, Gemini CLI, Cursor, Copilot): open it and paste this.
 
 ```text
 Atlas (https://github.com/navant/atlas) is already installed on this computer and holds my shared memory. Connect yourself to it. Read the README first.
-1. Check that atlas --version and atlas admin status work. If either fails, stop and tell me.
-2. Connect yourself as the README's "Connect your AI tool" says for this tool, using the full path from `command -v atlas`. Back up the config file first and keep my settings.
+1. Use Atlas MCP tools if you already have them in this session; otherwise use the atlas command (new MCP tools only appear after a restart). If an atlas command fails with a read-only or sandbox error, ask me to approve it or use the MCP tools instead. Check that Atlas works (atlas_admin_status, or atlas --version and atlas admin status). If it fails for another reason, stop and tell me.
+2. If you already have Atlas MCP tools, you are connected: skip this step. Otherwise connect yourself as the README's "Connect your AI tool" says for this tool, using the full path from `command -v atlas`. Back up the config file first and keep my settings.
 3. Ask me which space this tool should start in (Self, or a workspace that atlas admin status lists). Set ATLAS_WORKSPACE only if I pick a workspace.
 4. Add the Atlas rules from the README's "Next steps" to your instructions file. Show me the change first.
-5. Until I restart, use the atlas command, not Atlas MCP tools. Run atlas fetch, then find one thing I saved before with atlas search, to show it works.
+5. Load my memory (atlas_fetch or atlas fetch), then find one thing I saved before (atlas_search or atlas search), to show it works.
 Finish by telling me what you changed and whether I need to restart.
 ```
 
