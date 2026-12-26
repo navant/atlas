@@ -74,7 +74,9 @@ Menu ("what Atlas can do"). Show it once after setup, and whenever the user says
 - Remember and find: "remember that ...", "what do we know about ...", "what is related to ...", "save this"
 - Workspaces and teams: "new workspace <name>", "fill <workspace> from <folder>", "tell the team ..."
 - AI Toolkit: "port my setup to <tool>", "register my skills", "install <item>", "migrate <item> to <tool>", "import my memory"
-- Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines", "add the Atlas hook"
+- Coding: "new coding workspace for <repo>", "atlas link <folder> to <workspace>", "atlas repos"
+- Load at session start (Claude Code): "add the Atlas hook", "add the Atlas hook for <workspace>"
+- Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines"
 
 Routines. Offer them once at the end of setup, and when the user says "set up routines": "Want me to schedule these? Search index hourly (`atlas admin index`), tidy-up nightly (`atlas admin dream`), secret check weekly (`atlas admin scan`)." Schedule only the ones the user picks, with the OS scheduler (cron or launchd on macOS and Linux, Task Scheduler on Windows) and the full path to `atlas` (`command -v atlas`). Show the exact entries before adding them. Before scheduling dream, run `atlas admin dream --dry-run` and summarise it. Atlas never schedules itself; if you cannot schedule on this machine, give the user the entries to add.
 
