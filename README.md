@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [What you can say](#what-you-can-say) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
+[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -34,11 +34,27 @@ Two ways. Pick one.
 
 | You use | Your way |
 |---|---|
-| Claude Desktop, Cowork or another chat app | **Way 1.** One install line, then a copy-paste config. No other terminal work. |
-| Claude Code | **Way 1**, from step 2: the plugin brings the CLI too. |
-| A coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent) | **Way 2.** Paste one prompt and your agent does it all. |
+| A coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent) | **Way 1.** Paste one prompt and your agent does it all. |
+| Claude Desktop, Cowork or another chat app | **Way 2.** One install line, then a copy-paste config. No other terminal work. |
+| Claude Code, step by step | **Way 2**, from step 2: the plugin brings the CLI too. |
 
-### Way 1: Do it yourself
+### Way 1: Let your AI set it up
+
+Works with any AI that can run commands on your computer: Claude Code, Codex, Gemini CLI, Cursor, Copilot agent. Paste this:
+
+```text
+Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools.
+1. Read the README and follow "Way 2: Do it yourself". Ask me before installing anything other than uv and Atlas.
+2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
+3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
+4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
+5. Go through the README's "Next steps" with me: add the rules (step 2) to each tool's instructions file, then offer the others. Show me each change first.
+Finish by listing what you connected, anything that failed, and which tools I need to restart.
+```
+
+It installs, connects every tool it finds, and asks you only for the folder and which space to start with. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
+
+### Way 2: Do it yourself
 
 Three steps, about five minutes. Each ends with a check.
 
@@ -283,22 +299,6 @@ Then see [Next steps](#next-steps).
 
 **Try it:** in one tool say **"atlas remember we chose option B"** (in a repo or with your workspace named). Open a different tool, or a new chat, and ask **"what did we decide?"** It answers with what you just saved.
 
-### Way 2: Let your AI set it up
-
-Works with any AI that can run commands on your computer: Claude Code, Codex, Gemini CLI, Cursor, Copilot agent. Paste this:
-
-```text
-Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools.
-1. Read the README and follow "Way 1: Do it yourself". Ask me before installing anything other than uv and Atlas.
-2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
-3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
-4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
-5. Go through the README's "Next steps" with me: add the rules (step 2) to each tool's instructions file, then offer the others. Show me each change first.
-Finish by listing what you connected, anything that failed, and which tools I need to restart.
-```
-
-It installs, connects every tool it finds, and asks you only for the folder and which space to start with.
-
 ## Next steps
 
 Atlas is set up. These six make it work well. Your AI offers the important ones after setup; you can also just say the words.
@@ -414,35 +414,6 @@ Atlas has four kinds of space. Use any mix; none needs another.
 
 **Load a space at session start (optional).** In Claude Code, a hook can load any space, Self, a workspace or a team, when a session starts. See [Next steps, step 6](#next-steps).
 
-## What you can say
-
-You don't need to remember commands. Talk to your AI, and start with "atlas" when you want to be sure it uses Atlas. Say **"atlas help"** any time to see this list.
-
-```text
-Monday, in Claude Code
-  you    atlas remember we chose option B for Acme pricing
-  atlas  saved to workspaces/acme/memory.md
-
-Wednesday, in Codex
-  you    what did we decide on Acme pricing?
-  atlas  [decision] Chose option B for pricing. [[Acme]] (2026-12-21)
-```
-
-| When you want to | Say |
-|---|---|
-| **Get started** | "set up atlas" · "set up atlas for this repo" · "add Self" · "fill in my profile" · "atlas help" |
-| **Remember something** | "atlas remember we chose option B" · "remember I like short answers" |
-| **Find something** | "what do we know about pricing?" · "atlas find option B" · "atlas related Acme" |
-| **Save an output** | "atlas save this" (a report or plan becomes a page; a PDF, deck or link gets a line pointing to it) |
-| **Keep a client or project apart** | "new workspace acme" · "fill acme from my Acme folder" |
-| **Remember decisions for code** | "new coding workspace web for this repo" · "link this repo to web" |
-| **Share with your team** | "new team workspace acme-team in <shared folder>" · "atlas tell the team the kickoff moved" |
-| **Move to another AI tool** | "atlas port my setup to Codex" · "atlas import my memory" |
-| **Share skills between tools** | "atlas register my skills" · "atlas migrate pdf-report to Codex" · "atlas install pdf-report" |
-| **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" |
-
-After each action your AI suggests one sensible next step.
-
 ## Switch AI tools
 
 Leaving one AI tool for another, or using several? Atlas carries your setup across in two places:
@@ -459,6 +430,37 @@ Leaving one AI tool for another, or using several? Atlas carries your setup acro
 | Hooks | Only where the new tool has hooks; otherwise they become a written rule |
 
 > **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste.
+
+## Commands
+
+Talk to your AI, and start with "atlas" when you want to be sure it uses Atlas. Say **"atlas help"** any time for the list. Prefer a terminal? Every phrase has a command.
+
+```text
+Monday, in Claude Code
+  you    atlas remember we chose option B for Acme pricing
+  atlas  saved to workspaces/acme/memory.md
+
+Wednesday, in Codex
+  you    what did we decide on Acme pricing?
+  atlas  [decision] Chose option B for pricing. [[Acme]] (2026-12-21)
+```
+
+| To | Say | Or type |
+|---|---|---|
+| **Get started** | "set up atlas" · "set up atlas for this repo" · "add Self" · "fill in my profile" | `atlas create --root <dir>` · `atlas create self` · `atlas admin init` |
+| **Remember** | "atlas remember we chose option B" · "remember I like short answers" | `atlas add memory.md --text "<line>"` |
+| **Find** | "what do we know about pricing?" · "atlas find option B" · "atlas related Acme" | `atlas search <text>` (`--tag`, `--category`, `--past`, `--history`, `--backlinks`, `--related`) |
+| **Read** | "what does atlas know about me?" | `atlas fetch [<file>]` (no file: what an AI reads at session start) |
+| **Save an output** | "atlas save this" (a report or plan becomes a page; a PDF, deck or link gets a line pointing to it) | `atlas create <file>.md` (`--template project`, `area`, `person`) · `atlas update <file>` (old version kept) |
+| **Keep a client or project apart** | "new workspace acme" · "fill acme from my Acme folder" | `atlas create acme` · `atlas create <folder>/` |
+| **Remember decisions for code** | "new coding workspace web for this repo" · "link this repo to web" | `atlas create web --coding --repo <dir>` · `atlas admin repo <dir> --ws web` |
+| **Share with your team** | "new team workspace acme-team in <shared folder>" · "atlas tell the team the kickoff moved" | `atlas create acme-team --type team --path <dir>` · `atlas admin pair` |
+| **Move to another AI tool** | "atlas port my setup to Codex" · "atlas import my memory" | `atlas ai discover` · `atlas ai migrate <item> --to <tool>` |
+| **Share skills between tools** | "atlas register my skills" · "atlas install pdf-report" | `atlas ai register` · `atlas ai list` · `atlas ai install <item> --tool <tool>` |
+| **Put away** | "delete this note" · "archive the acme project" | `atlas delete <file>` (to the archive) · `atlas archive <folder>` |
+| **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
+
+After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [guide](docs/GUIDE.md#7-everyday-use-from-the-terminal) and [the full list](skills/atlas/references/commands.md).
 
 ## How it works
 
@@ -509,27 +511,6 @@ More: [guide, section 10](docs/GUIDE.md#10-obsidian-optional-and-worth-it).
 Install Atlas there (steps 1 and 2), then say "set up atlas" and give it the folder you already have. Atlas uses your memory as it is and only builds this computer's search index. Run dreaming on one computer only.
 
 </details>
-
-## Commands
-
-| Command | What it does |
-|---|---|
-| `atlas create --root <dir>` | First-time setup |
-| `atlas create <name>` | Create a workspace (`--coding --repo <dir>` for code, `--type team --path <shared folder>` for a team; add `--root <dir>` the first time, with no Self) |
-| `atlas create self` | Add Self to memory that has none |
-| `atlas create <folder>/` | Create a folder |
-| `atlas create <file>.md` | Create a file (`--template project`, `area`, `person`, `memory`) |
-| `atlas fetch [<file>]` | Read a file. With no file: what an AI reads at the start of a session |
-| `atlas add <file>` | Append to a file |
-| `atlas update <file>` | Replace a file, the old version is kept |
-| `atlas delete <file>` | Move a file to the archive |
-| `atlas search <text>` | Search (`--tag`, `--category`, `--past`, `--history`, `--backlinks`, `--related`) |
-| `atlas archive <folder>` | Move a finished folder to the archive |
-| `atlas mcp` | Run the MCP server |
-| `atlas ai ...` | AI Toolkit: `discover`, `register`, `list`, `migrate`, `install` |
-| `atlas admin ...` | Upkeep: `status`, `init`, `pair`, `repo`, `hook`, `ledger`, `index`, `dream`, `undo`, `scan`, `move-skills` |
-
-Content comes from `--text` or standard input. `--ws <name>` picks a workspace. Upkeep commands (`atlas admin ...`) are in the [guide](docs/GUIDE.md#7-everyday-use-from-the-terminal). The full list is in [skills/atlas/references/commands.md](skills/atlas/references/commands.md).
 
 ## Where your data lives
 
