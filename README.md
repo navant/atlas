@@ -61,7 +61,7 @@ Three steps, about five minutes. Each ends with a check.
 
 #### 1. Install the CLI
 
-Open a terminal and paste one line. It needs Python 3.10 or newer, and no git.
+Open a terminal and paste one line. It installs the latest release from PyPI. It needs Python 3.10 or newer, and no git.
 
 ```bash
 # macOS or Linux
@@ -97,7 +97,7 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 | uv already | `uv tool install atlas-context` |
 | [pipx](https://pipx.pypa.io/) | `pipx install atlas-context` |
 | Only pip | `python3 -m pip install --user atlas-context` |
-| Want unreleased changes from `main` | `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` (or `uv tool install` the same URL) |
+| Want unreleased changes from `main` | Add `--main` to the installer (piped: `python3 - --main`), or `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
 | A clone of this repo | Run any command as `python3 skills/atlas/scripts/atlas.py <command>` |
 
 On macOS the built-in `python3` is 3.9, and on a Mac without developer tools it asks to install them: cancel, and use the uv line or get Python from python.org (or `brew install python`).

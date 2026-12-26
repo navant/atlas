@@ -62,13 +62,13 @@ You need Python 3.10 or newer. Atlas uses only the Python standard library.
 **As a command in your terminal.** Use the installer, or the package tool you already have. None of them needs git:
 
 ```
-curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 -   # installer, needs Python 3.10+
+curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 -   # installer, latest release, needs Python 3.10+
 uv tool install atlas-context                                                           # uv, from PyPI
 pipx install atlas-context                                                              # pipx, from PyPI
 python3 -m pip install --user atlas-context                                             # plain pip
 ```
 
-The package on PyPI is `atlas-context`; the command is `atlas`. For unreleased changes from `main`, install `https://github.com/navant/atlas/archive/refs/heads/main.zip` instead of `atlas-context`.
+The package on PyPI is `atlas-context`; the command is `atlas`. For unreleased changes from `main`, add `--main` to the installer (`python3 - --main`), or install `https://github.com/navant/atlas/archive/refs/heads/main.zip` instead of `atlas-context`.
 
 This gives you the `atlas` command. If your shell cannot find it, run `uv tool update-shell` or `pipx ensurepath`. Desktop apps and schedulers often start with a short `PATH`, so give them the full path that `command -v atlas` prints. It runs the same code as the plugin. To register Atlas in Claude Code, Cursor, VS Code, Windsurf, Codex or Gemini, follow the steps for your tool in the README. Without installing, you can run any command as `python3 skills/atlas/scripts/atlas.py <command>` (`python` on Windows).
 
