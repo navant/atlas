@@ -30,15 +30,6 @@ _JUNK = {".DS_Store", "Thumbs.db", "desktop.ini"}
 _LINK = re.compile(r"\[\[([^\]|#]+)(#[^\]|]*)?(\|([^\]]*))?\]\]")
 _TAG = re.compile(r"(?<![\w#/&])#([A-Za-z][\w-]*)")
 _PROTECT = re.compile(r"\[\[.*?\]\]|`[^`]*`|\S*://\S*|\(src: [^)]*\)|\[[^\]]*\]")
-# iCloud names a conflict copy "memory 2.md". Only the fixed files are treated that way: a note
-# called "Chapter 2.md" is a real note.
-_ICLOUD_COPY = re.compile(r"^(?P<base>memory|me|brief|AGENTS) \d+\.md$", re.I)
-_CALENDAR = set("jan feb mar apr may jun jul aug sep sept oct nov dec january february march april june july "
-                "august september october november december mon tue wed thu fri sat sun monday tuesday "
-                "wednesday thursday friday saturday sunday today tomorrow yesterday daily weekly monthly "
-                "yearly".split())
-_DATE_LIKE = re.compile(r"^[\d\s./-]+$")
-_LEAD = re.compile(r"^[\s>*_+\-]*(\[[ xX]\]\s*)?[*_\s]*")
 _BAD_NAME = re.compile(r"[^\w .-]+")
 
 
@@ -97,6 +88,19 @@ class _Unit:
         self.counts: Counter = Counter()
         self.notes: list[str] = []
         self.target = config.Target(name, type_, self.base)
+        atlas = config.read_atlas(config.get_root())
+        self.scope = atlas.get("dream_scope") or "memory"
+        self.memory_files = set(atlas.get("limits") or LIMITS)
+
+    def owns(self, p: Path) -> bool:
+        """True when the dream may change this file. By default that is only Atlas's own memory
+        files at the top of the level (memory.md, me.md, brief.md): other notes in the folder are
+        the user's. dream_scope "all" in atlas.json opens every Markdown file to the dream."""
+        return self.scope == "all" or (p.parent == self.base and p.name in self.memory_files)
+
+    def edits(self):
+        """Files the dream may change. Every file is still read for link targets."""
+        return (p for p in self.md_files() if self.owns(p))
 
     def md_files(self, include_archive: bool = False):
         for p in scan._md_files(self.base):
@@ -104,8 +108,6 @@ class _Unit:
             if not include_archive and rel.parts[0] == "Archive":
                 continue
             if rel.parts[0] == "AI-Toolkit":  # copies of other tools' setup, kept byte for byte
-                continue
-            if any(part.lower() == "templates" for part in rel.parts[:-1]):  # note templates: slots repeat on purpose
                 continue
             yield p
 
@@ -151,18 +153,10 @@ def _is_bullet(ln: str) -> bool:
     return ln.startswith("- ")
 
 
-def _is_memory_line(ln: str) -> bool:
-    """A memory line, `- [category] text`. Empty bullets, task boxes and template slots like
-    `- **This Year:**` repeat on purpose in notes, so they are never duplicates."""
-    parsed = files.parse_line(ln)
-    return bool(parsed and parsed.category and parsed.category.strip() and parsed.category.strip().lower() != "x"
-                and parsed.text.strip())
-
-
 # ---------------------------------------------------------------- step 4: clean
 
 def _dedupe(u: _Unit) -> None:
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -174,7 +168,7 @@ def _dedupe(u: _Unit) -> None:
         keep, dropped = [], []
         fm = files.fm_end(lines)
         for i, ln in enumerate(lines):
-            if i >= fm and _is_memory_line(ln) and "[sensitive]" not in ln:
+            if i >= fm and _is_bullet(ln) and "[sensitive]" not in ln:
                 key = files.strip_src(ln)
                 if key in seen:
                     dropped.append(ln)
@@ -191,13 +185,13 @@ def _dedupe(u: _Unit) -> None:
 def _conflicts(u: _Unit) -> None:
     for p in list(u.md_files()):
         base = None
-        for rx in _CONFLICT + [_ICLOUD_COPY]:
+        for rx in _CONFLICT:
             m = rx.match(p.name)
             if m:
                 base = m.group("base")
                 break
         main = p.with_name(f"{base}.md") if base else None
-        if not main or not main.exists() or main == p:
+        if not main or not main.exists() or main == p or not u.owns(main):
             continue
         got, mgot = u.read(p), u.read(main)
         if not got or not mgot:
@@ -231,22 +225,10 @@ def _is_target(p: Path) -> bool:
     return p.name.lower() not in _NOT_TARGETS
 
 
-def _linkable(u: _Unit):
-    """Files that links may point to. Archive copies (old versions, deleted files, conflict copies)
-    and conflict copies still in place are not pages."""
-    for p in u.md_files(include_archive=True):
-        rel = p.relative_to(u.base).parts
-        if rel[0] == "Archive" and len(rel) > 2 and rel[1] in ("versions", "deleted", "conflicts"):
-            continue
-        if any(rx.match(p.name) for rx in _CONFLICT + [_ICLOUD_COPY]):
-            continue
-        yield p
-
-
 def _names(u: _Unit) -> dict[str, str]:
     """lowercase title or alias -> display title, for every linkable file in the unit."""
     out: dict[str, str] = {}
-    for p in _linkable(u):
+    for p in u.md_files(include_archive=True):
         if not _is_target(p):
             continue
         got = u.read(p)
@@ -268,7 +250,7 @@ def _stems(u: _Unit) -> dict[str, str]:
     title as the shown text, makes a link work in both and keeps the Obsidian graph connected.
     """
     by_stem: dict[str, list[Path]] = {}
-    for p in _linkable(u):
+    for p in u.md_files(include_archive=True):
         by_stem.setdefault(p.stem.lower(), []).append(p)
     out: dict[str, str] = {}
     for stem, paths in by_stem.items():
@@ -292,7 +274,7 @@ def _file_names(u: _Unit) -> set[str]:
 
 
 def _front_matter(u: _Unit) -> None:
-    for p in u.md_files():
+    for p in u.edits():
         if p.name in ("AGENTS.md", "CLAUDE.md", "history.md"):  # rules, pointer, Atlas's own log
             continue
         got = u.read(p)
@@ -314,58 +296,11 @@ def _front_matter(u: _Unit) -> None:
             u.counts["front_matter_added"] += 1
 
 
-_NAMED_TYPES = {"person", "project", "client", "area", "company", "org", "organisation", "organization", "me"}
-_LOOKS_NAMED = re.compile(r"^(?=.*[A-Z].*[A-Z]|.*\d)\S+$")   # OpenClaw, AltZero, NVDA, LLM, GPT4
-
-
-def _forms(u: _Unit) -> dict[str, set[str]]:
-    """Names that may become links, lowercase -> as written in a title or alias.
-
-    A one-word title is often an ordinary word ("Nature", "Cloud", "What"), so it links only when it
-    looks like a name (more than one capital, or a digit) or its page is a person, project, client or
-    area page. Names of several words always qualify.
-    """
-    out: dict[str, set[str]] = {}
-    for p in _linkable(u):
-        if not _is_target(p):
-            continue
-        got = u.read(p)
-        if not got:
-            continue
-        meta, _ = files.split_front_matter(got[0])
-        named = str(meta.get("type") or "").lower() in _NAMED_TYPES
-        al = meta.get("aliases") or []
-        for name in [str(meta.get("title") or p.stem)] + [str(a) for a in ([al] if isinstance(al, str) else al)]:
-            if " " in name.strip() or named or _LOOKS_NAMED.match(name):
-                out.setdefault(name.lower(), set()).add(name)
-    return out
-
-
-def _worth_linking(name: str, shown: str, before: str, forms: dict[str, set[str]]) -> bool:
-    """A plain mention becomes a link only when it surely means that page.
-
-    `name` is the matched title or alias, lowercased. The mention must be written exactly as a title
-    or alias ("Initiative one", not "initiative one"; add an alias for another spelling), so
-    everyday words ("this month", "everything else") stay plain. A one-word name must also be one
-    `_forms` allows and not open a sentence. Dates, numbers and calendar words are never linked.
-    """
-    if _DATE_LIKE.match(name) or name.lower() in _CALENDAR:
-        return False
-    if name not in forms or shown not in forms[name]:
-        return False
-    if " " in name.strip():
-        return True
-    lead = _LEAD.sub("", before, count=1)
-    return bool(lead.strip()) and not re.search(r"[.!?:]\s*$", lead)
-
-
 def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = None) -> None:
     cands = sorted((n for n in names if len(n) >= 3), key=len, reverse=True)
     if not cands:
         return
-    forms = _forms(u)
-    rx = re.compile(r"(?<![\w#/-])(?:" + "|".join(re.escape(n) for n in cands) + r")(?![\w-])", re.I)
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -374,9 +309,7 @@ def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = N
         text, nl = got
         lines = text.split("\n")
         meta, _ = files.split_front_matter(text)
-        al = meta.get("aliases") or []
-        own = {str(meta.get("title") or p.stem).lower(), p.stem.lower()}
-        own |= {str(a).lower() for a in ([al] if isinstance(al, str) else al)}
+        own = {str(meta.get("title") or p.stem).lower()}
         fm = files.fm_end(lines)
         section, changed = "", 0
         for i in range(fm, len(lines)):
@@ -386,35 +319,30 @@ def _add_links(u: _Unit, names: dict[str, str], stems: dict[str, str] | None = N
                 continue
             if not _is_bullet(ln) or section == "relations" or "[sensitive]" in ln:
                 continue
+            segs = _segments(ln)
             existing = set()
             for m in _LINK.finditer(ln):
                 existing.add(m.group(1).strip().lower())
                 if m.group(3):
                     existing.add(m.group(4).strip().lower())
             existing |= {k for k, s in (stems or {}).items() if s.lower() in existing}
-            out, done = [], 0
-            for seg, prot in _segments(ln):
-                if prot:
-                    out.append(seg)
-                    done += len(seg)
+            for name in cands:
+                if name in own or name in existing:
                     continue
-                pos, parts = 0, []
-                for m in rx.finditer(seg):
-                    name, shown = m.group(0).lower(), m.group(0)
-                    if name in own or name in existing or name not in names:
+                rx = re.compile(r"(?<![\w-])" + re.escape(name) + r"(?![\w-])", re.I)
+                for k, (seg, prot) in enumerate(segs):
+                    if prot:
                         continue
-                    if not _worth_linking(name, shown, ln[:done + m.start()], forms):
-                        continue
-                    title = names[name]
-                    target = (stems or {}).get(name) or title
-                    parts += [seg[pos:m.start()], f"[[{target}]]" if shown == target else f"[[{target}|{shown}]]"]
-                    pos = m.end()
-                    existing.add(name)
-                    changed += 1
-                parts.append(seg[pos:])
-                out.append("".join(parts))
-                done += len(seg)
-            lines[i] = "".join(out)
+                    m = rx.search(seg)
+                    if m:
+                        shown, title = m.group(0), names[name]
+                        target = (stems or {}).get(name) or title
+                        link = f"[[{target}]]" if shown == target else f"[[{target}|{shown}]]"
+                        segs[k:k + 1] = [(seg[:m.start()], False), (link, True), (seg[m.end():], False)]
+                        existing.add(name)
+                        changed += 1
+                        break
+            lines[i] = "".join(s for s, _ in segs)
         if changed:
             u.write(p, "\n".join(lines), nl)
             u.counts["links_added"] += changed
@@ -447,7 +375,7 @@ def _obsidian_links(u: _Unit, stems: dict[str, str], names: dict[str, str] | Non
         shown = m.group(4) if m.group(3) else name
         return f"[[{stem}{m.group(2) or ''}|{shown}]]"
 
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)
@@ -475,7 +403,7 @@ def _canon_tags(u: _Unit) -> None:
         return k[:-1] if len(k) > 3 and k.endswith("s") and not k.endswith("ss") else k
 
     seen: dict[str, Counter] = defaultdict(Counter)
-    paths = [p for p in u.md_files() if not _skip_prose(p)]
+    paths = [p for p in u.edits() if not _skip_prose(p)]
     for p in paths:
         got = u.read(p)
         if not got:
@@ -524,7 +452,7 @@ def _canon_tags(u: _Unit) -> None:
 
 def _cross_level(u: _Unit, allowed: set[str], elsewhere: set[str]) -> None:
     """Remove links whose target exists only in another level, archiving the old line."""
-    for p in u.md_files():
+    for p in u.edits():
         if _skip_prose(p):
             continue
         got = u.read(p)

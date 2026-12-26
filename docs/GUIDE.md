@@ -132,7 +132,8 @@ My Memory\
 ```
 
 - `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
-- `limits`: the most lines a file may hold before dreaming moves the overflow out.
+- `limits`: the most lines a file may hold before dreaming moves the overflow out. These are also the only files dreaming changes.
+- `dream_scope`: leave it out to keep dreaming to the files in `limits`. Set `"all"` to let it tidy every Markdown note.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
 
@@ -284,7 +285,7 @@ Obsidian draws a line for every `[[link]]`. Atlas makes sure the links are there
 
 - **Every memory line links its subject.** The skill writes each line with a `[[link]]` to the client, project, person or topic it is about: `- [decision] Kickoff moved to Monday. [[Acme]] [[WebRelaunch]] (src: mail:M12, 2026-12-20)`. A link needs no page; Obsidian shows it as a node anyway.
 - **Name pages after their title.** `atlas create Projects/WebRelaunch.md` gives a file `WebRelaunch.md` titled `WebRelaunch`, so `[[WebRelaunch]]` resolves in Atlas and in Obsidian.
-- **Dreaming repairs the rest every night.** It turns plain mentions of existing pages into links (only names written exactly as a title or alias, and one-word names only when they look like a name or belong to a person, project, client or area page, so everyday words like "Nature" or "this month" stay plain; add an alias for another spelling), and rewrites `[[Title]]` to `[[file-name|Title]]` wherever a page's title differs from its file name. Atlas resolves links by title, Obsidian by file name, so this form works in both. If a file name later repeats (two `plan.md` files), the link goes back to `[[Title]]`.
+- **Dreaming repairs the rest every night.** It turns plain mentions of existing pages into links, and rewrites `[[Title]]` to `[[file-name|Title]]` wherever a page's title differs from its file name. Atlas resolves links by title, Obsidian by file name, so this form works in both. If a file name later repeats (two `plan.md` files), the link goes back to `[[Title]]`.
 - **Links never cross workspaces.** A workspace links only inside itself (and to `[[me]]`). Dreaming removes links to another workspace and logs them, so the graph never connects a team workspace to anything personal.
 
 ## 11. Dreaming: keeping memory tidy
@@ -299,12 +300,14 @@ atlas admin dream --ws alpha   one workspace
 atlas admin dream --dry-run    report what would change, change nothing
 ```
 
+Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`). Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
+
 | Step | What it does |
 |---|---|
 | Lock | Stops two runs at once. A lock older than 3 hours is ignored. |
 | Index | Brings `atlas.db` up to date |
 | Scan | Reports any secrets found. Never changes or prints them. |
-| Clean | Removes exact duplicate memory lines and merges sync conflict copies (`memory (1).md`, iCloud's `memory 2.md`). Template slots, empty bullets and `templates` folders are left alone |
+| Clean | Removes exact duplicate lines and merges sync conflict copies (`memory (1).md`) |
 | Links and tags | Adds missing front matter, turns plain mentions of a known title into `[[links]]`, merges tag spellings (`#Budget`, `#budgets` to `#budget`), removes links that cross levels |
 | Overflow | When `memory.md` passes its limit, moves the biggest subject to its own file and leaves a pointer line |
 | Log | Writes a log to your local app data folder |
