@@ -180,13 +180,17 @@ Its `AGENTS.md` tells every AI: CodeGraph first for code questions, never store 
 
 ### Load a level at session start (opt in)
 
-Atlas adds no hooks on its own. If you want Claude Code to load Self, a workspace or a team at the start of every session, ask your AI for "the Atlas hook for <level>". It runs:
+A hook is a command Claude Code runs on its own. The Atlas hook runs when a session starts or resumes, and after `/clear` or a compact, and hands Claude one level's rules and memory (Self, a workspace or a team), so it starts already knowing them. It only reads: nothing goes over the network, nothing is written, it prints nothing when no level applies, and it never stops a session. Each session then starts with that level's text (its rules, `memory.md` of at most 150 lines, your profile and a short guide), so load the level you use most.
+
+Atlas adds no hooks on its own. Ask your AI for "the Atlas hook for <level>". It runs:
 
 ```
 atlas admin hook --show --ws web [--folder <dir>]
 ```
 
-That writes nothing. It shows the command the hook runs and where it would go: `<folder>/.claude/settings.local.json` for one folder, each linked repo for a coding workspace, otherwise `~/.claude/settings.json` for every session. Your AI adds it there only after you say yes. Remove the entry to turn it off.
+That writes nothing. It shows the command the hook runs and where it would go: `<folder>/.claude/settings.local.json` for one folder, each linked repo for a coding workspace, otherwise `~/.claude/settings.json` for every session. Your AI adds it there only after you say yes. Remove the entry (or say "remove the Atlas hook") to turn it off.
+
+Install the `atlas` command first (section 3). If it is not on your PATH, the hook points into the plugin's own folder, which can move when the plugin updates, and `--show` returns a `warning` saying so. Other tools have no Atlas hook yet: the rules in their instructions file (`atlas fetch` at session start) do the same job.
 
 ## 7. Everyday use from the terminal
 

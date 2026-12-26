@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Your spaces](#your-spaces) · [What you can say](#what-you-can-say) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
+[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [What you can say](#what-you-can-say) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -279,6 +279,8 @@ Already have Atlas memory (another computer, a synced folder)? Give it that fold
 
 **Check:** say **"atlas status"**. It names your memory folder and lists your spaces.
 
+Then see [Next steps](#next-steps).
+
 **Try it:** in one tool say **"atlas remember we chose option B"** (in a repo or with your workspace named). Open a different tool, or a new chat, and ask **"what did we decide?"** It answers with what you just saved.
 
 ### Way 2: Let your AI set it up
@@ -291,11 +293,110 @@ Install Atlas (https://github.com/navant/atlas) and set it up as the shared memo
 2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
 3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
 4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
-5. Add these rules to each tool's global instructions file (show me the change first): at the start of each session run `atlas fetch`; search Atlas before answering about my past work; save decisions with `atlas add`; never save passwords or keys.
+5. Go through the README's "Next steps" with me: add the rules (step 2) to each tool's instructions file, then offer the others. Show me each change first.
 Finish by listing what you connected, anything that failed, and which tools I need to restart.
 ```
 
 It installs, connects every tool it finds, and asks you only for the folder and which space to start with.
+
+## Next steps
+
+Atlas is set up. These six make it work well. Your AI offers the important ones after setup; you can also just say the words.
+
+| | Step | Why it matters | Say |
+|---|---|---|---|
+| 1 | 📝 **Fill your space** | Your AI knows who you are, or what a workspace is for | "fill in my profile" · "fill web from this repo" |
+| 2 | 📏 **Teach every tool the rules** | Without them, a tool may never load or save memory | "add the Atlas rules to my tools" |
+| 3 | 📥 **Capture what your AI already knows** | Brings over this tool's memory of you, duplicates skipped | "atlas import my memory" |
+| 4 | 🧰 **Register your skills and tools** | Skills, rules, commands and MCP servers saved once, ready for any tool | "atlas register my skills" |
+| 5 | 🌙 **Schedule dreaming** | A nightly tidy-up keeps memory small and linked, and can be undone | "set up routines" |
+| 6 | 🪝 **Load at session start** (Claude Code) | Your space is loaded every time, not only when the AI remembers | "add the Atlas hook for web" |
+
+<details>
+<summary>📏 <b>2. The rules</b></summary>
+
+Your AI shows these four lines and adds them to each tool's global instructions file (`~/.claude/CLAUDE.md`, `~/.codex/AGENTS.md`, `~/.gemini/GEMINI.md`, Cursor rules) only after you say yes, next to what is already there:
+
+```text
+- At the start of each session, run `atlas fetch` and follow the rules it returns.
+- Search Atlas before answering about my past work, clients or decisions.
+- When I decide something or say "remember", save it with `atlas add`, with a [[link]], source and date.
+- Never save passwords or keys.
+```
+
+</details>
+
+<details>
+<summary>📥 <b>3 and 4. Capture memory, register skills (AI Toolkit)</b></summary>
+
+**"atlas import my memory"**: your AI lists what this tool remembers about you, drops what Atlas already knows, asks about anything stale, and saves each line after a yes. Personal lines go to Self only.
+
+**"atlas register my skills"**: your AI finds the skills, rules, slash commands, hooks and MCP servers in your tools (`atlas ai discover`) and saves the ones you pick into your AI Toolkit, inside your memory folder. Keys and tokens are never copied. Later, in any tool, "atlas install <item>" writes it there after you say yes, and "atlas migrate <item> to <tool>" converts it. See [Switch AI tools](#switch-ai-tools).
+
+</details>
+
+<details>
+<summary>🌙 <b>5. Dreaming and other routines</b></summary>
+
+
+Say "set up routines": your AI offers these and schedules only what you pick. Atlas never schedules itself. Your AI, or you, add them to your computer's scheduler (Task Scheduler on Windows, `cron` or `launchd` on macOS, `cron` on Linux), with the full path to `atlas`:
+
+| Routine | How often | Command | What it does |
+|---|---|---|---|
+| Keep search fresh | Hourly | `atlas admin index` | Picks up files you added or edited by hand |
+| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, adds links and tags, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
+| Secret check | Weekly | `atlas admin scan` | Reports any key or password that got into a file by hand |
+
+```
+# macOS / Linux: crontab -e
+0 * * * *  /full/path/to/atlas admin index
+30 2 * * * /full/path/to/atlas admin dream
+0 9 * * 1  /full/path/to/atlas admin scan >> ~/atlas-scan.log 2>&1
+```
+
+Run `atlas admin dream --dry-run` once before you schedule dreaming. If no tidy-up has run for a week, your AI reminds you once. Several bots can share one workspace: the ledger (`atlas admin ledger`) makes sure no email or chat is read twice.
+
+</details>
+
+<details>
+<summary>🪝 <b>6. The session-start hook</b> (Claude Code)</summary>
+
+**What it is.** A hook is a command Claude Code runs on its own at a set moment. This one runs when a session starts or resumes, and after `/clear` or a compact, and hands Claude your space's rules and memory, so it starts already knowing them.
+
+**Is it safe?** It only reads your memory folder. It sends nothing over the network, writes nothing, prints nothing when no space applies, and never stops a session. Atlas never adds it by itself: you choose the space and the place, and your AI adds it only after you say yes.
+
+**What it costs.** Every session starts with that space's text: its rules, its `memory.md` (at most 150 lines) and your profile, plus a short Atlas guide. Pick the space you use most, not all of them.
+
+**Where it goes.** One place per hook:
+
+| Load | Goes in | Ask |
+|---|---|---|
+| A space in every session | `~/.claude/settings.json` | "add the Atlas hook for me" (Self) or "for acme" |
+| A space only in one folder | `<folder>/.claude/settings.local.json` | "add the Atlas hook for acme in ~/clients/acme" |
+| A coding workspace in its repos | each linked repo's `.claude/settings.local.json` | "add the Atlas hook for web" |
+
+**What gets added.** Your AI shows you this before adding it:
+
+```json
+{
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|resume|clear|compact",
+        "hooks": [{ "type": "command", "command": "\"/full/path/to/atlas\" admin hook --ws web", "timeout": 15 }]
+      }
+    ]
+  }
+}
+```
+
+See it yourself: `atlas admin hook --show --ws <space> [--folder <dir>]` (writes nothing). **To turn it off**, delete that entry, or say "remove the Atlas hook".
+
+**Plugin only?** Install the atlas command first (step 1). Without it the hook points into the plugin's own folder, which can move when the plugin updates, and `--show` warns you.
+
+**Other tools** have no Atlas hook yet. The rules in step 2 do the same job there, as long as the AI follows them.
+
+</details>
 
 ## Your spaces
 
@@ -311,7 +412,7 @@ Atlas has four kinds of space. Use any mix; none needs another.
 
 **Without Self.** Memory set up straight into a workspace, coding workspace or team has no `self/` folder at all. Search, status, tidy-up and the index work across your spaces as usual. A save, read or profile step aimed at Self is refused with a clear message, so name the space (`--ws <name>`), work inside a linked repo, or set `ATLAS_WORKSPACE=<name>` for a tool. Nothing is ever saved to a team unless you name it. Add Self any time with **"add Self"** (`atlas create self`).
 
-**Load a space at session start (optional).** In Claude Code, a hook can load a space every time a session starts, so the AI never forgets to. Atlas never adds a hook on its own. Your AI offers once, for the space you pick, for every session or only in one folder, and adds it only after you say yes. See what it would add: `atlas admin hook --show --ws <space> [--folder <dir>]`. Other tools: the rule in Way 2's prompt does the same job.
+**Load a space at session start (optional).** In Claude Code, a hook can load any space, Self, a workspace or a team, when a session starts. See [Next steps, step 6](#next-steps).
 
 ## What you can say
 
@@ -375,28 +476,6 @@ A session loads memory, searches it to answer, saves decisions, and a nightly ti
 </details>
 
 ## More
-
-<details>
-<summary>⏰ <b>Routines</b>: keep search fresh and memory tidy</summary>
-
-Say "set up routines": your AI offers these and schedules only what you pick. Atlas never schedules itself. Your AI, or you, add them to your computer's scheduler (Task Scheduler on Windows, `cron` or `launchd` on macOS, `cron` on Linux), with the full path to `atlas`:
-
-| Routine | How often | Command | What it does |
-|---|---|---|---|
-| Keep search fresh | Hourly | `atlas admin index` | Picks up files you added or edited by hand |
-| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, adds links and tags, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
-| Secret check | Weekly | `atlas admin scan` | Reports any key or password that got into a file by hand |
-
-```
-# macOS / Linux: crontab -e
-0 * * * *  /full/path/to/atlas admin index
-30 2 * * * /full/path/to/atlas admin dream
-0 9 * * 1  /full/path/to/atlas admin scan >> ~/atlas-scan.log 2>&1
-```
-
-Run `atlas admin dream --dry-run` once before you schedule dreaming. If no tidy-up has run for a week, your AI reminds you once. Several bots can share one workspace: the ledger (`atlas admin ledger`) makes sure no email or chat is read twice.
-
-</details>
 
 <details>
 <summary>🕸️ <b>Obsidian (optional)</b>: see your memory as a graph</summary>

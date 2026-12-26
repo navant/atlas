@@ -608,8 +608,15 @@ def hook_setup(ws: str | None = None, folder: str | None = None) -> dict:
     msg = (f"Runs: {cmd}\nOpt-in hook for {target.name} ({target.type}), written nowhere yet.{note} "
            f"Show it to the user and, only after a yes, merge it into {', '.join(where)} next to the hooks "
            "already there. Never replace the file. To turn it off later, remove that entry.")
-    return {"ok": True, "status": "shown", "name": target.name, "type": target.type, "scope": scope,
-            "hook": entry, "where": where, "message": msg}
+    r = {"ok": True, "status": "shown", "name": target.name, "type": target.type, "scope": scope,
+         "hook": entry, "where": where, "message": msg, "stable": bool(shutil.which("atlas"))}
+    if not r["stable"]:
+        r["warning"] = ("The atlas command is not on PATH, so this hook would run Atlas from where this copy "
+                        "lives (for the Claude Code plugin, its cache folder). That path can change when the "
+                        "plugin is updated or reinstalled, and the hook would then fail at every session start. "
+                        "Install the atlas command first (README, step 1), then show the hook again.")
+        r["message"] = r["warning"] + "\n" + msg
+    return r
 
 
 def link_repo(path: str | None = None, *, ws: str | None = None, remove: bool = False) -> dict:

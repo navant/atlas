@@ -1350,3 +1350,15 @@ def test_status_reports_upkeep_and_nudges_dream_then_hook(root, fake_home, atlas
     (fake_home / ".claude/settings.json").write_text(json.dumps(memory.hook_entry("self")))
     r = memory.status()
     assert r["upkeep"]["hook_files"] and "admin hook --show" not in r["next"]
+
+
+def test_hook_setup_warns_when_atlas_is_not_on_path(root, fake_home, monkeypatch):
+    memory.setup(root, ["alpha"])
+    monkeypatch.setattr(memory.shutil, "which", lambda name: None)
+    r = memory.hook_setup("alpha")
+    assert r["stable"] is False and "not on PATH" in r["warning"] and r["message"].startswith(r["warning"])
+    assert "atlas.py" in r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    monkeypatch.setattr(memory.shutil, "which", lambda name: "/opt/bin/atlas")
+    r = memory.hook_setup("alpha")
+    assert r["stable"] is True and "warning" not in r
+    assert r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"].startswith('"/opt/bin/atlas" admin hook')
