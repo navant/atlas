@@ -110,6 +110,13 @@ Atlas is published to PyPI as `atlas-context` (command `atlas`). Releases belong
 - **Bump in the change.** A pull request that changes anything that ships (`skills/`, `.claude-plugin/`, `.mcp.json`, `pyproject.toml`, `README.md`, `LICENSE`) bumps the version at least one PATCH above what is on `main`, so `claude plugin update` and `pip` see a new version. Skipped numbers are fine.
 - **A published version is final.** PyPI never accepts the same version twice, even after a delete. Never reuse a version, and never move or delete a `v*` tag. A bad release is fixed by a new PATCH (and yanked on PyPI by the owner).
 - **Only the owner releases.** After the change is on `main`, the owner pushes tag `vX.Y.Z` matching `__version__`. The `release` workflow checks the tag, runs the tests, builds into `pkg/` and waits for the owner's approval in the `pypi` environment before it uploads (Trusted Publishing, no token). AI agents never push tags, never run or approve the release, and never upload to PyPI.
+- **Tell the owner what to release.** In every PR that changes what ships, say in the description which version it brings and that a release follows the merge. Once such a PR is merged, give the owner, in one message:
+  1. `git switch main && git pull`
+  2. `git tag -a vX.Y.Z -m "atlas-context X.Y.Z"` and `git push origin vX.Y.Z` (the version now on `main`)
+  3. Approve the `pypi` deployment in the `release` run (link it: `https://github.com/navant/atlas/actions/workflows/release.yml`).
+  4. Update locally: `uv tool install --reinstall --refresh "atlas-context==X.Y.Z"` (pin the version: the PyPI index can lag a few minutes), then `claude plugin marketplace update atlas` and `claude plugin update atlas@atlas`.
+  Then check the run and PyPI (`https://pypi.org/pypi/atlas-context/X.Y.Z/json`) and report. Never run steps 2 or 3 yourself.
+- **Two channels, one version.** The terminal command comes from PyPI (`atlas-context`) and changes only when the owner releases. The Claude Code plugin (`atlas@atlas`) comes from this repo's `main` through the marketplace, so it changes as soon as a PR merges. The bump keeps both on the same number.
 - **`main` is protected.** Every change goes through a pull request with passing CI and the owner's review (`.github/CODEOWNERS`). Never push to `main`, force-push, or change repository settings, rulesets or the `pypi` environment.
 
 ## Open items (from spec section 14)
