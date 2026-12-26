@@ -113,13 +113,19 @@ def _make_self(root: Path, w: _Writer) -> None:
     w.file(s / "me.md", _template("me.md"))
 
 
-def setup(root: Path, workspaces: list[str] | None = None) -> dict:
+def setup(root: Path, workspaces: list[str] | None = None, make_self: bool = True) -> dict:
+    """First-time setup, or this computer joining memory that already exists.
+
+    Self is optional. It is made for new memory unless make_self is False (setup straight into
+    a coding or team workspace), and never added to existing memory that has none.
+    """
     root = Path(root).resolve()
     existing_memory = config.atlas_path(root).exists()
     root.mkdir(parents=True, exist_ok=True)
     w = _Writer(root)
     _seed(root, w)
-    _make_self(root, w)
+    if config.has_self(root) or (make_self and not existing_memory):
+        _make_self(root, w)
     cfg = config.read_config()
     cfg["root"] = str(root)
     config.write_config(cfg)
@@ -133,7 +139,7 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     index.reindex(conn, root)
     conn.close()
     result = {
-        "ok": True, "existing": existing_memory,
+        "ok": True, "existing": existing_memory, "self": config.has_self(root),
         "root": str(root), "db": str(config.local_dir() / "atlas.db"),
         "created": w.created, "skipped": w.skipped,
     }
@@ -151,8 +157,40 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
                                    f"then set up routines: {routines}.")
 
 
+def add_self() -> dict:
+    """Add Self to memory that was set up without it. Safe to repeat."""
+    root = config.get_root()
+    had = config.has_self(root)
+    w = _Writer(root)
+    _make_self(root, w)
+    conn = index.connect()
+    index.reindex(conn, root)
+    conn.close()
+    r = {"ok": True, "status": "exists" if had else "created", "path": str(config.self_dir(root)),
+         "created": w.created,
+         "message": f"Self is already set up at {config.self_dir(root)}." if had
+         else f"Added Self at {config.self_dir(root)}. Every workspace can now read your profile (me.md)."}
+    return r if had else files.with_next(r, "fill your profile from what your AI tools already know: atlas admin init.")
+
+
+def check_repos(repos: list[str] | None) -> list[str]:
+    """Code folders a coding workspace covers, as absolute paths. Each must exist."""
+    out: list[str] = []
+    for r in repos or []:
+        r = (r or "").strip()
+        if not r:
+            continue
+        p = Path(r).expanduser().resolve()
+        if not p.is_dir():
+            raise AtlasError("bad_path", f"'{r}' is not a folder on this computer.")
+        if p.as_posix() not in out:
+            out.append(p.as_posix())
+    return out
+
+
 def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: Path | None,
-                      members: list[str] | None, w: _Writer, folders: list[str] | None = None) -> Path:
+                      members: list[str] | None, w: _Writer, folders: list[str] | None = None,
+                      coding: bool = False, repos: list[str] | None = None) -> Path:
     if not NAME_RE.fullmatch(name or "") or name in RESERVED_NAMES:
         raise AtlasError("bad_name", f"Bad workspace name '{name}'. Use lowercase letters, digits and hyphens. 'self' and 'me' are reserved.")
     if type_ not in ("personal", "team"):
@@ -166,41 +204,56 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
         # a team folder is shared, so its settings travel with it in its own workspace.json
         team_cfg = {"name": name, "type": "team",
                     "members": [{"id": m} for m in (members or [])], "dream_runner": "", "sensitive_words": []}
+        if coding:
+            team_cfg["kind"] = "coding"
         w.file(d / "workspace.json", json.dumps(team_cfg, indent=2) + "\n")
         settings = {}
     else:
         settings = {"reads_self": ["me.md"], "sensitive_words": []}
-    _make_level(root, d, w, name, name.capitalize(), "workspace_AGENTS.md", folders)
+    if coding:
+        # repo paths belong to this computer, so they stay in atlas.json, never in a shared workspace.json
+        settings.update({"kind": "coding", "repos": list(repos or [])})
+    _make_level(root, d, w, name, name.capitalize(), "coding_AGENTS.md" if coding else "workspace_AGENTS.md", folders)
     items.append(config.Workspace(name, type_, d, bot, settings))
     config.save_workspaces(root, items)
     return d
 
 
 def create(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
-        members: list[str] | None = None, pair_with: str | None = None, folders: list[str] | None = None) -> dict:
+        members: list[str] | None = None, pair_with: str | None = None, folders: list[str] | None = None,
+        coding: bool = False, repos: list[str] | None = None) -> dict:
     root = config.get_root()
     w = _Writer(root)
     folders = check_folders(folders)
+    repos = check_repos(repos)
+    coding = coding or bool(repos)
     if pair_with:  # check before anything is made
         other = {x.name: x for x in config.load_workspaces(root)}.get(pair_with)
         want = "personal" if type == "team" else "team"
         if not other or other.type != want:
             raise AtlasError("bad_pair", f"--pair needs an existing {want} workspace, not '{pair_with}'.")
     joined = type == "team" and path is not None and (Path(path) / "workspace.json").exists()
-    d = _create_workspace(root, name, type, bot, path, members, w, folders)
+    d = _create_workspace(root, name, type, bot, path, members, w, folders, coding, repos)
     if pair_with:
         pair(*((pair_with, name) if type == "team" else (name, pair_with)))
     conn = index.connect()
     index.reindex(conn, root)
     conn.close()
     msg = (f"Joined team workspace '{name}' at {d}. Its files were left as they are." if joined
-           else f"Added {type} workspace '{name}' at {d}.")
+           else f"Added {type}{' coding' if coding else ''} workspace '{name}' at {d}.")
+    if coding:
+        msg += f" Linked code: {', '.join(repos)}." if repos else " No code linked yet."
     if pair_with:
         msg += f" Paired with '{pair_with}'."
     r = {"ok": True, "status": "joined" if joined else "created", "message": msg,
          "name": name, "path": str(d), "created": w.created}
-    if type == "team" and not pair_with:
+    if type == "team" and not pair_with and any(x.type == "personal" for x in config.load_workspaces(root)):
         return files.with_next(r, f"link it to your personal workspace: atlas admin pair <personal> {name}.")
+    if coding and not repos:
+        return files.with_next(r, f"link the code it covers: atlas admin repo <folder> --ws {name}.")
+    if coding:
+        return files.with_next(r, f"load it on its own at session start in that code (opt in): "
+                                  f"atlas admin hook --show --ws {name}.")
     return files.with_next(r, f"fill it from notes you already have: atlas admin init --ws {name} --from <folder>.")
 
 
@@ -213,6 +266,33 @@ def _memory_lines(base: Path) -> int:
     return len(files.bullet_lines(p)) if p.exists() else 0
 
 
+def _last_dream() -> str | None:
+    """Date of the newest dreaming run on this computer (its log name), or None."""
+    logs = sorted((config.local_dir() / "logs").glob("dream-*.log"))
+    return logs[-1].stem[len("dream-"):] if logs else None
+
+
+def _hook_files() -> list[str]:
+    """Claude Code settings files on this computer that already run the Atlas hook (read only)."""
+    found = []
+    for p in (Path.home() / ".claude" / "settings.json", Path.cwd() / ".claude" / "settings.json",
+              Path.cwd() / ".claude" / "settings.local.json"):
+        try:
+            if p.is_file() and "admin hook" in p.read_text(encoding="utf-8", errors="replace"):
+                found.append(p.as_posix())
+        except OSError:
+            pass
+    return sorted(set(found))
+
+
+def _days_since(day: str | None) -> int | None:
+    import datetime as dt
+    try:
+        return (dt.date.fromisoformat(files.today()) - dt.date.fromisoformat(day)).days if day else None
+    except ValueError:
+        return None
+
+
 def status() -> dict:
     root = config.get_root()
     conn = index.connect()
@@ -222,7 +302,9 @@ def status() -> dict:
     conn.close()
     dbpath = config.local_dir() / "atlas.db"
     s = config.self_dir(root)
-    self_info = {"memory_lines": _memory_lines(s), "missing": _missing(s, SELF_FIXED)}
+    has_self = config.has_self(root)
+    self_info = {"set_up": has_self, "memory_lines": _memory_lines(s) if has_self else 0,
+                 "missing": _missing(s, SELF_FIXED) if has_self else []}
     wss = []
     for ws in config.load_workspaces(root):
         if not ws.path.exists():
@@ -233,24 +315,38 @@ def status() -> dict:
                         "memory_lines": _memory_lines(ws.path), "missing": _missing(ws.path, WS_FIXED)})
         if ws.type == "personal" and ws.settings.get("team"):
             wss[-1]["team"] = ws.settings["team"]
+        if config.is_coding(ws):
+            wss[-1]["kind"] = "coding"
+            wss[-1]["repos"] = list(ws.settings.get("repos") or [])
     out = [f"Root: {root}", f"Index: {nfiles} files, {nlines} lines ({dbpath})",
-           f"self: {self_info['memory_lines']} memory lines"
-           + (f", missing: {', '.join(self_info['missing'])}" if self_info["missing"] else "")]
+           (f"self: {self_info['memory_lines']} memory lines"
+            + (f", missing: {', '.join(self_info['missing'])}" if self_info["missing"] else "")) if has_self
+           else "self: not set up (optional). Add it with: atlas create self"]
     for x in wss:
-        out.append(f"{x['name']} ({x['type']}): {x['memory_lines']} memory lines"
+        out.append(f"{x['name']} ({x['type']}{', coding' if x.get('kind') else ''}): {x['memory_lines']} memory lines"
                    + (f", team: {x['team']}" if x.get("team") else "")
                    + (f", missing: {', '.join(x['missing'])}" if x["missing"] else ""))
     problems = [f"{name}: still has Skills/. Run: atlas admin move-skills"
                 for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
                 if (d / "Skills").is_dir()]
     out += problems
-    r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems,
+    last, hooks = _last_dream(), _hook_files()
+    age = _days_since(last)
+    out.append(f"Last tidy-up here: {last or 'never'}. Session-start hook: {', '.join(hooks) or 'none'}.")
+    upkeep = {"last_dream": last, "dream_days": age, "dream_due": age is None or age > 7, "hook_files": hooks}
+    r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems, "upkeep": upkeep,
          "folders": config.read_atlas(root).get("folders") or [],
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
     fix = problems[0].split("Run: ", 1)[1] if problems and "Run: " in problems[0] else None
-    return files.with_next(r, f"fix the first problem: {fix}." if fix
-                           else "preview a tidy-up: atlas admin dream --dry-run.")
+    if fix:
+        return files.with_next(r, f"fix the first problem: {fix}.")
+    if upkeep["dream_due"]:
+        return files.with_next(r, "memory has not been tidied here in over a week: preview with atlas admin dream "
+                                  "--dry-run, then schedule it nightly (set up routines).")
+    if not hooks:
+        return files.with_next(r, "load memory on its own at session start (opt in): atlas admin hook --show.")
+    return files.with_next(r, "preview a tidy-up: atlas admin dream --dry-run.")
 
 
 # ---------------------------------------------------------------- memory writes
@@ -278,7 +374,7 @@ def _history_file(target: config.Target) -> Path:
 
 def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
     root = config.get_root()
-    target = config.resolve_target(root, ws)
+    target = config.need_self(root, config.resolve_target(root, ws))
     rows = list(reversed(files.history_read(_history_file(target))))[: max(limit, 0)]
     lines = [f"{(r['started'] + ' to ') if r['started'] else ''}{r['ended']} | {r['file']} | {r['text']}"
              + (f" | {r['reason']}" if r["reason"] else "") for r in rows]
@@ -287,7 +383,7 @@ def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
 
 def archive(path: str, *, ws: str | None = None) -> dict:
     root = config.get_root()
-    target = config.resolve_target(root, ws)
+    target = config.need_self(root, config.resolve_target(root, ws))
     base = target.dir.resolve()
     arch = base / "Archive"
     try:
@@ -389,14 +485,21 @@ def load(ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
     self_d = config.self_dir(root)
+    has_self = config.has_self(root)
+    if not has_self and target.type == "self":
+        names = [w.name for w in config.load_workspaces(root)]
+        return files.with_next({"ok": True, "level": "self", "self": False, "workspaces": names,
+                                "message": "This memory has no Self. Workspaces: " + (", ".join(names) or "none") + "."},
+                               "load one: atlas fetch --ws <name>" + (f" (for example {names[0]})" if names else "")
+                               + ", or add Self with: atlas create self.")
     warnings: list[str] = []
-    agents = [{"level": "self", "path": str(self_d / "AGENTS.md"),
-               "text": _read_or_warn(self_d / "AGENTS.md", warnings)}]
+    agents = ([{"level": "self", "path": str(self_d / "AGENTS.md"),
+                "text": _read_or_warn(self_d / "AGENTS.md", warnings)}] if has_self else [])
     if target.type != "self":
         agents.append({"level": target.name, "path": str(target.dir / "AGENTS.md"),
                        "text": _read_or_warn(target.dir / "AGENTS.md", warnings)})
     me = None
-    if _reads_me(target):
+    if has_self and _reads_me(target):
         me = {"path": str(self_d / "me.md"), "text": _read_or_warn(self_d / "me.md", warnings)}
     memory = {"path": str(target.dir / "memory.md"), "text": _read_or_warn(target.dir / "memory.md", warnings)}
     for a in agents:
@@ -404,7 +507,7 @@ def load(ws: str | None = None) -> dict:
     if me:
         me["text"] = _without_sensitive(me["text"])
     memory["text"] = _without_sensitive(memory["text"])
-    skills = {s["name"]: s for s in _skills(self_d, "self")}
+    skills = {s["name"]: s for s in _skills(self_d, "self")} if has_self else {}
     if target.type != "self":
         skills.update({s["name"]: s for s in _skills(target.dir, target.name)})
     skills = sorted(skills.values(), key=lambda s: s["name"])
@@ -413,11 +516,14 @@ def load(ws: str | None = None) -> dict:
     parts = [f"=== {a['level']} AGENTS.md ===\n{a['text'].rstrip()}" for a in agents]
     if team:
         parts.append(f"=== Team workspace ===\n{team} (write there only when the user asks for the team)")
+    coding = coding_info(root, target)
+    if coding:
+        parts.append("=== Coding workspace ===\n" + coding["text"])
     if me:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
-    counts = _toolkit_counts(self_d, *([target.dir] if target.type != "self" else []))
+    counts = _toolkit_counts(*([self_d] if has_self else []), *([target.dir] if target.type != "self" else []))
     if any(counts.values()):
         parts.append("=== AI Toolkit ===\n" + ", ".join(f"{n} {k}" for k, n in counts.items())
                      + ". See: atlas ai list")
@@ -425,8 +531,153 @@ def load(ws: str | None = None) -> dict:
     parts.append("=== How to use Atlas ===\n" + mcp_server.guide())
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
-    return {"ok": True, "target": target.name, "team": team, "agents": agents, "me": me, "memory": memory,
-            "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
+    return {"ok": True, "target": target.name, "team": team, "coding": coding, "agents": agents, "me": me,
+            "memory": memory, "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
+
+
+# ---------------------------------------------------------------- coding workspaces
+
+def _workspace(root: Path, name: str) -> config.Workspace | None:
+    return next((w for w in config.load_workspaces(root) if w.name == name), None)
+
+
+def coding_info(root: Path, target: config.Target) -> dict | None:
+    """Linked repos and their CodeGraph index, for a coding workspace. None for any other level."""
+    ws = _workspace(root, target.name) if target.type != "self" else None
+    if not ws or not config.is_coding(ws):
+        return None
+    has_cli = shutil.which("codegraph") is not None
+    repos = []
+    for r in ws.settings.get("repos") or []:
+        p = Path(r)
+        repos.append({"path": r, "exists": p.is_dir(), "codegraph": (p / ".codegraph").is_dir()})
+    lines = ["This workspace is for code. Keep decisions, conventions and gotchas here; "
+             "read the code itself through CodeGraph."]
+    for x in repos:
+        state = ("missing on this computer" if not x["exists"] else "CodeGraph indexed" if x["codegraph"]
+                 else "not indexed by CodeGraph (say so once; indexing is the user's decision)")
+        lines.append(f"- {x['path']}: {state}")
+    if not repos:
+        lines.append(f"- no code linked yet: atlas admin repo <folder> --ws {ws.name}")
+    lines.append("- Code questions: codegraph_explore (MCP) or `codegraph explore \"<question>\"` first, "
+                 "then grep and file reads." if has_cli else
+                 "- CodeGraph is not installed on this computer: use grep and file reads, and tell the user once.")
+    return {"name": ws.name, "repos": repos, "codegraph_installed": has_cli, "text": "\n".join(lines)}
+
+
+def _atlas_command() -> str:
+    """How a hook should call Atlas on this computer: `atlas` on PATH, else this Python and script."""
+    import sys
+    found = shutil.which("atlas")
+    if found:
+        return f'"{Path(found).as_posix()}"'
+    script = Path(__file__).resolve().parents[1] / "atlas.py"
+    return f'"{Path(sys.executable).as_posix()}" "{script.as_posix()}"'
+
+
+def hook_entry(ws: str) -> dict:
+    """The Claude Code SessionStart hook that loads one workspace. Atlas never installs it itself."""
+    return {"hooks": {"SessionStart": [{"matcher": "startup|resume|clear|compact", "hooks": [
+        {"type": "command", "command": f"{_atlas_command()} admin hook --ws {ws}", "timeout": 15}]}]}}
+
+
+def hook_setup(ws: str | None = None, folder: str | None = None) -> dict:
+    """The opt-in SessionStart hook for one level (Self, a workspace or a team). Writes nothing.
+
+    With a folder, it goes in that folder's .claude/settings.local.json (sessions opened there).
+    A coding workspace with no folder: each linked repo. Otherwise ~/.claude/settings.json (every session).
+    """
+    root = config.get_root()
+    target = config.need_self(root, config.resolve_target(root, ws or "self"))
+    entry = hook_entry(target.name)
+    cmd = entry["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    if folder:
+        d = Path(folder).expanduser().resolve()
+        if not d.is_dir():
+            raise AtlasError("bad_path", f"'{folder}' is not a folder on this computer.")
+        where, scope = [(d / ".claude" / "settings.local.json").as_posix()], "folder"
+    else:
+        ws_obj = _workspace(root, target.name) if target.type != "self" else None
+        repos = list(ws_obj.settings.get("repos") or []) if ws_obj and config.is_coding(ws_obj) else []
+        if repos:
+            where, scope = [(Path(x) / ".claude" / "settings.local.json").as_posix() for x in repos], "repos"
+        else:
+            where, scope = [(Path.home() / ".claude" / "settings.json").as_posix()], "user"
+    note = (" This loads it in every session on this computer." if scope == "user"
+            else " Only sessions opened in that folder load it.")
+    msg = (f"Runs: {cmd}\nOpt-in hook for {target.name} ({target.type}), written nowhere yet.{note} "
+           f"Show it to the user and, only after a yes, merge it into {', '.join(where)} next to the hooks "
+           "already there. Never replace the file. To turn it off later, remove that entry.")
+    r = {"ok": True, "status": "shown", "name": target.name, "type": target.type, "scope": scope,
+         "hook": entry, "where": where, "message": msg, "stable": bool(shutil.which("atlas"))}
+    if not r["stable"]:
+        r["warning"] = ("The atlas command is not on PATH, so this hook would run Atlas from where this copy "
+                        "lives (for the Claude Code plugin, its cache folder). That path can change when the "
+                        "plugin is updated or reinstalled, and the hook would then fail at every session start. "
+                        "Install the atlas command first (README, step 1), then show the hook again.")
+        r["message"] = r["warning"] + "\n" + msg
+    return r
+
+
+def link_repo(path: str | None = None, *, ws: str | None = None, remove: bool = False) -> dict:
+    """Link a code folder to a workspace and make it a coding workspace. No path: list linked code."""
+    root = config.get_root()
+    if not ws:
+        raise AtlasError("bad_arguments", "Name the workspace: --ws <name>.")
+    items = config.load_workspaces(root)
+    ws_obj = next((w for w in items if w.name == ws), None)
+    if not ws_obj:
+        known = ", ".join(w.name for w in items) or "none"
+        raise AtlasError("workspace_not_found", f"Unknown workspace '{ws}'. Known: {known}")
+    repos = list(ws_obj.settings.get("repos") or [])
+    if not path:
+        msg = (f"{ws} is a coding workspace. Linked code: {', '.join(repos) or 'none'}." if config.is_coding(ws_obj)
+               else f"{ws} is not a coding workspace. Link code with: atlas admin repo <folder> --ws {ws}.")
+        return {"ok": True, "status": "listed", "name": ws, "coding": config.is_coding(ws_obj),
+                "repos": repos, "message": msg}
+    if remove:
+        p = Path(path).expanduser().resolve().as_posix()
+        if p not in repos:
+            raise AtlasError("not_linked", f"'{path}' is not linked to {ws}.")
+        repos.remove(p)
+        ws_obj.settings["repos"] = repos
+        config.save_workspaces(root, items)
+        return {"ok": True, "status": "unlinked", "name": ws, "repos": repos,
+                "message": f"Unlinked {p} from {ws}. It stays a coding workspace. If you added the Atlas hook to "
+                           f"{p}/.claude/settings.local.json, remove that entry there too."}
+    new = check_repos([path])[0]
+    became = not config.is_coding(ws_obj)
+    if new not in repos:
+        repos.append(new)
+    ws_obj.settings.update({"kind": "coding", "repos": repos})
+    config.save_workspaces(root, items)
+    msg = f"Linked {new} to {ws}."
+    if became:
+        msg += " It is now a coding workspace."
+        agents = ws_obj.path / "AGENTS.md"
+        rules = _template("coding_AGENTS.md").split("\n", 2)[2].lstrip("\n")
+        if agents.exists() and "This is a coding workspace" not in files.read_text(agents)[0]:
+            add("AGENTS.md", "\n## Coding\n\n" + rules, ws=ws)
+            msg += " Coding rules added to its AGENTS.md."
+    r = {"ok": True, "status": "linked", "name": ws, "repos": repos, "message": msg}
+    if not (Path(new) / ".codegraph").is_dir():
+        return files.with_next(r, f"index the code so bots can read it fast: codegraph init {new} (your call).")
+    return files.with_next(r, f"load {ws} on its own at session start in {new} (opt in): "
+                              f"atlas admin hook --show --ws {ws} --folder {new}.")
+
+
+def hook_context(cwd: str | None, ws: str | None = None) -> str:
+    """SessionStart hook body: the named level, else the coding workspace linked to cwd. Empty elsewhere."""
+    try:
+        root = config.get_root()
+        if not ws:
+            found = config.coding_workspace_for(root, cwd)
+            if not found:
+                return ""
+            ws = found.name
+        return load(ws)["message"]
+    except Exception:  # a hook must never break a session
+        return ""
 
 
 def _search_levels(root: Path, ws: str | None) -> list[str]:
@@ -488,7 +739,7 @@ def _resolve(target: config.Target, path: str, *, writing: bool) -> tuple[Path, 
 
 def _target(ws: str | None) -> tuple[Path, config.Target]:
     root = config.get_root()
-    return root, config.resolve_target(root, ws)
+    return root, config.need_self(root, config.resolve_target(root, ws))
 
 
 def _unique(dest: Path) -> Path:

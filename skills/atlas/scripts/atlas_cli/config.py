@@ -164,8 +164,52 @@ def settings_for(folder: Path | None, root: Path | None = None) -> dict:
     return {}
 
 
+def is_coding(w: Workspace) -> bool:
+    return w.settings.get("kind") == "coding"
+
+
+def coding_workspace_for(root: Path, folder: Path | str | None) -> Workspace | None:
+    """The coding workspace whose linked repo holds this folder (the deepest repo wins)."""
+    if not folder:
+        return None
+    try:
+        here = Path(folder).resolve()
+    except OSError:
+        return None
+    best, depth = None, -1
+    for w in load_workspaces(root):
+        if not is_coding(w):
+            continue
+        for repo in w.settings.get("repos") or []:
+            r = Path(repo).resolve()
+            if (here == r or r in here.parents) and len(r.parts) > depth:
+                best, depth = w, len(r.parts)
+    return best
+
+
+def has_self(root: Path) -> bool:
+    """Self is optional: memory set up straight into a coding or team workspace has none."""
+    return self_dir(root).is_dir()
+
+
+def need_self(root: Path, target: Target) -> Target:
+    """Refuse to read or write a file in Self when this memory has no Self."""
+    if target.type == "self" and not has_self(root):
+        names = ", ".join(w.name for w in load_workspaces(root)) or "none"
+        raise AtlasError("no_self", f"This memory has no Self. Name a workspace with --ws <name> (known: {names}), "
+                                    "or add Self with: atlas create self")
+    return target
+
+
 def resolve_target(root: Path, ws: str | None) -> Target:
     name = ws or os.environ.get("ATLAS_WORKSPACE") or None
+    if not name:
+        try:
+            coding = coding_workspace_for(root, Path.cwd())
+        except OSError:
+            coding = None
+        if coding:
+            return Target(coding.name, coding.type, coding.path)
     if not name or name == "self":
         return Target("self", "self", self_dir(root))
     items = load_workspaces(root)

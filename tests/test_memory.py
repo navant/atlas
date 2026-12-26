@@ -1216,3 +1216,149 @@ def test_cli_share_flag_and_admin_pair(paired, capsys):
     assert cli.main(["add", "memory.md", "--ws", "acme-team", "--text", "- [fact] Fee is $5k."]) == 1
     assert cli.main(["add", "memory.md", "--ws", "acme-team", "--share", "--text", "- [fact] Fee is $5k."]) == 0
     assert cli.main(["admin", "pair", "acme", "--clear"]) == 0
+
+
+# ======================================================================
+# coding workspaces, the opt-in hook, upkeep nudges
+# ======================================================================
+
+@pytest.fixture
+def fake_home(tmp_path, monkeypatch):
+    h = tmp_path / "home"
+    (h / ".claude").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(h))
+    monkeypatch.setenv("USERPROFILE", str(h))
+    monkeypatch.chdir(tmp_path)
+    return h
+
+
+@pytest.fixture
+def repo(tmp_path):
+    r = tmp_path / "code" / "web"
+    (r / "src").mkdir(parents=True)
+    return r
+
+
+def test_create_coding_workspace_links_repo_and_uses_coding_rules(root, repo, fake_home):
+    memory.setup(root)
+    r = memory.create("web", repos=[str(repo)])
+    assert "coding" in r["message"] and "admin hook --show" in r["next"]
+    w = {x.name: x for x in config.load_workspaces(root)}["web"]
+    assert w.settings["kind"] == "coding" and w.settings["repos"] == [repo.resolve().as_posix()]
+    agents = (root / "workspaces/web/AGENTS.md").read_text()
+    assert "CodeGraph" in agents and "Never run `codegraph init`" in agents
+
+
+def test_create_coding_refuses_missing_repo(root, tmp_path, fake_home):
+    memory.setup(root)
+    with pytest.raises(AtlasError) as e:
+        memory.create("web", coding=True, repos=[str(tmp_path / "nope")])
+    assert e.value.code == "bad_path"
+    assert "web" not in {x.name for x in config.load_workspaces(root)}
+
+
+def test_team_coding_keeps_repo_paths_out_of_shared_workspace_json(root, repo, tmp_path, fake_home):
+    memory.setup(root)
+    memory.create("web-team", type="team", path=tmp_path / "shared", repos=[str(repo)])
+    shared = json.loads((tmp_path / "shared/workspace.json").read_text())
+    assert shared["kind"] == "coding" and "repos" not in shared
+
+
+def test_linked_repo_is_the_default_workspace(root, repo, fake_home, monkeypatch):
+    memory.setup(root)
+    memory.create("web", repos=[str(repo)])
+    monkeypatch.chdir(repo / "src")
+    assert config.resolve_target(root, None).name == "web"
+    assert config.resolve_target(root, "self").name == "self"
+    monkeypatch.setenv("ATLAS_WORKSPACE", "self")
+    assert config.resolve_target(root, None).name == "self"
+
+
+def test_deepest_linked_repo_wins(root, repo, fake_home):
+    memory.setup(root)
+    memory.create("mono", repos=[str(repo.parent)])
+    memory.create("web", repos=[str(repo)])
+    assert config.coding_workspace_for(root, repo / "src").name == "web"
+    assert config.coding_workspace_for(root, repo.parent).name == "mono"
+    assert config.coding_workspace_for(root, repo.parent.parent) is None
+
+
+def test_fetch_adds_coding_part_with_codegraph_state(root, repo, fake_home):
+    memory.setup(root)
+    memory.create("web", repos=[str(repo)])
+    r = memory.load("web")
+    assert "=== Coding workspace ===" in r["message"]
+    assert r["coding"]["repos"][0]["codegraph"] is False
+    (repo / ".codegraph").mkdir()
+    assert "CodeGraph indexed" in memory.load("web")["message"]
+    assert memory.load(None)["coding"] is None  # Self is not a coding workspace
+
+
+def test_admin_repo_turns_existing_workspace_into_coding_once(root, repo, fake_home):
+    memory.setup(root, ["alpha"])
+    r = memory.link_repo(str(repo), ws="alpha")
+    assert r["status"] == "linked" and "now a coding workspace" in r["message"]
+    agents = root / "workspaces/alpha/AGENTS.md"
+    assert agents.read_text().count("This is a coding workspace") == 1
+    other = repo.parent / "api"
+    other.mkdir()
+    memory.link_repo(str(other), ws="alpha")
+    assert agents.read_text().count("This is a coding workspace") == 1
+    assert len(memory.link_repo(ws="alpha")["repos"]) == 2
+    r = memory.link_repo(str(other), ws="alpha", remove=True)
+    assert r["repos"] == [repo.resolve().as_posix()]
+    with pytest.raises(AtlasError):
+        memory.link_repo(str(other), ws="alpha", remove=True)
+
+
+def test_hook_setup_writes_nothing_and_picks_where(root, repo, fake_home, tmp_path):
+    memory.setup(root, ["alpha"])
+    memory.create("web", repos=[str(repo)])
+    before = sorted(p for p in tmp_path.rglob("*") if p.is_file())
+    r = memory.hook_setup()
+    assert r["name"] == "self" and r["scope"] == "user"
+    assert r["where"] == [(fake_home / ".claude/settings.json").as_posix()]
+    assert "admin hook --ws self" in r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    assert memory.hook_setup("web")["where"] == [(repo.resolve() / ".claude/settings.local.json").as_posix()]
+    r = memory.hook_setup("alpha", folder=str(repo))
+    assert r["scope"] == "folder" and "--ws alpha" in r["message"]
+    assert sorted(p for p in tmp_path.rglob("*") if p.is_file() and "atlas_home" not in p.parts) == \
+        [p for p in before if "atlas_home" not in p.parts]
+    with pytest.raises(AtlasError):
+        memory.hook_setup("nope")
+
+
+def test_hook_context_named_level_else_linked_repo_else_nothing(root, repo, fake_home, tmp_path):
+    memory.setup(root, ["alpha"])
+    memory.create("web", repos=[str(repo)])
+    assert "=== alpha AGENTS.md ===" in memory.hook_context(str(tmp_path), "alpha")
+    assert "=== Coding workspace ===" in memory.hook_context(str(repo / "src"))
+    assert memory.hook_context(str(tmp_path)) == ""
+    assert memory.hook_context(str(tmp_path), "nope") == ""
+
+
+def test_status_reports_upkeep_and_nudges_dream_then_hook(root, fake_home, atlas_env):
+    memory.setup(root)
+    r = memory.status()
+    assert r["upkeep"]["last_dream"] is None and r["upkeep"]["dream_due"] is True
+    assert "atlas admin dream --dry-run" in r["next"]
+    (atlas_env / "logs").mkdir(parents=True, exist_ok=True)
+    (atlas_env / "logs" / "dream-2026-12-20.log").write_text("ok\n")
+    r = memory.status()
+    assert r["upkeep"]["dream_days"] == 2 and r["upkeep"]["dream_due"] is False
+    assert "admin hook --show" in r["next"]
+    (fake_home / ".claude/settings.json").write_text(json.dumps(memory.hook_entry("self")))
+    r = memory.status()
+    assert r["upkeep"]["hook_files"] and "admin hook --show" not in r["next"]
+
+
+def test_hook_setup_warns_when_atlas_is_not_on_path(root, fake_home, monkeypatch):
+    memory.setup(root, ["alpha"])
+    monkeypatch.setattr(memory.shutil, "which", lambda name: None)
+    r = memory.hook_setup("alpha")
+    assert r["stable"] is False and "not on PATH" in r["warning"] and r["message"].startswith(r["warning"])
+    assert "atlas.py" in r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"]
+    monkeypatch.setattr(memory.shutil, "which", lambda name: "/opt/bin/atlas")
+    r = memory.hook_setup("alpha")
+    assert r["stable"] is True and "warning" not in r
+    assert r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"].startswith('"/opt/bin/atlas" admin hook')

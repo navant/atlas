@@ -57,7 +57,7 @@ Visibility only goes downward. Nothing from Self or a personal workspace is ever
 
 You need Python 3.10 or newer. Atlas uses only the Python standard library.
 
-**As a Claude plugin (recommended).** Add this repository as a plugin in Claude. The skill and the MCP server run the code from inside the plugin (`skills/atlas/scripts/atlas.py`), so there is nothing else to install. Then say "set up my context".
+**As a Claude plugin (recommended).** Add this repository as a plugin in Claude. The skill and the MCP server run the code from inside the plugin (`skills/atlas/scripts/atlas.py`), so there is nothing else to install. Then say "set up atlas".
 
 **As a command in your terminal.** Use the installer, or the package tool you already have. None of them needs git:
 
@@ -72,7 +72,7 @@ This gives you the `atlas` command. If your shell cannot find it, run `uv tool u
 
 ## 4. First run
 
-Through your AI: say "set up my context". It asks for one folder, nothing else, and sets everything up.
+Through your AI: say "set up atlas". It asks for one folder, nothing else, and sets everything up.
 
 From the terminal:
 
@@ -82,6 +82,15 @@ atlas create alpha --bot claude-code
 ```
 
 The first line creates your memory folder, Self, the settings file, the templates and the index. Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine. The second line creates a personal workspace called `alpha`.
+
+Only want a workspace, a coding workspace or a team, nothing about you? Set it up in one line. No `self/` folder is made and nothing personal is asked:
+
+```
+atlas create web --root "<your memory folder>" --coding --repo ~/code/web
+atlas create acme-team --root "<your memory folder>" --type team --path "<shared folder>"
+```
+
+Without Self, search, status, tidy-up and the index work as usual. A save or read aimed at Self is refused with a clear message: name the workspace (`--ws`), work inside a linked repo, or set `ATLAS_WORKSPACE`. `atlas create self` adds Self later.
 
 Two files hold the most useful context:
 
@@ -157,6 +166,31 @@ You rarely type commands. Talk to your AI and the Atlas skill does the rest.
 | "Undo last cleanup" | Lines removed by the last dreaming run are put back |
 
 At the end of a session the AI asks itself one question: did this session produce a decision, a correction or a preference worth keeping? If yes, it writes one line. If no, it writes nothing.
+
+### Coding workspaces
+
+A coding workspace keeps what the code cannot tell you: decisions and why, conventions, gotchas and owners. The code itself is read through [CodeGraph](https://github.com/colbymchenry/codegraph) when the repo has a `.codegraph/` folder.
+
+```
+atlas create web --coding --repo ~/code/web       a new one
+atlas admin repo ~/code/web --ws web              link code to an existing workspace
+```
+
+Its `AGENTS.md` tells every AI: CodeGraph first for code questions, never store code, never run `codegraph init` (indexing is your call). In linked code it is the default workspace, so "remember this" goes there. `atlas fetch` lists each repo and whether CodeGraph has indexed it.
+
+### Load a level at session start (opt in)
+
+A hook is a command Claude Code runs on its own. The Atlas hook runs when a session starts or resumes, and after `/clear` or a compact, and hands Claude one level's rules and memory (Self, a workspace or a team), so it starts already knowing them. It only reads: nothing goes over the network, nothing is written, it prints nothing when no level applies, and it never stops a session. Each session then starts with that level's text (its rules, `memory.md` of at most 150 lines, your profile and a short guide), so load the level you use most.
+
+Atlas adds no hooks on its own. Ask your AI for "the Atlas hook for <level>". It runs:
+
+```
+atlas admin hook --show --ws web [--folder <dir>]
+```
+
+That writes nothing. It shows the command the hook runs and where it would go: `<folder>/.claude/settings.local.json` for one folder, each linked repo for a coding workspace, otherwise `~/.claude/settings.json` for every session. Your AI adds it there only after you say yes. Remove the entry (or say "remove the Atlas hook") to turn it off.
+
+Install the `atlas` command first (section 3). If it is not on your PATH, the hook points into the plugin's own folder, which can move when the plugin updates, and `--show` returns a `warning` saying so. Other tools have no Atlas hook yet: the rules in their instructions file (`atlas fetch` at session start) do the same job.
 
 ## 7. Everyday use from the terminal
 
@@ -372,6 +406,7 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 | Command | Does |
 |---|---|
 | `atlas create --root <dir>` | First-time setup |
+| `atlas create <name> --root <dir> --coding --repo <dir>` | First-time setup straight into a coding workspace (`--type team --path <dir>` for a team) |
 | `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members a,b]` | Create or join a workspace |
 | `atlas create <path/>` | Create a folder |
 | `atlas create <path.md> [--template project\|area\|person\|memory] [--text ...]` | Create a file |

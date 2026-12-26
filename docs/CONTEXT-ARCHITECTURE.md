@@ -105,6 +105,8 @@ Visibility goes downward only. A workspace cannot read Self's `memory.md` or ano
 
 A workspace and a team workspace have the same layout. One setting, `type: personal` or `type: team`, is the only difference.
 
+Self is optional. Memory set up straight into a workspace, coding workspace or team (`atlas create <name> --root <dir>`) has no `self` folder. Search, status, the index and dreaming work across the other levels; a file read or write aimed at Self fails with `no_self`, and nothing falls back to a team. `atlas create self` adds Self later.
+
 ---
 
 ## 2. Folder structure
@@ -384,7 +386,12 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas admin status` | Workspaces, sizes, last dreaming run, flags |
 | `atlas admin ledger <ref>... [--record --by <bot>]` | Which connector items are new; `--record` marks them read |
 | `atlas admin pair <personal> <team>` | Links a personal workspace with its team workspace (`--clear` removes it) |
+| `atlas create <name> --coding [--repo <folder>]...` | A coding workspace: decisions and conventions in Atlas, code read through CodeGraph. Repo paths stay in `atlas.json` |
+| `atlas admin repo [<folder>] --ws <name> [--remove]` | Links a code folder to a workspace and makes it a coding workspace. No folder: lists linked code |
+| `atlas admin hook --show [--ws <name>] [--folder <dir>]` | Opt-in session-start hook for Self, a workspace or a team. Writes nothing: returns the entry and where it goes. Without `--show` it is the hook itself |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
+
+In code linked to a coding workspace, that workspace is the default (after `--ws` and `ATLAS_WORKSPACE`). Atlas never installs a hook: `atlas admin hook --show` returns one for the user to approve, per folder or for every session.
 
 ---
 
@@ -684,7 +691,7 @@ allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(
 | Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
 | Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as 21 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
+The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -736,7 +743,7 @@ The MCP server exposes the same operations as 21 tools: `atlas_fetch`, `atlas_cr
 | Dreaming: 7 steps, `--dry-run`, `undo` | Built |
 | Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
 | Pairing: `admin pair`, `create --pair` | Built |
-| Skill, MCP server (21 tools), plugin manifest and marketplace entry | Built |
+| Skill, MCP server (23 tools), plugin manifest and marketplace entry | Built |
 | Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
 ### 13.5 Not built yet
