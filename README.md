@@ -43,16 +43,17 @@ Two ways. Pick one.
 Works with any AI that can run commands on your computer: Claude Code, Codex, Gemini CLI, Cursor, Copilot agent. Paste this:
 
 ```text
-Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools.
-1. Read the README and follow "Way 2: Do it yourself". Ask me before installing anything other than uv and Atlas.
-2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
-3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
-4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
-5. Go through the README's "Next steps" with me: add the rules (step 2) to each tool's instructions file, then offer the others. Show me each change first.
+Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools. Read the README first.
+1. Install the atlas command as the README's "Way 2", step 1 says. Ask me before installing anything other than uv and Atlas. Check: atlas --version.
+2. List the AI tools installed on this computer and ask which to connect. Connect each one I pick as "Way 2", step 2 says (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up each config file first and keep my settings.
+3. Until I restart, use the atlas command, not Atlas MCP tools. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). If the folder already holds Atlas memory, use it as it is. Otherwise create the space as "Way 2", step 3 says. Check: atlas admin status.
+4. Fill that space as "First run" in https://raw.githubusercontent.com/navant/atlas/main/skills/atlas/SKILL.md says. Show me the drafts and save them only after I say yes.
+5. Go through the README's "Next steps" with me: add the rules to each connected tool's instructions file, then offer capture, skills, routines and the hook one at a time. Show me each change first.
+6. Check it works: ask me for one real thing to remember, save it with atlas add, then find it with atlas search.
 Finish by listing what you connected, anything that failed, and which tools I need to restart.
 ```
 
-It installs, connects every tool it finds, and asks you only for the folder and which space to start with. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
+It installs Atlas, connects the tools you pick, and asks you for the folder and which space to start with. Each change is shown to you first. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
 
 ### Way 2: Do it yourself
 
