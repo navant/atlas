@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
+[Install](#install) · [Add another AI](#add-another-ai) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
 
 </div>
 
@@ -30,13 +30,14 @@ Your AI tools do the work, with their own connectors and skills. Atlas is the la
 
 ## Install
 
-Two ways. Pick one.
+Two ways. Pick one. Atlas already set up in one AI? Skip to [Add another AI](#add-another-ai).
 
 | You use | Your way |
 |---|---|
 | A coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent) | **Way 1.** Paste one prompt and your agent does it all. |
 | Claude Desktop, Cowork or another chat app | **Way 2.** One install line, then a copy-paste config. No other terminal work. |
 | Claude Code, step by step | **Way 2**, from step 2: the plugin brings the CLI too. |
+| Atlas already set up, now adding another AI | **[Add another AI](#add-another-ai).** A short prompt. |
 
 ## Way 1: Let your AI set it up
 
@@ -312,6 +313,26 @@ Already have Atlas memory (another computer, a synced folder)? Give it that fold
 Then see [Next steps](#next-steps).
 
 **Try it:** in one tool say **"atlas remember we chose option B"** (in a repo or with your workspace named). Open a different tool, or a new chat, and ask **"what did we decide?"** It answers with what you just saved.
+
+## Add another AI
+
+Atlas is already set up for one AI and you want another to use the same memory. Nothing new to install and no new space: the other AI only needs to connect.
+
+**An AI that can run commands** (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent): open it and paste this.
+
+```text
+Atlas (https://github.com/navant/atlas) is already installed on this computer and holds my shared memory. Connect yourself to it. Read the README first.
+1. Check that atlas --version and atlas admin status work. If either fails, stop and tell me.
+2. Connect yourself as the README's "Way 2", step 2 says for this tool (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up the config file first and keep my settings.
+3. Ask me which space this tool should start in (Self, or a workspace that atlas admin status lists). Set ATLAS_WORKSPACE only if I pick a workspace.
+4. Add the Atlas rules from the README's "Next steps" to your instructions file. Show me the change first.
+5. Until I restart, use the atlas command, not Atlas MCP tools. Run atlas fetch, then find one thing I saved before with atlas search, to show it works.
+Finish by telling me what you changed and whether I need to restart.
+```
+
+**A desktop or chat app** (Claude Desktop, Cowork, Claude.ai): do [Way 2, step 2](#2-add-atlas-to-your-ai-tool) for it, then restart it. Ask "what do you know about me from atlas?" to check.
+
+Your memory is already there: the new AI sees everything you saved from the first one. To bring its own rules and skills over too, see [Switch AI tools](#switch-ai-tools).
 
 ## Next steps
 
