@@ -303,3 +303,37 @@ def test_admin_hook_never_fails_before_setup(monkeypatch, capsys):
     monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
     assert cli.main(["admin", "hook", "--ws", "self"]) == 0
     assert capsys.readouterr().out.strip() == ""
+
+
+def _run(home, *args, cwd=REPO):
+    env = {**os.environ, "ATLAS_HOME": str(home), "ATLAS_TODAY": "2026-12-26", "PYTHONIOENCODING": "utf-8"}
+    env.pop("ATLAS_WORKSPACE", None)
+    p = subprocess.run([sys.executable, str(REPO / "skills" / "atlas" / "scripts" / "atlas.py"), *args, "--json"],
+                       cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8")
+    assert p.returncode == 0, p.stdout + p.stderr
+    return json.loads(p.stdout)
+
+
+def test_first_setup_straight_into_a_coding_workspace(tmp_path):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    r = _run(tmp_path / "home", "create", "web", "--root", str(tmp_path / "mem"), "--coding", "--repo", str(repo))
+    assert r["workspace"]["status"] == "created" and "coding" in r["message"]
+    assert "atlas admin hook --show --ws web" in r["next"] and "init" not in r["next"]
+    assert "This is a coding workspace" in (tmp_path / "mem" / "workspaces" / "web" / "AGENTS.md").read_text(encoding="utf-8")
+    # Self is an empty skeleton, nothing personal filled.
+    assert (tmp_path / "mem" / "self" / "me.md").exists()
+    # A remember from inside the repo lands in the coding workspace.
+    _run(tmp_path / "home", "add", "memory.md", "--text", "- [decision] Use SQLite", cwd=repo)
+    assert "Use SQLite" in (tmp_path / "mem" / "workspaces" / "web" / "memory.md").read_text(encoding="utf-8")
+    # Running it again on the same folder changes nothing.
+    again = _run(tmp_path / "home", "create", "web", "--root", str(tmp_path / "mem"), "--coding", "--repo", str(repo))
+    assert again["existing"] is True and "workspace" not in again
+
+
+def test_first_setup_straight_into_a_team_needs_no_personal_workspace(tmp_path):
+    r = _run(tmp_path / "home", "create", "acme-team", "--root", str(tmp_path / "mem"),
+             "--type", "team", "--path", str(tmp_path / "shared"))
+    assert r["workspace"]["status"] == "created"
+    assert (tmp_path / "shared" / "workspace.json").exists()
+    assert "pair" not in r["next"]

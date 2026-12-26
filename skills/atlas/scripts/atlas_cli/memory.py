@@ -225,7 +225,7 @@ def create(name: str, type: str = "personal", bot: str | None = None, path: Path
         msg += f" Paired with '{pair_with}'."
     r = {"ok": True, "status": "joined" if joined else "created", "message": msg,
          "name": name, "path": str(d), "created": w.created}
-    if type == "team" and not pair_with:
+    if type == "team" and not pair_with and any(x.type == "personal" for x in config.load_workspaces(root)):
         return files.with_next(r, f"link it to your personal workspace: atlas admin pair <personal> {name}.")
     if coding and not repos:
         return files.with_next(r, f"link the code it covers: atlas admin repo <folder> --ws {name}.")

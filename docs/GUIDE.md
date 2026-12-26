@@ -57,7 +57,7 @@ Visibility only goes downward. Nothing from Self or a personal workspace is ever
 
 You need Python 3.10 or newer. Atlas uses only the Python standard library.
 
-**As a Claude plugin (recommended).** Add this repository as a plugin in Claude. The skill and the MCP server run the code from inside the plugin (`skills/atlas/scripts/atlas.py`), so there is nothing else to install. Then say "set up my context".
+**As a Claude plugin (recommended).** Add this repository as a plugin in Claude. The skill and the MCP server run the code from inside the plugin (`skills/atlas/scripts/atlas.py`), so there is nothing else to install. Then say "set up atlas".
 
 **As a command in your terminal.** Use the installer, or the package tool you already have. None of them needs git:
 
@@ -72,7 +72,7 @@ This gives you the `atlas` command. If your shell cannot find it, run `uv tool u
 
 ## 4. First run
 
-Through your AI: say "set up my context". It asks for one folder, nothing else, and sets everything up.
+Through your AI: say "set up atlas". It asks for one folder, nothing else, and sets everything up.
 
 From the terminal:
 
@@ -82,6 +82,13 @@ atlas create alpha --bot claude-code
 ```
 
 The first line creates your memory folder, Self, the settings file, the templates and the index. Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine. The second line creates a personal workspace called `alpha`.
+
+Only want a coding workspace or a team, nothing about you? Set it up in one line. Self is made but stays empty, and nothing personal is asked:
+
+```
+atlas create web --root "<your memory folder>" --coding --repo ~/code/web
+atlas create acme-team --root "<your memory folder>" --type team --path "<shared folder>"
+```
 
 Two files hold the most useful context:
 
@@ -393,6 +400,7 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 | Command | Does |
 |---|---|
 | `atlas create --root <dir>` | First-time setup |
+| `atlas create <name> --root <dir> --coding --repo <dir>` | First-time setup straight into a coding workspace (`--type team --path <dir>` for a team) |
 | `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members a,b]` | Create or join a workspace |
 | `atlas create <path/>` | Create a folder |
 | `atlas create <path.md> [--template project\|area\|person\|memory] [--text ...]` | Create a file |

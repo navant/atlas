@@ -57,8 +57,18 @@ def _search(a) -> dict:
 def _create(a) -> dict:
     from pathlib import Path
     if a.root:
-        names = ([a.name] if a.name else []) + a.workspace
-        return memory.setup(Path(a.root), names)
+        if not a.name:
+            return memory.setup(Path(a.root), a.workspace)
+        # First-time setup straight into one workspace (coding or team too). Self stays an
+        # empty skeleton: nothing personal is asked for or filled.
+        r = memory.setup(Path(a.root), a.workspace)
+        if a.name in {w.name for w in config.load_workspaces(Path(r["root"]))}:
+            return r
+        made = _workspace_from_args(a)
+        r["workspace"] = made
+        r["message"] = r["message"].split("\nNext:")[0].rstrip() + " " + made["message"]
+        r["next"] = made.get("next")
+        return r
     target = (a.name or "").strip()
     if not target:
         raise AtlasError("bad_arguments", "Give a workspace name, a folder (ending in /), a file (.md), "
@@ -67,10 +77,15 @@ def _create(a) -> dict:
         return memory.create_folder(target, ws=a.ws)
     if target.lower().endswith(".md"):
         return memory.create_file(target, _content(a), ws=a.ws, template=a.template, share=a.share)
+    return _workspace_from_args(a)
+
+
+def _workspace_from_args(a) -> dict:
+    from pathlib import Path
     return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
-                        [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair,
-                        folders=[f for f in a.folders.split(",") if f.strip()] if a.folders else None,
-                        coding=a.coding, repos=a.repo)
+                         [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair,
+                         folders=[f for f in a.folders.split(",") if f.strip()] if a.folders else None,
+                         coding=a.coding, repos=a.repo)
 
 
 def _hook(a) -> dict:
