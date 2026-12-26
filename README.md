@@ -309,7 +309,7 @@ Atlas is set up. These six make it work well. Your AI offers the important ones 
 | 2 | 📏 **Teach every tool the rules** | Without them, a tool may never load or save memory | "add the Atlas rules to my tools" |
 | 3 | 📥 **Capture what your AI already knows** | Brings over this tool's memory of you, duplicates skipped | "atlas import my memory" |
 | 4 | 🧰 **Register your skills and tools** | Skills, rules, commands and MCP servers saved once, ready for any tool | "atlas register my skills" |
-| 5 | 🌙 **Schedule dreaming** | A nightly tidy-up keeps memory small and linked, and can be undone | "set up routines" |
+| 5 | 🌙 **Schedule dreaming** | A nightly tidy-up keeps memory small and tidy, and can be undone | "set up routines" |
 | 6 | 🪝 **Load at session start** (Claude Code) | Your space is loaded every time, not only when the AI remembers | "add the Atlas hook for web" |
 
 <details>
@@ -344,7 +344,7 @@ Say "set up routines": your AI offers these and schedules only what you pick. At
 | Routine | How often | Command | What it does |
 |---|---|---|---|
 | Keep search fresh | Hourly | `atlas admin index` | Picks up files you added or edited by hand |
-| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, adds links and tags, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
+| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, repairs links, merges tag spellings, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
 | Secret check | Weekly | `atlas admin scan` | Reports any key or password that got into a file by hand |
 
 ```
