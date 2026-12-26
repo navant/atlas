@@ -116,14 +116,24 @@ def test_front_matter_added(alpha):
     assert "aliases: []" in text
 
 
-def test_plain_mention_becomes_link(alpha):
+def test_plain_mentions_are_never_turned_into_links(alpha):
+    # links are written with the line; guessing them from page titles links ordinary words
     scope_all(alpha)
     (alpha / "talk.md").write_text(
         "---\ntitle: talk\ntype: note\ntags: []\naliases: []\n---\n- [fact] Talked about initiative one today.\n",
         encoding="utf-8")
     dream.dream(ws="alpha")
-    # the page titled "Initiative one" is brief.md: link by file name so Obsidian resolves it too
-    assert "[[brief|initiative one]]" in read(alpha / "talk.md")
+    assert "- [fact] Talked about initiative one today." in read(alpha / "talk.md")
+
+
+def test_archive_copies_are_not_link_targets(alpha):
+    _page(alpha, "Projects/plan.md", "plan")
+    _page(alpha, "Archive/versions/plan-2026-12-01.md", "plan")   # an old version keeps the title
+    mem = alpha / "memory.md"
+    mem.write_text(read(mem).replace("## Decisions\n", "## Decisions\n- [decision] Keep the [[plan]]. "
+                                     "(src: mail:M7, 2026-12-20)\n"), encoding="utf-8")
+    dream.dream(ws="alpha")
+    assert "Keep the [[plan]]." in read(mem)
 
 
 def _page(base, rel, title, body="", aliases="[]"):
@@ -171,7 +181,7 @@ def test_by_default_only_memory_files_change(alpha):
     copy = alpha / "Notes" / "weekly (1).md"
     copy.write_text("- Only in the copy.\n", encoding="utf-8")
     mem = alpha / "memory.md"
-    mem.write_text(read(mem).replace("## Decisions\n", "## Decisions\n- [decision] Ship WebRelaunch in May. "
+    mem.write_text(read(mem).replace("## Decisions\n", "## Decisions\n- [decision] Ship [[WebRelaunch]] in May. "
                                      "(src: mail:M9, 2026-12-20)\n"), encoding="utf-8")
     dream.dream(ws="alpha")
     assert read(note) == body                       # no front matter, no dedupe, no links

@@ -388,7 +388,7 @@ Atlas never schedules itself. Your AI, or you, add these to your computer's sche
 | Routine | How often | Command | What it does |
 |---|---|---|---|
 | Keep search fresh | Hourly | `atlas admin index` | Picks up files you added or edited by hand |
-| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, adds links and tags, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
+| Tidy up (dreaming) | Nightly | `atlas admin dream` | Tidies Atlas's memory files: removes duplicates, merges sync conflict copies, repairs links, merges tag spellings, removes empty folders Atlas made. Your other notes are left alone. `atlas admin undo <date>` reverses a run |
 | Secret check | Weekly | `atlas admin scan` | Reports any key or password that got into a file by hand |
 
 ```
