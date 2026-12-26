@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Commands](#commands) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
+[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -414,6 +414,23 @@ Atlas has four kinds of space. Use any mix; none needs another.
 
 **Load a space at session start (optional).** In Claude Code, a hook can load any space, Self, a workspace or a team, when a session starts. See [Next steps, step 6](#next-steps).
 
+## Switch AI tools
+
+Leaving one AI tool for another, or using several? Atlas carries your setup across in two places:
+
+1. **In the tool you use now**, say **"atlas port my setup to <new tool>"**. Your AI lists everything it found, grouped by kind, and says what moves as is, what gets converted, and what cannot move. You pick; it saves your choices to Atlas and converts them for the new tool. Say **"atlas import my memory"** to bring along what this tool remembers about you.
+2. **In the new tool**, say **"atlas install <item>"** for each item. Your AI shows each file and where it goes, and writes it only after you say yes. Your memory needs no step: the new tool reads it at the start of every session.
+
+| Moves | Notes |
+|---|---|
+| Memory: facts, preferences, decisions | Through "atlas import my memory". Duplicates are skipped |
+| Rules and custom instructions | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Cursor rules, converted to the new tool's format |
+| Skills, slash commands, saved prompts, evals | Converted to the new tool's format |
+| MCP servers | Copied without keys and tokens: you fill those in again |
+| Hooks | Only where the new tool has hooks; otherwise they become a written rule |
+
+> **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste.
+
 ## Commands
 
 Talk to your AI, and start with "atlas" when you want to be sure it uses Atlas. Say **"atlas help"** any time for the list. Prefer a terminal? Every phrase has a command.
@@ -444,23 +461,6 @@ Wednesday, in Codex
 | **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
 
 After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [guide](docs/GUIDE.md#7-everyday-use-from-the-terminal) and [the full list](skills/atlas/references/commands.md).
-
-## Switch AI tools
-
-Leaving one AI tool for another, or using several? Atlas carries your setup across in two places:
-
-1. **In the tool you use now**, say **"atlas port my setup to <new tool>"**. Your AI lists everything it found, grouped by kind, and says what moves as is, what gets converted, and what cannot move. You pick; it saves your choices to Atlas and converts them for the new tool. Say **"atlas import my memory"** to bring along what this tool remembers about you.
-2. **In the new tool**, say **"atlas install <item>"** for each item. Your AI shows each file and where it goes, and writes it only after you say yes. Your memory needs no step: the new tool reads it at the start of every session.
-
-| Moves | Notes |
-|---|---|
-| Memory: facts, preferences, decisions | Through "atlas import my memory". Duplicates are skipped |
-| Rules and custom instructions | `CLAUDE.md`, `AGENTS.md`, `GEMINI.md`, Cursor rules, converted to the new tool's format |
-| Skills, slash commands, saved prompts, evals | Converted to the new tool's format |
-| MCP servers | Copied without keys and tokens: you fill those in again |
-| Hooks | Only where the new tool has hooks; otherwise they become a written rule |
-
-> **What does not move:** chat history, logins and keys, model and plan settings, and project files inside web apps (ChatGPT, Claude.ai, the Grok app). For a web app, your AI gives you the converted text to paste.
 
 ## How it works
 
