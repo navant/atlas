@@ -1,19 +1,44 @@
 [build-system]
-requires = ["setuptools>=61"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "atlas-context"
-version = "0.1.0"
+# The version lives in one place: skills/atlas/scripts/atlas_cli/__init__.py (see AGENTS.md, "Versions").
+dynamic = ["version"]
 description = "A context engine: shared long-term memory for AI tools, in plain Markdown with a local SQLite index."
+readme = "README.md"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = []
+keywords = ["ai", "memory", "context", "mcp", "markdown", "claude", "codex", "obsidian"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Utilities",
+]
+
+[project.urls]
+Homepage = "https://github.com/navant/atlas"
+Documentation = "https://github.com/navant/atlas/blob/main/docs/GUIDE.md"
+Issues = "https://github.com/navant/atlas/issues"
 
 [project.optional-dependencies]
 dev = ["pytest"]
 
 [project.scripts]
 atlas = "atlas_cli.cli:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "atlas_cli.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["skills/atlas/scripts"]

@@ -101,6 +101,17 @@ Do not start a phase before the previous one passes its tests.
 - Never name an AI tool or model as author, co-author or contributor. No `Co-Authored-By:` trailers, no "Generated with" lines, and no AI tool named in commit messages, PR titles or PR descriptions.
 - Do not commit secrets, `atlas.db`, or anything from a local app data folder.
 
+## Versions and releases
+
+Atlas is published to PyPI as `atlas-context` (command `atlas`). Releases belong to the owner.
+
+- **One version.** `__version__` in `skills/atlas/scripts/atlas_cli/__init__.py` is the only place it is written. `pyproject.toml` reads it, and `.claude-plugin/plugin.json` must match it (`tests/test_skill.py` checks). Never write a version anywhere else.
+- **Format: PEP 440, `MAJOR.MINOR.PATCH`.** Below 1.0: PATCH for fixes and doc changes that ship, MINOR for new commands, flags or tools, a changed file format, or anything that breaks a user's setup. From 1.0, semantic versioning: breaking changes bump MAJOR. Pre-releases look like `0.3.0rc1`.
+- **Bump in the change.** A pull request that changes anything that ships (`skills/`, `.claude-plugin/`, `.mcp.json`, `pyproject.toml`, `README.md`, `LICENSE`) bumps the version at least one PATCH above what is on `main`, so `claude plugin update` and `pip` see a new version. Skipped numbers are fine.
+- **A published version is final.** PyPI never accepts the same version twice, even after a delete. Never reuse a version, and never move or delete a `v*` tag. A bad release is fixed by a new PATCH (and yanked on PyPI by the owner).
+- **Only the owner releases.** After the change is on `main`, the owner pushes tag `vX.Y.Z` matching `__version__`. The `release` workflow checks the tag, runs the tests, builds into `pkg/` and waits for the owner's approval in the `pypi` environment before it uploads (Trusted Publishing, no token). AI agents never push tags, never run or approve the release, and never upload to PyPI.
+- **`main` is protected.** Every change goes through a pull request with passing CI and the owner's review (`.github/CODEOWNERS`). Never push to `main`, force-push, or change repository settings, rulesets or the `pypi` environment.
+
 ## Open items (from spec section 14)
 
 - Confirm workspace bots read `self\me.md` (assumed yes, `me.md` only, via `reads_self`).
