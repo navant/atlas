@@ -171,6 +171,21 @@ def test_mcp_json_points_at_atlas_mcp():
                                           "args": ["${CLAUDE_PLUGIN_ROOT}/skills/atlas/scripts/atlas.py", "mcp"]}}}
 
 
+def test_version_is_written_in_one_place():
+    # pyproject.toml reads it from atlas_cli.__version__; a static copy would drift.
+    text = read(REPO / "pyproject.toml")
+    assert 'dynamic = ["version"]' in text and 'version = {attr = "atlas_cli.__version__"}' in text
+    assert not re.search(r'^version\s*=\s*"', text, flags=re.M)
+
+
+def test_release_workflow_checks_the_tag_and_waits_for_approval():
+    text = read(REPO / ".github" / "workflows" / "release.yml")
+    assert 'tags: ["v*"]' in text and "GITHUB_REF_NAME" in text and "atlas_cli.__version__" in text
+    assert "environment:" in text and "name: pypi" in text and "id-token: write" in text
+    assert "--outdir pkg/" in text and "packages-dir: pkg/" in text  # never upload dist/atlas.plugin
+    assert "password" not in text and "PYPI_API_TOKEN" not in text
+
+
 def test_plugin_version_matches_package_version():
     import json
     from atlas_cli import __version__

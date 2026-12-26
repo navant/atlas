@@ -8,11 +8,11 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](docs/GUIDE.md)
+[Install](#install) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
 
 </div>
 
-<img alt="Four layers. 1: your AI tools. 2: what they use, connectors, skills and other MCP tools. 3: Atlas, the context layer: the Atlas skill, then the atlas CLI and MCP server with its tools (fetch, search, add, update, create, AI toolkit, port, dream, undo, scan), then three memories: you, your work and interests, your team. 4: storage, a folder on your disk or synced drive, and a separate shared folder for the team." src="docs/images/layers.svg" width="100%">
+<img alt="Four layers. 1: your AI tools. 2: what they use, connectors, skills and other MCP tools. 3: Atlas, the context layer: the Atlas skill, then the atlas CLI and MCP server with its tools (fetch, search, add, update, create, AI toolkit, port, dream, undo, scan), then three memories: you, your work and interests, your team. 4: storage, a folder on your disk or synced drive, and a separate shared folder for the team." src="https://raw.githubusercontent.com/navant/atlas/main/docs/images/layers.svg" width="100%">
 
 Your AI tools do the work, with their own connectors and skills. Atlas is the layer under all of them that keeps the context. The **Atlas skill** tells your AI when to remember, search, save and port. The **atlas CLI and MCP server** does the work, the same way for every tool. Your memory has three parts: **you**, **your work and interests**, and **your team**. It sits in your own storage, and a team's memory sits in its own shared folder.
 
@@ -43,16 +43,17 @@ Two ways. Pick one.
 Works with any AI that can run commands on your computer: Claude Code, Codex, Gemini CLI, Cursor, Copilot agent. Paste this:
 
 ```text
-Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools.
-1. Read the README and follow "Way 2: Do it yourself". Ask me before installing anything other than uv and Atlas.
-2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
-3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
-4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
-5. Go through the README's "Next steps" with me: add the rules (step 2) to each tool's instructions file, then offer the others. Show me each change first.
+Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools. Read the README first.
+1. Install the atlas command as the README's "Way 2", step 1 says. Ask me before installing anything other than uv and Atlas. Check: atlas --version.
+2. List the AI tools installed on this computer and ask which to connect. Connect each one I pick as "Way 2", step 2 says (Claude Code: the plugin only; desktop apps: the full path from `command -v atlas`). Back up each config file first and keep my settings.
+3. Until I restart, use the atlas command, not Atlas MCP tools. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). If the folder already holds Atlas memory, use it as it is. Otherwise create the space as "Way 2", step 3 says. Check: atlas admin status.
+4. Fill that space as "First run" in https://raw.githubusercontent.com/navant/atlas/main/skills/atlas/SKILL.md says. Show me the drafts and save them only after I say yes.
+5. Go through the README's "Next steps" with me: add the rules to each connected tool's instructions file, then offer capture, skills, routines and the hook one at a time. Show me each change first.
+6. Check it works: ask me for one real thing to remember, save it with atlas add, then find it with atlas search.
 Finish by listing what you connected, anything that failed, and which tools I need to restart.
 ```
 
-It installs, connects every tool it finds, and asks you only for the folder and which space to start with. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
+It installs Atlas, connects the tools you pick, and asks you for the folder and which space to start with. Each change is shown to you first. Your AI can't run commands on your computer (Claude Desktop, Cowork, a chat app)? Use Way 2.
 
 ### Way 2: Do it yourself
 
@@ -71,6 +72,8 @@ curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | pyth
 # Windows (PowerShell)
 (Invoke-WebRequest -Uri https://raw.githubusercontent.com/navant/atlas/main/install.py -UseBasicParsing).Content | py -
 ```
+
+**Have uv or pipx?** `uv tool install atlas-context` or `pipx install atlas-context` installs it from [PyPI](https://pypi.org/p/atlas-context). The command is still `atlas`.
 
 **Check:** open a new terminal and run `atlas --version`. It prints a version number.
 
@@ -91,16 +94,17 @@ powershell -ExecutionPolicy ByPass -c "irm https://astral.sh/uv/install.ps1 | ie
 
 | You have | Run |
 |---|---|
-| uv already | `uv tool install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
-| [pipx](https://pipx.pypa.io/) | `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` |
-| Only pip | `python3 -m pip install --user https://github.com/navant/atlas/archive/refs/heads/main.zip` |
+| uv already | `uv tool install atlas-context` |
+| [pipx](https://pipx.pypa.io/) | `pipx install atlas-context` |
+| Only pip | `python3 -m pip install --user atlas-context` |
+| Want unreleased changes from `main` | `pipx install https://github.com/navant/atlas/archive/refs/heads/main.zip` (or `uv tool install` the same URL) |
 | A clone of this repo | Run any command as `python3 skills/atlas/scripts/atlas.py <command>` |
 
 On macOS the built-in `python3` is 3.9, and on a Mac without developer tools it asks to install them: cancel, and use the uv line or get Python from python.org (or `brew install python`).
 
 **`command not found`?** Run `export PATH="$HOME/.local/bin:$PATH"` for now, or `~/.local/bin/uv tool update-shell` and open a new terminal.
 
-**To update:** run the same install line again. With uv: `uv tool install --reinstall https://github.com/navant/atlas/archive/refs/heads/main.zip`. **To remove** what the installer added: `curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 - --uninstall` (your memory folder is not touched).
+**To update:** run the same install line again, or `uv tool upgrade atlas-context` / `pipx upgrade atlas-context`. Each release has a new version number. **To remove** what the installer added: `curl -LsSf https://raw.githubusercontent.com/navant/atlas/main/install.py | python3 - --uninstall` (your memory folder is not touched).
 
 </details>
 
@@ -120,11 +124,11 @@ Restart Claude Code. **Check:** `/mcp` lists Atlas.
 <details>
 <summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code: more options</b></summary>
 
-**Install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
+**Install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](https://github.com/navant/atlas/blob/main/dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
 
 **Python.** The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
 
-**Updating.** The version number does not change with every release, so `claude plugin update atlas@atlas` can say "already at the latest version". Reinstall instead: `claude plugin marketplace update atlas`, `claude plugin uninstall atlas@atlas`, `claude plugin install atlas@atlas`, then restart Claude Code.
+**Updating.** Each release has a new version number, so `claude plugin marketplace update atlas`, then `claude plugin update atlas@atlas`, then restart Claude Code. If it still says "already at the latest version" (installs from before 0.2.0), reinstall once: `claude plugin uninstall atlas@atlas`, `claude plugin install atlas@atlas`.
 
 **MCP server only:** `claude mcp add atlas --scope user atlas mcp`. **Skill only:** copy `skills/atlas` to `~/.claude/skills/atlas`.
 </details>
@@ -460,7 +464,7 @@ Wednesday, in Codex
 | **Put away** | "delete this note" · "archive the acme project" | `atlas delete <file>` (to the archive) · `atlas archive <folder>` |
 | **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
 
-After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [guide](docs/GUIDE.md#7-everyday-use-from-the-terminal) and [the full list](skills/atlas/references/commands.md).
+After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md#7-everyday-use-from-the-terminal) and [the full list](https://github.com/navant/atlas/blob/main/skills/atlas/references/commands.md).
 
 ## How it works
 
@@ -469,11 +473,11 @@ After each action your AI suggests one sensible next step. In a terminal, conten
 
 Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown folder and keeps a local search index.
 
-<img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="docs/images/architecture.svg" width="100%">
+<img alt="Your AI tools talk to Atlas on your machine over MCP. Atlas reads and writes your Markdown memory folder and keeps a local search index. Obsidian can open the same files." src="https://raw.githubusercontent.com/navant/atlas/main/docs/images/architecture.svg" width="100%">
 
 A session loads memory, searches it to answer, saves decisions, and a nightly tidy-up keeps it clean.
 
-<img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="docs/images/day.svg" width="100%">
+<img alt="Four steps: atlas fetch at session start, atlas search to answer, atlas add to remember a decision, atlas admin dream overnight." src="https://raw.githubusercontent.com/navant/atlas/main/docs/images/day.svg" width="100%">
 
 </details>
 
@@ -501,7 +505,7 @@ I want Atlas to use my existing Obsidian vault at "<vault folder>" as Self, and 
 9. Run `atlas admin index` and `atlas admin scan`, and report what scan found without changing any file.
 ```
 
-More: [guide, section 10](docs/GUIDE.md#10-obsidian-optional-and-worth-it).
+More: [guide, section 10](https://github.com/navant/atlas/blob/main/docs/GUIDE.md#10-obsidian-optional-and-worth-it).
 
 </details>
 
@@ -542,4 +546,4 @@ python -m venv .venv
 .venv/Scripts/python -m pytest
 ```
 
-On macOS and Linux use `.venv/bin/python`. Standard library only. Design: [docs/CONTEXT-ARCHITECTURE.md](docs/CONTEXT-ARCHITECTURE.md).
+On macOS and Linux use `.venv/bin/python`. Standard library only. Design: [docs/CONTEXT-ARCHITECTURE.md](https://github.com/navant/atlas/blob/main/docs/CONTEXT-ARCHITECTURE.md).
