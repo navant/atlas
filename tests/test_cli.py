@@ -6,7 +6,7 @@ import pytest
 import subprocess
 import sys
 
-from atlas_cli import __version__, mcp_server
+from atlas_cli import __version__, cli, mcp_server
 
 
 # ======================================================================
@@ -278,3 +278,28 @@ def test_fetch_carries_the_same_guide_for_tools_without_mcp_instructions(root):
     memory.setup(root)
     msg = memory.load()["message"]
     assert "=== How to use Atlas ===" in msg and "atlas_search" in msg
+
+
+def test_admin_hook_reads_stdin_and_prints_hook_json(root, tmp_path, monkeypatch, capsys):
+    import io
+    from atlas_cli import memory
+    memory.setup(root)
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    memory.create("web", repos=[str(repo)])
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps({"cwd": str(repo), "hook_event_name": "SessionStart"})))
+    assert cli.main(["admin", "hook"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["hookSpecificOutput"]["hookEventName"] == "SessionStart"
+    assert "=== Coding workspace ===" in out["hookSpecificOutput"]["additionalContext"]
+    monkeypatch.setattr("sys.stdin", io.StringIO("not json"))
+    monkeypatch.chdir(tmp_path)
+    assert cli.main(["admin", "hook"]) == 0
+    assert capsys.readouterr().out.strip() == ""
+
+
+def test_admin_hook_never_fails_before_setup(monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    assert cli.main(["admin", "hook", "--ws", "self"]) == 0
+    assert capsys.readouterr().out.strip() == ""

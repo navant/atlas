@@ -69,7 +69,26 @@ def _create(a) -> dict:
         return memory.create_file(target, _content(a), ws=a.ws, template=a.template, share=a.share)
     return memory.create(a.name, a.type, a.bot, Path(a.path) if a.path else None,
                         [m for m in a.members.split(",") if m] if a.members else None, pair_with=a.pair,
-                        folders=[f for f in a.folders.split(",") if f.strip()] if a.folders else None)
+                        folders=[f for f in a.folders.split(",") if f.strip()] if a.folders else None,
+                        coding=a.coding, repos=a.repo)
+
+
+def _hook(a) -> dict:
+    """SessionStart hook for Claude Code: read the event on stdin, answer with extra context.
+
+    Opt in only: `atlas admin hook --show --ws <name>` returns the entry for the user to add.
+    Prints nothing when no workspace applies. Never fails.
+    """
+    try:
+        event = json.loads(sys.stdin.read() or "{}") if sys.stdin is not None and not sys.stdin.isatty() else {}
+    except (OSError, ValueError):
+        event = {}
+    cwd = (event.get("cwd") if isinstance(event, dict) else None) or str(Path.cwd())
+    text = memory.hook_context(cwd, a.ws)
+    if not text:
+        return {"ok": True, "message": ""}
+    out = {"hookSpecificOutput": {"hookEventName": "SessionStart", "additionalContext": text}}
+    return {"ok": True, "message": json.dumps(out, ensure_ascii=False), "context": text}
 
 
 def _register_core(sub, common) -> None:
@@ -96,6 +115,10 @@ def _register_core(sub, common) -> None:
     s.add_argument("--members", help="comma-separated member ids (team)")
     s.add_argument("--pair", help="workspace: the personal workspace this team one goes with (or the team one for a personal)")
     s.add_argument("--folders", help="workspace: comma-separated folders to make now (none by default; folders appear when used)")
+    s.add_argument("--coding", action="store_true",
+                   help="workspace: a coding workspace (decisions and conventions here, code read through CodeGraph)")
+    s.add_argument("--repo", action="append", default=[],
+                   help="workspace: code folder this coding workspace covers (repeatable; implies --coding)")
     _share_opt(s)
     s.set_defaults(run=_create)
 
@@ -159,6 +182,22 @@ def _register_core_admin(admin, common) -> None:
     s.add_argument("team", nargs="?", help="team workspace name")
     s.add_argument("--clear", action="store_true", help="remove the pairing")
     s.set_defaults(run=lambda a: memory.pair(a.personal, a.team, clear=a.clear))
+
+    s = admin.add_parser("repo", parents=[common],
+                         help="link a code folder to a workspace, making it a coding workspace (no folder: list; --remove to unlink)")
+    s.add_argument("path", nargs="?", help="code folder, for example a git repo")
+    s.add_argument("--remove", action="store_true", help="unlink the folder")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.link_repo(a.path, ws=a.ws, remove=a.remove))
+
+    s = admin.add_parser("hook", parents=[common],
+                         help="opt-in session-start hook: --show gives the entry for a level to add (writes nothing); "
+                              "without --show it is the hook itself")
+    s.add_argument("--show", action="store_true", help="return the hook entry and where it goes, for the user to approve")
+    s.add_argument("--folder", help="with --show: only sessions opened in this folder (default: a coding "
+                                    "workspace's linked code, else every session)")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.hook_setup(a.ws, a.folder) if a.show else _hook(a))
 
     s = admin.add_parser("move-skills", parents=[common],
                          help="move old Skills/ folders into the AI Toolkit (shows the plan; --apply to move, --undo to move back)")

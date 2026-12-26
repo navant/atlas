@@ -164,8 +164,38 @@ def settings_for(folder: Path | None, root: Path | None = None) -> dict:
     return {}
 
 
+def is_coding(w: Workspace) -> bool:
+    return w.settings.get("kind") == "coding"
+
+
+def coding_workspace_for(root: Path, folder: Path | str | None) -> Workspace | None:
+    """The coding workspace whose linked repo holds this folder (the deepest repo wins)."""
+    if not folder:
+        return None
+    try:
+        here = Path(folder).resolve()
+    except OSError:
+        return None
+    best, depth = None, -1
+    for w in load_workspaces(root):
+        if not is_coding(w):
+            continue
+        for repo in w.settings.get("repos") or []:
+            r = Path(repo).resolve()
+            if (here == r or r in here.parents) and len(r.parts) > depth:
+                best, depth = w, len(r.parts)
+    return best
+
+
 def resolve_target(root: Path, ws: str | None) -> Target:
     name = ws or os.environ.get("ATLAS_WORKSPACE") or None
+    if not name:
+        try:
+            coding = coding_workspace_for(root, Path.cwd())
+        except OSError:
+            coding = None
+        if coding:
+            return Target(coding.name, coding.type, coding.path)
     if not name or name == "self":
         return Target("self", "self", self_dir(root))
     items = load_workspaces(root)

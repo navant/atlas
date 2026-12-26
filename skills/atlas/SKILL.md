@@ -64,21 +64,27 @@ Fill a new level. Run it right after `atlas create --root` (Self) and after `atl
    Use only what the sources say. Skip tool setup, file paths, install steps and coding rules for one repo. Never copy a `<secret>` line. Keep each file's front matter.
 3. Show all drafts in one block and ask: "Save these? Say yes, or tell me what to change." If `sources` is empty, ask instead, in one message, the few questions that fill the gaps (Self: role and organisation, main focus, how they like answers; workspace: purpose, people, rules), then draft from the answers and confirm the same way.
 4. Yes: `atlas update <file> --text "<whole new content>"` (add `--ws <name>` for a workspace). Changes: revise the draft and ask again. "Skip": leave the files as they are.
+5. Then offer the hook for this level once (see "Hook" below), with `--folder` for a coding workspace's repo or a client folder.
 
 Menu ("what Atlas can do"). Show it once after setup, and whenever the user says "atlas", "atlas help" or "what can atlas do":
 
 - Remember and find: "remember that ...", "what do we know about ...", "what is related to ...", "save this"
 - Workspaces and teams: "new workspace <name>", "fill <workspace> from <folder>", "tell the team ..."
 - AI Toolkit: "port my setup to <tool>", "register my skills", "install <item>", "migrate <item> to <tool>", "import my memory"
-- Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines"
+- Upkeep: "atlas status", "clean up", "undo last cleanup", "set up routines", "add the Atlas hook"
 
 Routines. Offer them once at the end of setup, and when the user says "set up routines": "Want me to schedule these? Search index hourly (`atlas admin index`), tidy-up nightly (`atlas admin dream`), secret check weekly (`atlas admin scan`)." Schedule only the ones the user picks, with the OS scheduler (cron or launchd on macOS and Linux, Task Scheduler on Windows) and the full path to `atlas` (`command -v atlas`). Show the exact entries before adding them. Before scheduling dream, run `atlas admin dream --dry-run` and summarise it. Atlas never schedules itself; if you cannot schedule on this machine, give the user the entries to add.
 
+Hook. Offer it once at the end of setup, after "Fill a new level", and when the user asks: "Want Atlas loaded on its own when a session starts? I can add a hook for <level>, for every session or only in <folder>." Run `atlas admin hook --show --ws <level> [--folder <dir>] --json`, show the `Runs:` line and the file in `where`, and merge `hook` into that file only after a yes, next to the hooks already there. Never add a hook unasked, and never one for a level the user did not name.
+
+Nudge. These keep Atlas working, so do not skip them. After the session-start fetch, read `upkeep` from `atlas admin status --json`: if `dream_due` is true, suggest a tidy-up and routines in one line; else if `hook_files` is empty, suggest the hook in one line. At most one nudge per session. If the user says no or "stop asking", record it once in Self `memory.md` (`- [preference] No Atlas hook, do not suggest it. (src: <tool>, <date>)`) and never suggest that one again.
+
 ## Session start
 
-1. Run `atlas fetch --ws <name> --json` with no path. Use the workspace name the user or the tool configuration gives you. With no name, Atlas uses `ATLAS_WORKSPACE`, else Self.
+1. Run `atlas fetch --ws <name> --json` with no path. Use the workspace name the user or the tool configuration gives you. With no name, Atlas uses `ATLAS_WORKSPACE`, else the coding workspace linked to the current folder, else Self. If a hook already loaded it, skip this step. A "Coding workspace" part means: code questions through CodeGraph first, and memory lines only for decisions, conventions and gotchas.
 2. Follow the `AGENTS.md` text it returns. Self rules apply everywhere. The workspace rules win if they conflict.
 3. Use `me.md` and `memory.md` from the same result as background. Open other files only when a question needs them.
+4. Give the one nudge (see "Nudge" in First run) if one is due.
 
 ## Flows
 
@@ -101,6 +107,8 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "Set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` |
 | "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run). No folders are made up front; add `--folders "Projects,Outputs"` only if the user asks for them |
 | "Fill in my profile" or "fill workspace alpha" | "Fill a new level" (First run) for Self, or with `--ws alpha` |
+| "New coding workspace for <repo>" | `atlas create web --coding --repo <repo folder>` (personal or `--type team`). Its `AGENTS.md` says: code through CodeGraph, Atlas for decisions and conventions. Existing workspace: `atlas admin repo <folder> --ws web`. In linked code it is the default workspace |
+| "Load <level> at session start" / "add the Atlas hook" | Opt in only. `atlas admin hook --show --ws <self, workspace or team> [--folder <dir>]`, show the `Runs:` line and where it goes, and merge it into that settings file only after a yes, next to the hooks there. Never add a hook unasked |
 | "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids> --pair <personal>` (`--pair` when it goes with a personal workspace). Run the same command on each member's machine: the first creates it, the others join it. |
 | "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |
 | "Remember that we chose option B" | `atlas add memory.md --text "- [decision] Chose option B. #topic [[Thing]] (src: <ref>, <date>)" --ws alpha` |
@@ -136,6 +144,8 @@ Short form. "atlas <word> ..." always means this skill. Each word maps to one to
 | "atlas" / "atlas help" / "what can atlas do" | Show the menu from "First run" |
 | "atlas set up routines" | Offer routines (see "First run"); schedule only after a yes |
 | "atlas fill <profile or workspace>" | `atlas admin init` (`atlas_admin_init`), then "Fill a new level" |
+| "atlas link <folder> to <workspace>" / "atlas repos" | `atlas admin repo` (`atlas_admin_repo`); `--remove` to unlink |
+| "atlas hook for <level>" | `atlas admin hook --show` (`atlas_admin_hook`), then add it after a yes |
 | "atlas pair <personal> with <team>" | `atlas admin pair` (`atlas_admin_pair`) |
 | "atlas check <refs>" (already read?) | `atlas admin ledger` (`atlas_admin_ledger`) |
 | "atlas clean up" / "atlas dream" | `atlas admin dream` (`atlas_admin_dream`); `--dry-run` if they say "preview" |

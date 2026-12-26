@@ -158,6 +158,27 @@ You rarely type commands. Talk to your AI and the Atlas skill does the rest.
 
 At the end of a session the AI asks itself one question: did this session produce a decision, a correction or a preference worth keeping? If yes, it writes one line. If no, it writes nothing.
 
+### Coding workspaces
+
+A coding workspace keeps what the code cannot tell you: decisions and why, conventions, gotchas and owners. The code itself is read through [CodeGraph](https://github.com/colbymchenry/codegraph) when the repo has a `.codegraph/` folder.
+
+```
+atlas create web --coding --repo ~/code/web       a new one
+atlas admin repo ~/code/web --ws web              link code to an existing workspace
+```
+
+Its `AGENTS.md` tells every AI: CodeGraph first for code questions, never store code, never run `codegraph init` (indexing is your call). In linked code it is the default workspace, so "remember this" goes there. `atlas fetch` lists each repo and whether CodeGraph has indexed it.
+
+### Load a level at session start (opt in)
+
+Atlas adds no hooks on its own. If you want Claude Code to load Self, a workspace or a team at the start of every session, ask your AI for "the Atlas hook for <level>". It runs:
+
+```
+atlas admin hook --show --ws web [--folder <dir>]
+```
+
+That writes nothing. It shows the command the hook runs and where it would go: `<folder>/.claude/settings.local.json` for one folder, each linked repo for a coding workspace, otherwise `~/.claude/settings.json` for every session. Your AI adds it there only after you say yes. Remove the entry to turn it off.
+
 ## 7. Everyday use from the terminal
 
 Seven everyday commands. Add `--ws <name>` to pick a workspace (default: the `ATLAS_WORKSPACE` setting, otherwise Self). Add `--json` for structured output.
