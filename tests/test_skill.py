@@ -32,7 +32,9 @@ def section(text, name):
 
 
 def skill_files():
-    return [p for p in SKILL_DIR.rglob("*") if p.is_file() and "__pycache__" not in p.parts]
+    # Skip build output: `pip install -e .` writes *.egg-info (a copy of the README) here.
+    return [p for p in SKILL_DIR.rglob("*") if p.is_file() and "__pycache__" not in p.parts
+            and not any(part.endswith(".egg-info") for part in p.parts)]
 
 
 def leaf_paths(parser, prefix=()):

@@ -1,6 +1,6 @@
 {
   "name": "atlas",
-  "version": "0.2.3",
+  "version": "0.2.4",
   "description": "Shared long-term memory for all your AI tools, in local Markdown with a SQLite index.",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
