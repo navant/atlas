@@ -49,6 +49,15 @@ def leaf_paths(parser, prefix=()):
                     yield prefix + (name,)
 
 
+def test_skill_description_passes_the_upload_check():
+    # Claude's plugin upload refuses a skill whose description looks like it holds an XML
+    # tag (for example "<tool>"), and descriptions are capped at 1024 characters.
+    head = read(SKILL).split("---")[1]
+    desc = " ".join(head.split("description:", 1)[1].split("allowed-tools:", 1)[0].split())
+    assert desc.startswith(">") and len(desc) <= 1024
+    assert "<" not in desc[1:] and ">" not in desc[1:], desc
+
+
 def test_skill_is_under_250_lines():
     assert len(read(SKILL).splitlines()) < 250
 
