@@ -13,7 +13,8 @@ Add `--json` to any CLI command for the full result as JSON. `--ws <name>` picks
 | Command | Does | MCP tool |
 |---|---|---|
 | `atlas create --root <dir> [--workspace <name>]...` | First-time setup: Self, the index, optional personal workspaces. Safe to repeat. | `atlas_create` |
-| `atlas create <name> --root <dir> [--coding --repo <dir> \| --type team --path <dir>]` | First-time setup straight into one workspace, coding or team. Self is made but left empty. | `atlas_create` |
+| `atlas create <name> --root <dir> [--coding --repo <dir> \| --type team --path <dir>]` | First-time setup straight into one workspace, coding or team, with no Self. Commands aimed at Self then fail with `no_self`. | `atlas_create` |
+| `atlas create self` | Add Self to memory that has none. Safe to repeat. | `atlas_create` |
 | `atlas create <name> [--type personal\|team] [--bot <bot>] [--path <dir>] [--members <a,b>] [--pair <name>] [--folders <a,b>]` | Creates a workspace with its fixed files and registers it in `atlas.json`. No other folders are made unless named in `--folders`; a folder appears the first time something goes in it. Team: `--path` is the shared folder; if it already holds a team workspace, this joins it and changes nothing there. `--pair` links it with its personal (or team) counterpart, as `admin pair` does. | `atlas_create` |
 | `atlas create <name> --coding [--repo <folder>]...` | A coding workspace: its `AGENTS.md` says to read code through CodeGraph and keep only decisions, conventions and gotchas in Atlas. `--repo` (repeatable, implies `--coding`) links code folders; the paths stay in `atlas.json`, never in a team's `workspace.json`. `fetch` adds a "Coding workspace" part: each repo and whether CodeGraph has indexed it | `atlas_create` |
 | `atlas create <path/> [--ws <name>]` | Creates a folder (path ends in `/`) | `atlas_create` |

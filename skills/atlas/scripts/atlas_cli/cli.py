@@ -59,9 +59,11 @@ def _create(a) -> dict:
     if a.root:
         if not a.name:
             return memory.setup(Path(a.root), a.workspace)
-        # First-time setup straight into one workspace (coding or team too). Self stays an
-        # empty skeleton: nothing personal is asked for or filled.
-        r = memory.setup(Path(a.root), a.workspace)
+        # First-time setup straight into one workspace (coding or team too), with no Self.
+        # Add Self later with: atlas create self.
+        if a.name == "self":
+            return memory.setup(Path(a.root), a.workspace)
+        r = memory.setup(Path(a.root), a.workspace, make_self=False)
         if a.name in {w.name for w in config.load_workspaces(Path(r["root"]))}:
             return r
         made = _workspace_from_args(a)
@@ -73,6 +75,8 @@ def _create(a) -> dict:
     if not target:
         raise AtlasError("bad_arguments", "Give a workspace name, a folder (ending in /), a file (.md), "
                                           "or --root <dir> for first-time setup.")
+    if target == "self":
+        return memory.add_self()
     if target.endswith(("/", "\\")):
         return memory.create_folder(target, ws=a.ws)
     if target.lower().endswith(".md"):
@@ -116,7 +120,7 @@ def _register_core(sub, common) -> None:
     s = sub.add_parser("create", parents=[common],
                        help="create a workspace (name), a folder (path/) or a file (path.md); --root for first-time setup")
     s.add_argument("name", nargs="?", metavar="target",
-                   help="workspace name, folder ending in /, or file ending in .md")
+                   help="workspace name, 'self' (add Self), folder ending in /, or file ending in .md")
     ws_opt(s)
     _text_opt(s)
     s.add_argument("--template", choices=list(memory.NOTE_TYPES),

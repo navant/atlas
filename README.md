@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Set up your spaces](#set-up-your-spaces) · [What you can say](#what-you-can-say) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
+[Install](#install) · [Your spaces](#your-spaces) · [What you can say](#what-you-can-say) · [Switch AI tools](#switch-ai-tools) · [Full guide](docs/GUIDE.md)
 
 </div>
 
@@ -35,7 +35,7 @@ Two ways. Pick one.
 | You use | Your way |
 |---|---|
 | Claude Desktop, Cowork or another chat app | **Way 1.** One install line, then a copy-paste config. No other terminal work. |
-| Claude Code | **Way 1**, step 2 only: the plugin brings everything. |
+| Claude Code | **Way 1**, from step 2: the plugin brings the CLI too. |
 | A coding agent (Claude Code, Codex, Gemini CLI, Cursor, Copilot agent) | **Way 2.** Paste one prompt and your agent does it all. |
 
 ### Way 1: Do it yourself
@@ -262,17 +262,24 @@ Run `atlas create --root <dir>`, then any command in [Commands](#commands). Add 
 
 **Check:** restart the tool. Atlas is listed in its MCP servers.
 
-#### 3. Say "set up atlas"
+#### 3. Create your space
 
-In your AI tool, say **"set up atlas"**. It asks for one thing: which folder to keep your memory in. Any folder works, on your computer or in **OneDrive, Google Drive, Dropbox or iCloud** so your memory follows you to every computer. Terminal: `atlas create --root "<folder>"`.
+Pick where your memory lives: any folder, on your computer or in **OneDrive, Google Drive, Dropbox or iCloud** so it follows you to every computer. Then pick what to start with. Start with one, add others any time. **You don't need Self** for a workspace, a coding workspace or a team.
+
+| Start with | Holds | Say to your AI | Or in a terminal |
+|---|---|---|---|
+| 👤 **Self** | You: profile, preferences, your own rules | "set up atlas for me" | `atlas create --root <folder>` |
+| 📁 **Workspace** | One client, project or area | "set up atlas for my acme work" | `atlas create acme --root <folder>` |
+| 💻 **Coding workspace** | Decisions and conventions for a repo | "set up atlas for this repo" | `atlas create web --root <folder> --coding --repo <repo>` |
+| 👥 **Team** | Shared memory in a shared folder | "set up atlas for the acme team" | `atlas create acme-team --root <folder> --type team --path <shared folder>` |
+
+Just say **"set up atlas"** and your AI asks both questions in one message. Add more later: "new workspace beta", "add Self", or the same commands without `--root`. What each space does: [Your spaces](#your-spaces).
 
 Already have Atlas memory (another computer, a synced folder)? Give it that folder. Atlas uses it as it is: nothing is overwritten and nothing is asked again.
 
-Only want a coding workspace or a team, nothing about you? Say so: see [Set up your spaces](#set-up-your-spaces).
+**Check:** say **"atlas status"**. It names your memory folder and lists your spaces.
 
-**Check:** say **"atlas status"**. It names your memory folder and lists your workspaces.
-
-**Try it:** in one tool say **"atlas remember that I prefer short answers"**. Open a different tool, or a new chat, and ask **"what does atlas know about me?"** It answers with what you just saved.
+**Try it:** in one tool say **"atlas remember we chose option B"** (in a repo or with your workspace named). Open a different tool, or a new chat, and ask **"what did we decide?"** It answers with what you just saved.
 
 ### Way 2: Let your AI set it up
 
@@ -282,41 +289,27 @@ Works with any AI that can run commands on your computer: Claude Code, Codex, Ge
 Install Atlas (https://github.com/navant/atlas) and set it up as the shared memory for my AI tools.
 1. Read the README and follow "Way 1: Do it yourself". Ask me before installing anything other than uv and Atlas.
 2. Find which AI tools are installed and connect Atlas to each one, as the README's step 2 says. Back up any config file first and keep my settings.
-3. Ask me which folder to keep my memory in, and whether I want memory about me (Self), a coding workspace for a repo, or a team. Set it up as the README's "Set up your spaces" says.
-4. If I chose Self, follow "First run" in skills/atlas/SKILL.md. Show me my drafted profile and save it only after I say yes.
+3. Ask me, in one message, which folder to keep my memory in and which space to start with (Self, a workspace, a coding workspace for a repo, or a team). Create it as the README's step 3 says.
+4. Follow "First run" in skills/atlas/SKILL.md to fill that space. Show me the drafts and save them only after I say yes.
 5. Add these rules to each tool's global instructions file (show me the change first): at the start of each session run `atlas fetch`; search Atlas before answering about my past work; save decisions with `atlas add`; never save passwords or keys.
 Finish by listing what you connected, anything that failed, and which tools I need to restart.
 ```
 
-It installs, connects every tool it finds, and asks you only for the folder and which spaces you want.
+It installs, connects every tool it finds, and asks you only for the folder and which space to start with.
 
-## Set up your spaces
+## Your spaces
 
-Atlas has four kinds of space. Use any mix. **You don't need Self** to use a coding workspace or a team.
+Atlas has four kinds of space. Use any mix; none needs another.
 
-| Space | Holds | Say | Terminal |
-|---|---|---|---|
-| 👤 **Self** | You: profile, preferences, your own rules | "set up atlas", then "fill in my profile" | `atlas create --root <folder>` |
-| 📁 **Personal workspace** | One client, project or area, kept apart | "new workspace acme" | `atlas create acme` |
-| 💻 **Coding workspace** | Decisions and conventions for code | "new coding workspace web for this repo" | `atlas create web --coding --repo <repo>` |
-| 👥 **Team workspace** | Shared memory in a shared folder | "new team workspace acme-team in <shared folder>" | `atlas create acme-team --type team --path <shared folder>` |
+**Self.** What every AI should know about you: who you are, how you like answers, rules for every tool. When you create it, your AI drafts your profile from what your tools already know about you and saves it only after you say yes. Every workspace can read your profile (`me.md`), never your private notes.
 
-**Self.** What every AI should know about you: who you are, how you like answers, rules for every tool. Right after "set up atlas", your AI drafts your profile from what your tools already know about you and saves it only after you say yes. Every workspace can read your profile (`me.md`), never your private notes.
-
-**Personal workspace.** Keeps one client or project apart from the rest. Your AI asks what it is for and whether a folder already holds notes for it, then drafts its rules and memory for you to confirm.
+**Workspace.** Keeps one client or project apart from the rest. Your AI asks what it is for and whether a folder already holds notes for it, then drafts its rules and memory for you to confirm.
 
 **Coding workspace.** For a code repo. Atlas holds the decisions, conventions and gotchas. CodeGraph, if you use it, reads the code. The workspace's rules tell every AI: use CodeGraph first for code questions, keep only decisions in Atlas, never code. Inside a linked repo it is the default, so "remember we chose SQLite" lands there with no `--ws`. Link more folders with `atlas admin repo <folder> --ws web`. Indexing a repo with CodeGraph stays your call.
 
-**Team workspace.** A folder on a shared drive that every member's AI reads. Each member runs the same command; the first creates it, the others join it. Add `--members ana,ben` and `--pair <your workspace>` to link it to your own. Notes go to the team only when you say "tell the team". A line about pay, health, HR, legal matters, money, contact details or your own sensitive words is blocked unless you say "share it anyway". The guard is in the code, so it holds for every tool.
+**Team.** A folder on a shared drive that every member's AI reads. Each member runs the same command; the first creates it, the others join it. Add `--members ana,ben` and `--pair <your workspace>` to link it to your own. Notes go to the team only when you say "tell the team". A line about pay, health, HR, legal matters, money, contact details or your own sensitive words is blocked unless you say "share it anyway". The guard is in the code, so it holds for every tool.
 
-**Only a coding workspace or a team.** Say **"set up atlas for this repo"** or **"set up atlas for the acme team"**, or in one terminal line:
-
-```
-atlas create web --root "<folder>" --coding --repo ~/code/web
-atlas create acme-team --root "<folder>" --type team --path "<shared folder>"
-```
-
-Atlas still makes an empty `self/` folder, but asks nothing about you and fills nothing. A line you save without naming a workspace, outside a linked repo, goes to Self, which stays private. To make the team a tool's default, set `ATLAS_WORKSPACE=acme-team`.
+**Without Self.** Memory set up straight into a workspace, coding workspace or team has no `self/` folder at all. Search, status, tidy-up and the index work across your spaces as usual. A save, read or profile step aimed at Self is refused with a clear message, so name the space (`--ws <name>`), work inside a linked repo, or set `ATLAS_WORKSPACE=<name>` for a tool. Nothing is ever saved to a team unless you name it. Add Self any time with **"add Self"** (`atlas create self`).
 
 **Load a space at session start (optional).** In Claude Code, a hook can load a space every time a session starts, so the AI never forgets to. Atlas never adds a hook on its own. Your AI offers once, for the space you pick, for every session or only in one folder, and adds it only after you say yes. See what it would add: `atlas admin hook --show --ws <space> [--folder <dir>]`. Other tools: the rule in Way 2's prompt does the same job.
 
@@ -336,7 +329,7 @@ Wednesday, in Codex
 
 | When you want to | Say |
 |---|---|
-| **Get started** | "set up atlas" · "fill in my profile" · "atlas help" |
+| **Get started** | "set up atlas" · "set up atlas for this repo" · "add Self" · "fill in my profile" · "atlas help" |
 | **Remember something** | "atlas remember we chose option B" · "remember I like short answers" |
 | **Find something** | "what do we know about pricing?" · "atlas find option B" · "atlas related Acme" |
 | **Save an output** | "atlas save this" (a report or plan becomes a page; a PDF, deck or link gets a line pointing to it) |
@@ -434,7 +427,7 @@ More: [guide, section 10](docs/GUIDE.md#10-obsidian-optional-and-worth-it).
 <details>
 <summary>💻 <b>Another computer</b></summary>
 
-Install Atlas there (step 1 and 2), then say "set up atlas" and give it the folder you already have. Atlas uses your memory as it is and only builds this computer's search index. Run dreaming on one computer only.
+Install Atlas there (steps 1 and 2), then say "set up atlas" and give it the folder you already have. Atlas uses your memory as it is and only builds this computer's search index. Run dreaming on one computer only.
 
 </details>
 
@@ -443,7 +436,8 @@ Install Atlas there (step 1 and 2), then say "set up atlas" and give it the fold
 | Command | What it does |
 |---|---|
 | `atlas create --root <dir>` | First-time setup |
-| `atlas create <name>` | Create a workspace (`--coding --repo <dir>` for code, `--type team --path <shared folder>` for a team; add `--root <dir>` the first time) |
+| `atlas create <name>` | Create a workspace (`--coding --repo <dir>` for code, `--type team --path <shared folder>` for a team; add `--root <dir>` the first time, with no Self) |
+| `atlas create self` | Add Self to memory that has none |
 | `atlas create <folder>/` | Create a folder |
 | `atlas create <file>.md` | Create a file (`--template project`, `area`, `person`, `memory`) |
 | `atlas fetch [<file>]` | Read a file. With no file: what an AI reads at the start of a session |

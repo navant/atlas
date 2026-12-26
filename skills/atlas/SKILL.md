@@ -47,9 +47,12 @@ Pick once per session, then stay with it.
 Run this before anything else in a new conversation:
 
 1. Run `atlas admin status --json`.
-2. Not set up (error or no root): ask the user for one folder, and only that. Any synced folder works. Then run `atlas create --root <dir> --json`. Do not ask about workspaces, bots, or anything else yet. If the user's request already named a coding workspace or a team ("set up atlas for this repo", "set up atlas for the acme team"), set that up in the same call instead, with no Self: `atlas create <name> --root <dir> --coding --repo <repo> --json` or `atlas create <name> --root <dir> --type team --path <shared folder> --json`. Self is then left empty: skip step 3's Self fill and go to "Fill a new level" for that workspace.
+2. Not set up (error or no root): in one message, ask for one folder (any synced folder works) and which space to start with, unless the request already says: memory about you (Self), a workspace for a client or project, a coding workspace for a repo, or a team in a shared folder. Then run one command:
+   - Self: `atlas create --root <dir> --json`.
+   - Workspace: `atlas create <name> --root <dir> --json`. Coding: add `--coding --repo <repo>`. Team: add `--type team --path <shared folder>`. These make no Self; `atlas create self` adds it later.
+   - More than one: run the first, then `atlas create` for each other one (`atlas create self` for Self). Do not ask about bots or anything else yet.
    - The result says `existing: true` (the folder already holds Atlas memory, for example from another computer): use it as it is. Tell the user you found their memory and name its workspaces. Skip step 3: do not fill Self, do not redraft any file. Offer routines for this computer, then carry on.
-3. New memory (`existing: false`): fill Self (see "Fill a new level" below), show the menu below once, in one short block, then offer routines (below). Then carry on with what the user originally asked.
+3. New memory (`existing: false`): run "Fill a new level" (below) for each space just made, Self or workspace, show the menu below once, in one short block, then offer routines (below). Then carry on with what the user originally asked.
 4. Folder missing (status reports the root is gone): ask for the new location, then run `atlas create --root <new dir>`.
 5. Ready: carry on.
 
@@ -108,6 +111,7 @@ Paths are relative to the workspace. Add `--ws <name>` when the work belongs to 
 | "New workspace alpha" | `atlas create alpha --bot bot-alpha` (personal, private to the user), then "Fill a new level" (First run). No folders are made up front; add `--folders "Projects,Outputs"` only if the user asks for them |
 | "Fill in my profile" or "fill workspace alpha" | "Fill a new level" (First run) for Self, or with `--ws alpha` |
 | "New coding workspace for <repo>" | `atlas create web --coding --repo <repo folder>` (personal or `--type team`). Its `AGENTS.md` says: code through CodeGraph, Atlas for decisions and conventions. Existing workspace: `atlas admin repo <folder> --ws web`. In linked code it is the default workspace |
+| "Add Self" / "fill in my profile" with no Self (error `no_self`) | `atlas create self`, then "Fill a new level" for Self. Any other `no_self` error: ask which workspace, then retry with `--ws <name>` |
 | "Load <level> at session start" / "add the Atlas hook" | Opt in only. `atlas admin hook --show --ws <self, workspace or team> [--folder <dir>]`, show the `Runs:` line and where it goes, and merge it into that settings file only after a yes, next to the hooks there. Never add a hook unasked |
 | "New team workspace" or "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids> --pair <personal>` (`--pair` when it goes with a personal workspace). Run the same command on each member's machine: the first creates it, the others join it. |
 | "New folder for X" | `atlas create Projects/x/ --ws alpha` (trailing `/`) |

@@ -305,35 +305,93 @@ def test_admin_hook_never_fails_before_setup(monkeypatch, capsys):
     assert capsys.readouterr().out.strip() == ""
 
 
-def _run(home, *args, cwd=REPO):
+def _run(home, *args, cwd=REPO, ok=True, stdin=None):
     env = {**os.environ, "ATLAS_HOME": str(home), "ATLAS_TODAY": "2026-12-26", "PYTHONIOENCODING": "utf-8"}
     env.pop("ATLAS_WORKSPACE", None)
     p = subprocess.run([sys.executable, str(REPO / "skills" / "atlas" / "scripts" / "atlas.py"), *args, "--json"],
-                       cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8")
-    assert p.returncode == 0, p.stdout + p.stderr
-    return json.loads(p.stdout)
+                       cwd=cwd, env=env, capture_output=True, text=True, encoding="utf-8", input=stdin)
+    assert (p.returncode == 0) == ok, p.stdout + p.stderr
+    return json.loads(p.stdout or p.stderr)
 
 
-def test_first_setup_straight_into_a_coding_workspace(tmp_path):
-    repo = tmp_path / "repo"
+def test_first_setup_straight_into_a_coding_workspace_has_no_self(tmp_path):
+    home, mem, repo = tmp_path / "home", tmp_path / "mem", tmp_path / "repo"
     repo.mkdir()
-    r = _run(tmp_path / "home", "create", "web", "--root", str(tmp_path / "mem"), "--coding", "--repo", str(repo))
-    assert r["workspace"]["status"] == "created" and "coding" in r["message"]
+    r = _run(home, "create", "web", "--root", str(mem), "--coding", "--repo", str(repo))
+    assert r["workspace"]["status"] == "created" and r["self"] is False
     assert "atlas admin hook --show --ws web" in r["next"] and "init" not in r["next"]
-    assert "This is a coding workspace" in (tmp_path / "mem" / "workspaces" / "web" / "AGENTS.md").read_text(encoding="utf-8")
-    # Self is an empty skeleton, nothing personal filled.
-    assert (tmp_path / "mem" / "self" / "me.md").exists()
-    # A remember from inside the repo lands in the coding workspace.
-    _run(tmp_path / "home", "add", "memory.md", "--text", "- [decision] Use SQLite", cwd=repo)
-    assert "Use SQLite" in (tmp_path / "mem" / "workspaces" / "web" / "memory.md").read_text(encoding="utf-8")
-    # Running it again on the same folder changes nothing.
-    again = _run(tmp_path / "home", "create", "web", "--root", str(tmp_path / "mem"), "--coding", "--repo", str(repo))
-    assert again["existing"] is True and "workspace" not in again
+    assert not (mem / "self").exists()
+    assert "This is a coding workspace" in (mem / "workspaces" / "web" / "AGENTS.md").read_text(encoding="utf-8")
+    # Running it again, or reconnecting the folder, never adds Self.
+    assert _run(home, "create", "web", "--root", str(mem), "--coding", "--repo", str(repo))["existing"] is True
+    assert _run(home, "create", "--root", str(mem))["self"] is False
+    assert not (mem / "self").exists()
+
+
+def test_every_command_works_with_no_self(tmp_path):
+    home, mem, repo, shared = tmp_path / "home", tmp_path / "mem", tmp_path / "repo", tmp_path / "shared"
+    repo.mkdir()
+    _run(home, "create", "web", "--root", str(mem), "--coding", "--repo", str(repo))
+    t = _run(home, "create", "acme-team", "--type", "team", "--path", str(shared))
+    assert "atlas admin pair <personal> acme-team" in t["next"]  # web is personal, so pairing fits
+
+    st = _run(home, "admin", "status")
+    assert st["self"]["set_up"] is False and st["self"]["missing"] == [] and st["problems"] == []
+    assert "self: not set up (optional)" in st["message"]
+
+    # Writes: a named workspace or the linked repo work; Self is refused with a clear error.
+    _run(home, "add", "memory.md", "--text", "- [decision] Use SQLite [[Web]]", "--ws", "web")
+    _run(home, "add", "memory.md", "--text", "- [decision] Use WAL mode [[Web]]", cwd=repo)
+    for args in (["add", "memory.md", "--text", "- [fact] x"], ["create", "notes.md", "--text", "x"],
+                 ["create", "Notes/"], ["fetch", "memory.md"], ["update", "memory.md", "--text", "x"],
+                 ["delete", "memory.md"], ["admin", "init"], ["admin", "hook", "--show"],
+                 ["search", "--history"]):
+        err = _run(home, *args, ok=False)
+        assert err["error"] == "no_self" and "atlas create self" in err["message"], args
+    assert not (mem / "self").exists()
+
+    # Reads: sqlite index and search see every workspace; fetch and the hook skip Self.
+    assert [h["text"] for h in _run(home, "search", "SQLite")["hits"]] == ["Use SQLite [[Web]]"]
+    assert len(_run(home, "search", "WAL", "--ws", "web")["hits"]) == 1
+    f = _run(home, "fetch")
+    assert f["self"] is False and "--ws" in f["next"]
+    w = _run(home, "fetch", "--ws", "web")["message"]
+    assert "=== self AGENTS.md ===" not in w and "=== me.md ===" not in w and "Use WAL mode" in w
+    hook = json.loads(subprocess.run(
+        [sys.executable, str(REPO / "skills" / "atlas" / "scripts" / "atlas.py"), "admin", "hook"],
+        input=json.dumps({"cwd": str(repo)}), capture_output=True, text=True, encoding="utf-8",
+        env={**os.environ, "ATLAS_HOME": str(home)}).stdout)
+    ctx = hook["hookSpecificOutput"]["additionalContext"]
+    assert "self AGENTS.md" not in ctx and "coding workspace" in ctx
+    assert _run(home, "fetch", "--ws", "acme-team")["ok"]
+
+    # Upkeep runs and touches no Self.
+    _run(home, "admin", "index")
+    _run(home, "admin", "scan")
+    _run(home, "admin", "dream", "--dry-run")
+    _run(home, "admin", "dream")
+    _run(home, "admin", "init", "--ws", "web")
+    _run(home, "admin", "hook", "--show", "--ws", "web")
+    _run(home, "ai", "list")
+    _run(home, "admin", "move-skills")
+    assert not (mem / "self").exists()
+
+    # Self can be added later, and then works like any first setup.
+    s = _run(home, "create", "self")
+    assert s["status"] == "created" and (mem / "self" / "me.md").exists() and "admin init" in s["next"]
+    _run(home, "add", "memory.md", "--text", "- [preference] Short answers")
+    assert _run(home, "admin", "status")["self"]["set_up"] is True
+    assert _run(home, "create", "self")["status"] == "exists"
+
+
+def test_plain_first_setup_still_makes_self(tmp_path):
+    r = _run(tmp_path / "home", "create", "--root", str(tmp_path / "mem"))
+    assert r["self"] is True and (tmp_path / "mem" / "self" / "me.md").exists()
 
 
 def test_first_setup_straight_into_a_team_needs_no_personal_workspace(tmp_path):
     r = _run(tmp_path / "home", "create", "acme-team", "--root", str(tmp_path / "mem"),
              "--type", "team", "--path", str(tmp_path / "shared"))
-    assert r["workspace"]["status"] == "created"
+    assert r["workspace"]["status"] == "created" and r["self"] is False
     assert (tmp_path / "shared" / "workspace.json").exists()
     assert "pair" not in r["next"]

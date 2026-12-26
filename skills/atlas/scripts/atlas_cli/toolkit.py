@@ -210,7 +210,8 @@ def _levels(ws: str | None) -> tuple[Path, config.Target, list[tuple[str, Path]]
     levels = [(target.name, target.dir)]
     if target.type != "self":
         levels.append(("self", config.self_dir(root)))
-    return root, target, levels
+    # Self is optional: with none, there is nothing to read there.
+    return root, target, [(n, d) for n, d in levels if n != "self" or config.has_self(root)]
 
 
 def _items_at(level_dir: Path, kind: str | None = None):
@@ -500,6 +501,7 @@ def register(source: str | None, kind: str, *, name: str | None = None, tool: st
 
     check_kind(kind)
     root, target, _ = _levels(ws)
+    config.need_self(root, target)
     conv = convention or tool
     source_path: Path | None = None
     hook = None
@@ -699,7 +701,7 @@ def _move_levels(ws: str | None) -> list[tuple[str, Path]]:
     if ws:
         t = config.resolve_target(root, ws)
         return [(t.name, t.dir)]
-    levels = [("self", config.self_dir(root))]
+    levels = [("self", config.self_dir(root))] if config.has_self(root) else []
     levels += [(w.name, w.path) for w in config.load_workspaces(root) if w.type == "personal"]
     return levels
 

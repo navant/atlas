@@ -39,6 +39,8 @@ Dev setup: `python -m venv .venv`, install pytest into it, run `.venv/Scripts/py
 
 Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 
+- Self is optional. Setup straight into a workspace or team (`create <name> --root`) makes no `self` folder. Commands aimed at Self fail with `no_self` (`config.need_self`); search, status, index and dreaming skip it. Never fall back to a team. `atlas create self` adds it.
+
 - A workspace sees itself plus `self\me.md` (controlled by `reads_self`). It never sees Self's `memory.md` or another workspace.
 - A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by dreaming and logged.

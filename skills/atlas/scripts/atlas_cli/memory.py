@@ -113,13 +113,19 @@ def _make_self(root: Path, w: _Writer) -> None:
     w.file(s / "me.md", _template("me.md"))
 
 
-def setup(root: Path, workspaces: list[str] | None = None) -> dict:
+def setup(root: Path, workspaces: list[str] | None = None, make_self: bool = True) -> dict:
+    """First-time setup, or this computer joining memory that already exists.
+
+    Self is optional. It is made for new memory unless make_self is False (setup straight into
+    a coding or team workspace), and never added to existing memory that has none.
+    """
     root = Path(root).resolve()
     existing_memory = config.atlas_path(root).exists()
     root.mkdir(parents=True, exist_ok=True)
     w = _Writer(root)
     _seed(root, w)
-    _make_self(root, w)
+    if config.has_self(root) or (make_self and not existing_memory):
+        _make_self(root, w)
     cfg = config.read_config()
     cfg["root"] = str(root)
     config.write_config(cfg)
@@ -133,7 +139,7 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
     index.reindex(conn, root)
     conn.close()
     result = {
-        "ok": True, "existing": existing_memory,
+        "ok": True, "existing": existing_memory, "self": config.has_self(root),
         "root": str(root), "db": str(config.local_dir() / "atlas.db"),
         "created": w.created, "skipped": w.skipped,
     }
@@ -149,6 +155,22 @@ def setup(root: Path, workspaces: list[str] | None = None) -> dict:
                          f"Index: {config.local_dir() / 'atlas.db'}.")
     return files.with_next(result, "fill your profile from what your AI tools already know (atlas admin init), "
                                    f"then set up routines: {routines}.")
+
+
+def add_self() -> dict:
+    """Add Self to memory that was set up without it. Safe to repeat."""
+    root = config.get_root()
+    had = config.has_self(root)
+    w = _Writer(root)
+    _make_self(root, w)
+    conn = index.connect()
+    index.reindex(conn, root)
+    conn.close()
+    r = {"ok": True, "status": "exists" if had else "created", "path": str(config.self_dir(root)),
+         "created": w.created,
+         "message": f"Self is already set up at {config.self_dir(root)}." if had
+         else f"Added Self at {config.self_dir(root)}. Every workspace can now read your profile (me.md)."}
+    return r if had else files.with_next(r, "fill your profile from what your AI tools already know: atlas admin init.")
 
 
 def check_repos(repos: list[str] | None) -> list[str]:
@@ -280,7 +302,9 @@ def status() -> dict:
     conn.close()
     dbpath = config.local_dir() / "atlas.db"
     s = config.self_dir(root)
-    self_info = {"memory_lines": _memory_lines(s), "missing": _missing(s, SELF_FIXED)}
+    has_self = config.has_self(root)
+    self_info = {"set_up": has_self, "memory_lines": _memory_lines(s) if has_self else 0,
+                 "missing": _missing(s, SELF_FIXED) if has_self else []}
     wss = []
     for ws in config.load_workspaces(root):
         if not ws.path.exists():
@@ -295,8 +319,9 @@ def status() -> dict:
             wss[-1]["kind"] = "coding"
             wss[-1]["repos"] = list(ws.settings.get("repos") or [])
     out = [f"Root: {root}", f"Index: {nfiles} files, {nlines} lines ({dbpath})",
-           f"self: {self_info['memory_lines']} memory lines"
-           + (f", missing: {', '.join(self_info['missing'])}" if self_info["missing"] else "")]
+           (f"self: {self_info['memory_lines']} memory lines"
+            + (f", missing: {', '.join(self_info['missing'])}" if self_info["missing"] else "")) if has_self
+           else "self: not set up (optional). Add it with: atlas create self"]
     for x in wss:
         out.append(f"{x['name']} ({x['type']}{', coding' if x.get('kind') else ''}): {x['memory_lines']} memory lines"
                    + (f", team: {x['team']}" if x.get("team") else "")
@@ -349,7 +374,7 @@ def _history_file(target: config.Target) -> Path:
 
 def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
     root = config.get_root()
-    target = config.resolve_target(root, ws)
+    target = config.need_self(root, config.resolve_target(root, ws))
     rows = list(reversed(files.history_read(_history_file(target))))[: max(limit, 0)]
     lines = [f"{(r['started'] + ' to ') if r['started'] else ''}{r['ended']} | {r['file']} | {r['text']}"
              + (f" | {r['reason']}" if r["reason"] else "") for r in rows]
@@ -358,7 +383,7 @@ def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
 
 def archive(path: str, *, ws: str | None = None) -> dict:
     root = config.get_root()
-    target = config.resolve_target(root, ws)
+    target = config.need_self(root, config.resolve_target(root, ws))
     base = target.dir.resolve()
     arch = base / "Archive"
     try:
@@ -460,14 +485,21 @@ def load(ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
     self_d = config.self_dir(root)
+    has_self = config.has_self(root)
+    if not has_self and target.type == "self":
+        names = [w.name for w in config.load_workspaces(root)]
+        return files.with_next({"ok": True, "level": "self", "self": False, "workspaces": names,
+                                "message": "This memory has no Self. Workspaces: " + (", ".join(names) or "none") + "."},
+                               "load one: atlas fetch --ws <name>" + (f" (for example {names[0]})" if names else "")
+                               + ", or add Self with: atlas create self.")
     warnings: list[str] = []
-    agents = [{"level": "self", "path": str(self_d / "AGENTS.md"),
-               "text": _read_or_warn(self_d / "AGENTS.md", warnings)}]
+    agents = ([{"level": "self", "path": str(self_d / "AGENTS.md"),
+                "text": _read_or_warn(self_d / "AGENTS.md", warnings)}] if has_self else [])
     if target.type != "self":
         agents.append({"level": target.name, "path": str(target.dir / "AGENTS.md"),
                        "text": _read_or_warn(target.dir / "AGENTS.md", warnings)})
     me = None
-    if _reads_me(target):
+    if has_self and _reads_me(target):
         me = {"path": str(self_d / "me.md"), "text": _read_or_warn(self_d / "me.md", warnings)}
     memory = {"path": str(target.dir / "memory.md"), "text": _read_or_warn(target.dir / "memory.md", warnings)}
     for a in agents:
@@ -475,7 +507,7 @@ def load(ws: str | None = None) -> dict:
     if me:
         me["text"] = _without_sensitive(me["text"])
     memory["text"] = _without_sensitive(memory["text"])
-    skills = {s["name"]: s for s in _skills(self_d, "self")}
+    skills = {s["name"]: s for s in _skills(self_d, "self")} if has_self else {}
     if target.type != "self":
         skills.update({s["name"]: s for s in _skills(target.dir, target.name)})
     skills = sorted(skills.values(), key=lambda s: s["name"])
@@ -491,7 +523,7 @@ def load(ws: str | None = None) -> dict:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
-    counts = _toolkit_counts(self_d, *([target.dir] if target.type != "self" else []))
+    counts = _toolkit_counts(*([self_d] if has_self else []), *([target.dir] if target.type != "self" else []))
     if any(counts.values()):
         parts.append("=== AI Toolkit ===\n" + ", ".join(f"{n} {k}" for k, n in counts.items())
                      + ". See: atlas ai list")
@@ -556,7 +588,7 @@ def hook_setup(ws: str | None = None, folder: str | None = None) -> dict:
     A coding workspace with no folder: each linked repo. Otherwise ~/.claude/settings.json (every session).
     """
     root = config.get_root()
-    target = config.resolve_target(root, ws or "self")
+    target = config.need_self(root, config.resolve_target(root, ws or "self"))
     entry = hook_entry(target.name)
     cmd = entry["hooks"]["SessionStart"][0]["hooks"][0]["command"]
     if folder:
@@ -700,7 +732,7 @@ def _resolve(target: config.Target, path: str, *, writing: bool) -> tuple[Path, 
 
 def _target(ws: str | None) -> tuple[Path, config.Target]:
     root = config.get_root()
-    return root, config.resolve_target(root, ws)
+    return root, config.need_self(root, config.resolve_target(root, ws))
 
 
 def _unique(dest: Path) -> Path:

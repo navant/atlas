@@ -105,6 +105,8 @@ Visibility goes downward only. A workspace cannot read Self's `memory.md` or ano
 
 A workspace and a team workspace have the same layout. One setting, `type: personal` or `type: team`, is the only difference.
 
+Self is optional. Memory set up straight into a workspace, coding workspace or team (`atlas create <name> --root <dir>`) has no `self` folder. Search, status, the index and dreaming work across the other levels; a file read or write aimed at Self fails with `no_self`, and nothing falls back to a team. `atlas create self` adds Self later.
+
 ---
 
 ## 2. Folder structure

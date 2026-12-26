@@ -187,6 +187,20 @@ def coding_workspace_for(root: Path, folder: Path | str | None) -> Workspace | N
     return best
 
 
+def has_self(root: Path) -> bool:
+    """Self is optional: memory set up straight into a coding or team workspace has none."""
+    return self_dir(root).is_dir()
+
+
+def need_self(root: Path, target: Target) -> Target:
+    """Refuse to read or write a file in Self when this memory has no Self."""
+    if target.type == "self" and not has_self(root):
+        names = ", ".join(w.name for w in load_workspaces(root)) or "none"
+        raise AtlasError("no_self", f"This memory has no Self. Name a workspace with --ws <name> (known: {names}), "
+                                    "or add Self with: atlas create self")
+    return target
+
+
 def resolve_target(root: Path, ws: str | None) -> Target:
     name = ws or os.environ.get("ATLAS_WORKSPACE") or None
     if not name:

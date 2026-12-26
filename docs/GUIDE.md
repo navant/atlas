@@ -83,12 +83,14 @@ atlas create alpha --bot claude-code
 
 The first line creates your memory folder, Self, the settings file, the templates and the index. Any folder works. A synced folder (OneDrive, Dropbox, iCloud) gives you the same memory on every machine. The second line creates a personal workspace called `alpha`.
 
-Only want a coding workspace or a team, nothing about you? Set it up in one line. Self is made but stays empty, and nothing personal is asked:
+Only want a workspace, a coding workspace or a team, nothing about you? Set it up in one line. No `self/` folder is made and nothing personal is asked:
 
 ```
 atlas create web --root "<your memory folder>" --coding --repo ~/code/web
 atlas create acme-team --root "<your memory folder>" --type team --path "<shared folder>"
 ```
+
+Without Self, search, status, tidy-up and the index work as usual. A save or read aimed at Self is refused with a clear message: name the workspace (`--ws`), work inside a linked repo, or set `ATLAS_WORKSPACE`. `atlas create self` adds Self later.
 
 Two files hold the most useful context:
 
