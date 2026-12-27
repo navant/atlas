@@ -37,6 +37,14 @@ def _share_opt(p) -> None:
                    help="team workspace: write lines that look personal or confidential anyway (tagged [sensitive])")
 
 
+def _update(a) -> dict:
+    if a.settle is not None or a.with_line is not None or a.settle_as is not None:
+        if a.settle is None or a.with_line is None or a.settle_as is None:
+            raise AtlasError("bad_arguments", "Settling needs all three: --settle OLD --with NEW --as same|replaced|rejected|both.")
+        return memory.settle(a.path, a.settle, a.with_line, how=a.settle_as, ws=a.ws, confirmed=a.confirmed)
+    return memory.update(a.path, _content(a), ws=a.ws, share=a.share)
+
+
 def _search(a) -> dict:
     modes = [m for m in ("tags", "history", "backlinks", "related") if getattr(a, m)]
     if len(modes) > 1:
@@ -153,7 +161,13 @@ def _register_core(sub, common) -> None:
     _text_opt(s)
     ws_opt(s)
     _share_opt(s)
-    s.set_defaults(run=lambda a: memory.update(a.path, _content(a), ws=a.ws, share=a.share))
+    s.add_argument("--settle", metavar="OLD", help="settle two similar memory lines: the exact old line in this file")
+    s.add_argument("--with", dest="with_line", metavar="NEW", help="with --settle: the exact new line (any memory file)")
+    s.add_argument("--as", dest="settle_as", choices=memory.SETTLE_HOW,
+                   help="with --settle: same (combine), replaced (new wins), rejected (old wins), both (keep both)")
+    s.add_argument("--confirmed", action="store_true",
+                   help="team workspace: the user confirmed this settle (needed for same, replaced, rejected)")
+    s.set_defaults(run=_update)
 
     s = sub.add_parser("delete", parents=[common], help="remove a file, it moves to Archive")
     s.add_argument("path")

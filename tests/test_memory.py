@@ -221,7 +221,7 @@ def test_add_keeps_crlf_and_blocks_secret(alpha):
 def test_update_overwrites_and_keeps_the_old_version(alpha):
     old = read(alpha / "memory.md")
     r = memory.update("memory.md", "# Alpha memory\n\n- [fact] Fresh start.\n", ws="alpha")
-    assert r["status"] == "updated" and read(alpha / "memory.md").endswith("Fresh start.\n")
+    assert r["status"] == "updated" and read(alpha / "memory.md").endswith("Fresh start. (added 2026-12-22)\n")
     kept = list((alpha / "Archive" / "versions").iterdir())
     assert len(kept) == 1 and read(kept[0]) == old
 
@@ -1483,3 +1483,143 @@ def test_add_coding_tag_falls_back_to_only_repo_then_workspace(sample, tmp_path,
 
 def test_add_outside_coding_gets_no_repo_tag(alpha):
     assert "#" not in memory.add("memory.md", "- [fact] Plain fact.", ws="alpha")["saved"]
+
+
+# ---------------------------------------------------------------- memory lines: settling
+
+OLD = "- [decision] Review meeting moved to 21 Jan. #schedule [[Initiative one]] (src: user, 2026-10-02)"
+NEW = "- [decision] Review meeting moved to 28 Jan. #schedule [[Initiative one]] (src: user, 2026-12-22)"
+
+
+def _two(alpha, old=OLD, new=NEW, old_file="memory.md"):
+    p = alpha / old_file
+    if old_file != "memory.md":
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("---\ntitle: Topic\ntype: subject\n---\n# Topic\n\n" + old + "\n", encoding="utf-8")
+    else:
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(old + "\n")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(new + "\n")
+
+
+def _hist(alpha):
+    return (alpha / "Archive" / "history.md").read_text(encoding="utf-8")
+
+
+def test_settle_replaced_moves_old_to_history_with_range(alpha):
+    _two(alpha)
+    r = memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    assert r["ok"] and r["status"] == "settled"
+    text = _mem(alpha)
+    assert OLD not in text and NEW in text
+    assert ("- 2026-10-02 to 2026-12-22 | memory.md | " + OLD[2:] + " | superseded_by user") in _hist(alpha)
+
+
+def test_settle_rejected_removes_new_keeps_old_exactly(alpha):
+    _two(alpha)
+    memory.settle("memory.md", OLD, NEW, how="rejected", ws="alpha")
+    text = _mem(alpha)
+    assert OLD in text and NEW not in text
+    assert ("| memory.md | " + NEW[2:] + " | rejected_for user") in _hist(alpha)
+
+
+def test_settle_same_merges_counts_and_keeps_new_position(alpha):
+    old = "- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)"
+    new = "- [fact] Zeta runs every night. [[Topic]] (src: user, 2026-12-22)"
+    _two(alpha, old, new, old_file="Topic/notes.md")
+    r = memory.settle("Topic/notes.md", old, new, how="same", ws="alpha")
+    assert "Zeta" not in (alpha / "Topic" / "notes.md").read_text(encoding="utf-8")
+    assert r["saved"] == "- [fact] Zeta runs every night. [[Topic]] (src: user, 2026-12-22) (frequency 2, since 2026-03-01)"
+    assert _mem(alpha).rstrip().endswith(r["saved"])
+    assert "| Topic/notes.md | " + old[2:] + " | merged_into memory.md" in _hist(alpha)
+
+
+def test_settle_both_recorded_and_not_raised_again(alpha):
+    _two(alpha)
+    memory.settle("memory.md", OLD, NEW, how="both", ws="alpha")
+    assert OLD in _mem(alpha) and NEW in _mem(alpha)
+    rev = (alpha / ".atlas" / "reviewed.md").read_text(encoding="utf-8")
+    assert rev.startswith("- 2026-12-22 ") and len(rev.split()) == 4
+    target = config.resolve_target(config.get_root(), "alpha")
+    assert memory.is_reviewed(target, files.parse_line(OLD), files.parse_line(NEW))
+    assert memory.is_reviewed(target, files.parse_line(NEW), files.parse_line(OLD))
+
+
+def test_settle_keeps_important_from_old(alpha):
+    old = OLD.replace("#schedule", "#schedule #important")
+    _two(alpha, old=old)
+    r = memory.settle("memory.md", old, NEW, how="replaced", ws="alpha")
+    assert "#important" in r["saved"] and "#important" in _mem(alpha)
+    assert "settle_changed_to" in _hist(alpha)
+
+
+def test_settle_refuses_when_line_changed(alpha):
+    _two(alpha)
+    before = _mem(alpha)
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD.replace("21 Jan", "22 Jan"), NEW, how="replaced", ws="alpha")
+    assert e.value.code == "line_not_found" and "fetch" in e.value.message
+    assert _mem(alpha) == before
+
+
+def test_settle_refuses_duplicate_line(alpha):
+    _two(alpha)
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(OLD + "\n")
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    assert e.value.code == "line_not_unique"
+
+
+def test_settle_team_needs_confirmed(team):
+    old = "- [decision] Team zebra rollout approved."
+    new = "- [decision] Team zebra rollout paused. (src: user, 2026-12-22)"
+    with open(team / "memory.md", "a", encoding="utf-8") as f:
+        f.write(new + "\n")
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", old, new, how="replaced", ws="team-one")
+    assert e.value.code == "needs_confirmation"
+    memory.settle("memory.md", old, new, how="both", ws="team-one")
+    memory.settle("memory.md", old, new, how="replaced", ws="team-one", confirmed=True)
+    assert old not in (team / "memory.md").read_text(encoding="utf-8")
+
+
+def test_settle_keeps_crlf(alpha):
+    p = alpha / "memory.md"
+    p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n") + (OLD + "\r\n" + NEW + "\r\n").encode())
+    memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    raw = p.read_bytes()
+    assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b"")
+
+
+def test_settle_blocks_secret_in_with(alpha):
+    _two(alpha)
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD, f"- [fact] token={PW}", how="replaced", ws="alpha")
+    assert e.value.code == "secret_detected"
+
+
+def test_update_fills_dates_and_restores_dropped_frequency(alpha):
+    line = "- [fact] Kept fact. (src: user, 2026-12-01) (frequency 3, since 2026-10-01)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    text = _mem(alpha).replace(" (frequency 3, since 2026-10-01)", "") + "- [banana] Brand new line.\n"
+    r = memory.update("memory.md", text, ws="alpha")
+    out = _mem(alpha)
+    assert line in out and "- [banana] Brand new line. (added 2026-12-22)" in out
+    assert r["warnings"] and "similar" in r
+
+
+def test_cli_update_settle_json(alpha, capsys):
+    _two(alpha)
+    assert cli.main(["update", "memory.md", "--settle", OLD, "--with", NEW, "--as", "replaced",
+                     "--ws", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "settled" and OLD not in _mem(alpha)
+
+
+def test_mcp_atlas_update_has_settle_options():
+    from atlas_cli import mcp_server
+    tool = next(t for t in mcp_server.build_tools() if t["name"] == "atlas_update")
+    assert {"settle", "with_line", "settle_as", "confirmed"} <= set(tool["inputSchema"]["properties"])

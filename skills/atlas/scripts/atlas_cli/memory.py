@@ -5,6 +5,7 @@ Each public function returns a dict with `ok` and `message`. The CLI and MCP ser
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
 import json
 import re
 import shutil
@@ -855,8 +856,14 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
     extra = _team_guard(root, target, extra, share) if extra else extra
     body = _ready(start + ("\n" if not start.endswith("\n") else "") + (("\n" + extra) if extra else ""), target)
     files.write_text(p, body)
+    r = {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
+    if extra and _is_memory_file(root, target, p):
+        files.write_text(p, _date_new_lines(body, start))
+        checked = _check_new_lines(root, target, files.read_text(p)[0], start)
+        r.update(lines=checked, warnings=[w for c in checked for w in c["warnings"]],
+                 similar=[s for c in checked for s in c["similar"]])
     _reindex(root, p)
-    return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
+    return r
 
 
 # ---------------------------------------------------------------- memory lines (dates, repeats, similar lines)
@@ -1053,6 +1060,132 @@ def _after_add(root: Path, target: config.Target, p: Path, count: int) -> list[d
     return out
 
 
+_FREQ_MARK = re.compile(r"\s*\(frequency \d+, since \d{4}-\d{2}-\d{2}\)")
+
+
+def _restore_counts(text: str, old: str) -> str:
+    """A whole-file write that drops "(frequency N, since date)" from an otherwise unchanged line keeps it."""
+    before = set(old.split("\n"))
+    counted = {_FREQ_MARK.sub("", x): x for x in before if _FREQ_MARK.search(x)}
+    return "\n".join(counted.get(x, x) if x not in before else x for x in text.split("\n"))
+
+
+def _check_new_lines(root: Path, target: config.Target, text: str, old: str) -> list[dict]:
+    """Warnings and similar lines for each bullet line that was not in the old text."""
+    before = set(old.split("\n"))
+    cands = _candidates(root, target)
+    out = []
+    for x in text.split("\n"):
+        ln = files.parse_line(x) if x not in before else None
+        if not ln or ln.category == "pointer":
+            continue
+        w = _type_warning(ln)
+        sim = [] if ln.sensitive else [s for s in similar_lines(root, target, ln, cands=cands) if s["raw"] != ln.raw]
+        out.append({"saved": ln.raw, "warnings": [w] if w else [], "similar": sim})
+    return out
+
+
+def _review_key(ln: files.Line) -> str:
+    return hashlib.sha1(repr(files.safe_key(ln)).encode("utf-8")).hexdigest()[:12]
+
+
+def _reviewed_file(target: config.Target) -> Path:
+    return target.dir / ".atlas" / "reviewed.md"
+
+
+def is_reviewed(target: config.Target, a: files.Line, b: files.Line) -> bool:
+    """True when the user or an AI already settled this pair as both true."""
+    p = _reviewed_file(target)
+    if not p.exists():
+        return False
+    pair = " ".join(sorted((_review_key(a), _review_key(b))))
+    return any(x.strip().endswith(pair) for x in p.read_text(encoding="utf-8", errors="replace").split("\n"))
+
+
+SETTLE_HOW = ("same", "replaced", "rejected", "both")
+
+
+def _find_once(target: config.Target, paths: list[Path], raw: str, what: str) -> tuple[Path, int]:
+    hits = []
+    for q in paths:
+        if not q.exists():
+            continue
+        lines, _ = files._load_lines(q)
+        hits += [(q, i) for i, x in enumerate(lines) if x == raw]
+    if not hits:
+        raise AtlasError("line_not_found", f"The {what} line was not found as written. It may have changed: "
+                                           "fetch the file again and pass the exact line.")
+    if len(hits) > 1:
+        raise AtlasError("line_not_unique", f"The {what} line appears {len(hits)} times. Fetch the files and remove "
+                                            "the extra copy first, or settle with a line that appears once.")
+    return hits[0]
+
+
+def settle(path: str, old: str, new: str, *, how: str, ws: str | None = None, confirmed: bool = False) -> dict:
+    """Settle two similar memory lines: same (combine), replaced (new wins), rejected (old wins) or both (keep)."""
+    if how not in SETTLE_HOW:
+        raise AtlasError("bad_arguments", f"--as must be one of: {', '.join(SETTLE_HOW)}.")
+    root, target = _target(ws)
+    old, new = old.rstrip("\r\n"), new.rstrip("\r\n")
+    scan.check_write(new, target.dir)
+    if target.type == "team" and how != "both" and not confirmed:
+        raise AtlasError("needs_confirmation", f"'{target.name}' is a team workspace and someone else may have written "
+                                               "these lines. Ask the user, then pass --confirmed.")
+    p, rel = _resolve(target, path, writing=True)
+    op, oi = _find_once(target, [p], old, "old")
+    mems = memory_files(root, target)
+    np_, ni = _find_once(target, mems if any(m.resolve() == p.resolve() for m in mems) else mems + [p], new, "new")
+    if op.resolve() == np_.resolve() and oi == ni:
+        raise AtlasError("bad_arguments", "The old and new lines are the same line.")
+    o, n = files.parse_line(old), files.parse_line(new)
+    if not o or not n:
+        raise AtlasError("bad_arguments", "Both lines must be memory lines starting with '- '.")
+    hist, today = _history_file(target), files.today()
+    orel, nrel = _rel_to(target, op), _rel_to(target, np_)
+
+    def change(q: Path, edits: dict[int, str | None]) -> None:
+        if edits:
+            _edit(q, edits)
+
+    if how == "both":
+        f = _reviewed_file(target)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a", encoding="utf-8", newline="") as fh:
+            fh.write(f"- {today} {' '.join(sorted((_review_key(o), _review_key(n))))}\n")
+        saved = None
+    elif how == "rejected":
+        change(np_, {ni: None})
+        files.history_append(hist, started=n.since or n.date, ended=today, file=nrel, text=new[2:],
+                             reason=f"rejected_for {o.src or 'unknown'}")
+        saved = old
+    else:
+        if how == "same":
+            survivor = files.merge_lines(o, n)
+            reason = f"merged_into {nrel}"
+        else:
+            survivor = files.Line(**{**n.__dict__})
+            if o.important and not n.important:
+                survivor.important = True
+                survivor.tags = survivor.tags + ["important"]
+            survivor.raw = files.format_parsed(survivor)
+            reason = f"superseded_by {n.src or 'unknown'}"
+        saved = survivor.raw
+        if op.resolve() == np_.resolve():
+            change(np_, {ni: saved, oi: None})
+        else:
+            change(np_, {ni: saved})
+            change(op, {oi: None})
+        files.history_append(hist, started=o.since or o.date, ended=today, file=orel, text=old[2:], reason=reason)
+        if saved != new:
+            files.history_append(hist, started=None, ended=today, file=nrel, text=new[2:],
+                                 reason=f"settle_changed_to {saved[2:]}")
+    _reindex(root, None)
+    msg = {"same": "Combined into one line.", "replaced": "The new line replaces the old one (kept in history).",
+           "rejected": "The old line stays; the new one is in history.",
+           "both": "Both lines stay and the pair will not be raised again."}[how]
+    return {"ok": True, "status": "settled", "how": how, "saved": saved, "message": msg}
+
+
 def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
     """Append to an existing file. Use create_file to make a new one."""
     root, target = _target(ws)
@@ -1096,6 +1229,9 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
     old, nl = files.read_text(p)
     body = _ready(_team_guard(root, target, _body(text), share, old), target)
+    mem = _is_memory_file(root, target, p)
+    if mem:
+        body = _date_new_lines(_restore_counts(body, old), old)
     if old == body:
         return {"ok": True, "status": "unchanged", "path": str(p), "message": f"{rel.as_posix()} is already up to date."}
     keep = _unique(target.dir.resolve() / "Archive" / "versions"
@@ -1106,8 +1242,15 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
     files.history_append(_history_file(target), started=None, ended=files.today(), file=rel.as_posix(),
                          text=f"file updated, old version in Archive/versions/{keep.name}", reason="updated by user")
     _reindex(root, None)
-    return {"ok": True, "status": "updated", "path": str(p), "old_version": str(keep),
-            "message": f"Updated {rel.as_posix()}. Old version kept at Archive/versions/{keep.name}."}
+    r = {"ok": True, "status": "updated", "path": str(p), "old_version": str(keep),
+         "message": f"Updated {rel.as_posix()}. Old version kept at Archive/versions/{keep.name}."}
+    if mem:
+        checked = _check_new_lines(root, target, body, old)
+        r.update(lines=checked, warnings=[w for c in checked for w in c["warnings"]],
+                 similar=[s for c in checked for s in c["similar"]])
+        if r["similar"]:
+            r["message"] += " Similar lines found: settle each with atlas update --settle."
+    return r
 
 
 def delete(path: str, *, ws: str | None = None) -> dict:
