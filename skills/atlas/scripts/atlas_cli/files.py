@@ -197,7 +197,7 @@ def format_parsed(ln: Line) -> str:
 _FILLER = {"the", "a", "an", "is", "are"}
 _STOP = _FILLER | {"was", "were", "be", "to", "of", "in", "on", "for", "and", "or", "with", "at", "by", "it",
                    "its", "this", "that", "from", "as", "each", "every", "about", "should", "must", "s"}
-_BRACKET = re.compile(r"\[[^\[\]]*\]")
+_WORD = re.compile(r"[-+<>%$€£≤≥]|\w+")
 
 
 def real_source(src: str | None) -> bool:
@@ -214,12 +214,12 @@ def source_rank(src: str | None) -> int:
 def _words(ln: Line) -> list[str]:
     t = _LINK.sub(" ", ln.text)
     t = _TAG.sub(" ", t)
-    t = _BRACKET.sub(" ", t)
+    t = t.replace("[sensitive]", " ")
     out = []
-    for w in re.findall(r"\w+", t.lower()):
+    for w in _WORD.findall(t.lower()):  # signs like - < > % $ count: "-5" is not "5"
         if w in _FILLER:
             continue
-        if len(w) > 3 and w.endswith("s") and not w.endswith("ss"):
+        if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):  # "news" stays, "sessions" loses its s
             w = w[:-1]
         out.append(w)
     return out
@@ -265,6 +265,14 @@ def merge_lines(old: Line, new: Line) -> Line:
         since = min(dates) if dates else None
     out = Line(**{**winner.__dict__})
     out.frequency, out.since = freq, since
+    loser = new if winner is old else old
+    have = {t.lower() for t in out.tags}
+    extra = [t for t in loser.tags if t.lower() not in have and t.lower() != "important"]
+    if extra:  # both lines' topics stay findable, for example two repo tags
+        add = " ".join("#" + t for t in extra)
+        i = out.text.find("[[")
+        out.text = (out.text[:i].rstrip() + " " + add + " " + out.text[i:]) if i >= 0 else (out.text + " " + add)
+        out.tags = out.tags + extra
     if old.important or new.important:
         out.important = True
         if "important" not in [t.lower() for t in out.tags]:

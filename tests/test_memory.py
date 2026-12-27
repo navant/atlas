@@ -1389,7 +1389,7 @@ def test_add_safe_repeat_merges_into_one_line(alpha):
     text = _mem(alpha)
     assert text.lower().count("deliver two sessions") == 1
     assert r["merged"] is True
-    assert r["saved"] == ("- [decision] deliver two sessions, not four, budget cut [[Initiative one]] (src: user, 2026-12-22)"
+    assert r["saved"] == ("- [decision] deliver two sessions, not four, budget cut #budget [[Initiative one]] (src: user, 2026-12-22)"
                           " (frequency 2, since 2026-12-18)")
     assert text.rstrip().endswith(r["saved"])
     hist = (alpha / "Archive" / "history.md").read_text(encoding="utf-8")
@@ -1731,3 +1731,38 @@ def test_memory_files_only_atlas_subject_names(alpha):
     names = {p.name for p in memory.memory_files(config.get_root(), target)}
     assert {"notes.md", "notes-2025.md", "atlas-notes.md", "atlas-notes-2024.md", "memory.md"} <= names
     assert "plan.md" not in names  # Atlas never names a subject file this way, so it is the user's
+
+
+def test_add_two_lines_first_merges_second_still_checked(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Sponsor is Bob. [[Initiative one]] (src: user, 2026-11-01)\n")
+    r = memory.add("memory.md", "- [fact] sponsor is bob [[Initiative one]] (src: user, 2026-12-20)\n"
+                                "- [fact] Sponsor is Carol. [[Initiative one]] (src: user, 2026-12-21)", ws="alpha")
+    assert len(r["lines"]) == 2 and r["lines"][0]["merged"]
+    assert any("sponsor is bob" in s["raw"].lower() for s in r["lines"][1]["similar"])
+
+
+def test_add_merge_where_old_wins_can_be_undone_exactly(alpha):
+    from atlas_cli import dream
+    old = "- [fact] Zeta runs nightly. [[Topic]] (src: mail:M1, 2026-11-01)"
+    new = "- [fact] zeta runs nightly [[Topic]] (src: inferred, 2026-12-20)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(old + "\n")
+    memory.add("memory.md", new, ws="alpha")
+    assert "settle_changed_to" in _hist(alpha)
+    dream.undo("2026-12-22", ws="alpha", line=old)
+    lines = _mem(alpha).split("\n")
+    assert old in lines and new in lines and _mem(alpha).lower().count("zeta runs nightly") == 2
+
+
+def test_settle_both_with_different_links_does_not_hide_other_pairs(alpha):
+    a = "- [fact] Office in Sydney. [[Acme]] (src: user, 2026-12-01)"
+    b = "- [fact] Office in Sydney. [[Initech]] (src: user, 2026-12-02)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(a + "\n" + b + "\n")
+    memory.settle("memory.md", a, b, how="both", ws="alpha")
+    target = config.resolve_target(config.get_root(), "alpha")
+    c = files.parse_line("- [fact] Office in Sydney. [[Globex]] (src: user, 2026-12-03)")
+    assert memory.is_reviewed(target, files.parse_line(a), files.parse_line(b))
+    assert not memory.is_reviewed(target, c, files.parse_line(a))
+    assert memory.is_reviewed(target, files.parse_line(a.replace("[[Acme]]", "[[acme-file|Acme]]")), files.parse_line(b))

@@ -533,3 +533,28 @@ def test_cli_admin_undo_line(alpha, capsys):
     memory.settle("memory.md", a, b, how="rejected", ws="alpha")
     assert cli.main(["admin", "undo", "2026-12-22", "--line", b, "--ws", "alpha", "--json"]) == 0
     assert b in read(alpha / "memory.md").split("\n")
+
+
+def test_year_split_never_moves_sensitive_lines(alpha):
+    rows = [f"- [fact] New fact {i}. [[Big topic]] (src: user, 2026-06-{i % 28 + 1:02d})" for i in range(150)]
+    rows += ["- [fact] Secret pricing deal [sensitive] [[Big topic]] (src: user, 2024-01-05)"]
+    notes = _subject_file(alpha, "notes.md", rows)
+    dream.dream(ws="alpha")
+    assert "Secret pricing deal" in read(notes)
+    assert not (alpha / "Big topic" / "notes-2024.md").exists()
+    assert "Secret pricing" not in history(alpha)
+
+
+def test_relation_lines_are_not_memory(alpha):
+    for y in ("2023", "2024"):
+        p = _subject_file(alpha, f"notes-{y}.md", [f"- [fact] Fact of {y}. [[Big topic]] (src: user, {y}-02-01)"],
+                          title=f"Big topic {y}")
+        with open(p, "a", encoding="utf-8") as f:
+            f.write("\n## Relations\n- part_of [[Big topic]]\n")
+    for _ in range(2):
+        res = dream.dream(ws="alpha")
+    for y in ("2023", "2024"):
+        assert "- part_of [[Big topic]]" in read(alpha / "Big topic" / f"notes-{y}.md")
+    assert "part_of" not in history(alpha)
+    rev = res["units"]["alpha"]["review"]
+    assert not any("part_of" in x["raw"] for x in rev["undated"])

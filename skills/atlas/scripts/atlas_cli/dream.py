@@ -174,11 +174,7 @@ def _memory_lines(u: _Unit) -> list[tuple[Path, int, files.Line]]:
         got = u.read(p)
         if not got:
             continue
-        lines = got[0].split("\n")
-        for i in range(files.fm_end(lines), len(lines)):
-            ln = files.parse_line(lines[i])
-            if ln and not ln.sensitive and ln.category != "pointer":
-                out.append((p, i, ln))
+        out += [(p, i, ln) for i, ln in memory.memory_bullets(got[0].split("\n"))]
     return out
 
 
@@ -584,7 +580,9 @@ def _split_years(u: _Unit, p: Path, limit: int) -> None:
     if len(bullets) <= limit:
         return
     parsed = [(x, files.parse_line(x)) for x in bullets]
-    dated = sorted([t for t in parsed if t[1] and t[1].date], key=lambda t: t[1].date, reverse=True)
+    # [sensitive] lines are never moved automatically: they stay, counted with the undated ones
+    dated = sorted([t for t in parsed if t[1] and t[1].date and not t[1].sensitive],
+                   key=lambda t: t[1].date, reverse=True)
     undated = len(parsed) - len(dated)
     move = [t for t in dated[max(limit - undated, 0):]]
     if not move:

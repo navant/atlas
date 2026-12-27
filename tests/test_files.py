@@ -338,3 +338,22 @@ def test_strength_levels():
     assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 2, since 2026-11-01)")) == "repeated"
     assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 3, since 2026-11-21)")) == "repeated"
     assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 3, since 2026-11-01)")) == "strong"
+
+
+@pytest.mark.parametrize("a,b", [
+    ("- [fact] Offset is -5.", "- [fact] Offset is 5."),
+    ("- [fact] Latency <100ms.", "- [fact] Latency >100ms."),
+    ("- [fact] Budget $40k.", "- [fact] Budget €40k."),
+    ("- [fact] Fee is 5%.", "- [fact] Fee is 5."),
+    ("- [decision] Pick option [A].", "- [decision] Pick option [B]."),
+    ("- [fact] Show the news.", "- [fact] Show the new."),
+])
+def test_safe_key_symbols_and_short_plurals_never_join(a, b):
+    assert files.safe_key(P(a)) != files.safe_key(P(b))
+
+
+def test_merge_keeps_tags_from_both_lines():
+    old = P("- [decision] Use pytest. #repo-a (src: user, 2026-11-01)")
+    new = P("- [decision] use pytest #repo-b (src: user, 2026-12-01)")
+    m = files.merge_lines(old, new)
+    assert "#repo-a" in m.raw and "#repo-b" in m.raw

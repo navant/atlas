@@ -1059,16 +1059,27 @@ def _type_warning(ln: files.Line) -> str | None:
             if cat else f"No type. Start the line with one of: {', '.join(files.TYPES)}. Saved as written.")
 
 
+_RELATION = re.compile(r"^[a-z][a-z_]*\s+\[\[[^\]]+\]\]$")
+
+
+def memory_bullets(lines: list[str]) -> list[tuple[int, files.Line]]:
+    """The memory lines of a file: bullets after the front matter, leaving out pointers, [sensitive]
+    lines and typed relations such as "- part_of [[X]]". Used by add, settle and dreaming alike."""
+    out = []
+    for i in range(files.fm_end(lines), len(lines)):
+        ln = files.parse_line(lines[i])
+        if (ln and not ln.sensitive and ln.category != "pointer"
+                and not (ln.category is None and _RELATION.match(ln.text))):
+            out.append((i, ln))
+    return out
+
+
 def _candidates(root: Path, target: config.Target) -> list[tuple[Path, int, files.Line]]:
-    """Every current bullet line in the level's memory files: (file, 0-based index, line)."""
+    """Every current memory line in the level's memory files: (file, 0-based index, line)."""
     out = []
     for p in memory_files(root, target):
-        text, _ = files.read_text(p, errors="replace")
-        lines = text.split("\n")
-        for i in range(files.fm_end(lines), len(lines)):
-            ln = files.parse_line(lines[i])
-            if ln and not ln.sensitive and ln.category != "pointer":
-                out.append((p, i, ln))
+        lines = files.read_text(p, errors="replace")[0].split("\n")
+        out += [(p, i, ln) for i, ln in memory_bullets(lines)]
     return out
 
 
@@ -1130,12 +1141,16 @@ def _after_add(root: Path, target: config.Target, p: Path, count: int) -> list[d
     strict = target.type == "team"
     out = []
     lines, _ = files._load_lines(p)
-    start = len(lines) - count
-    for i in range(start, len(lines)):
+    i = len(lines) - count
+    while True:
         lines, _ = files._load_lines(p)
-        ln = files.parse_line(lines[i]) if i < len(lines) else None
+        if i >= len(lines):
+            break
+        ln = files.parse_line(lines[i])
+        i += 1
         if not ln or ln.category == "pointer":
             continue
+        here = i - 1
         res = {"saved": ln.raw, "merged": False, "similar": [], "warnings": [], "tag_hints": []}
         w = _type_warning(ln)
         if w:
@@ -1143,22 +1158,26 @@ def _after_add(root: Path, target: config.Target, p: Path, count: int) -> list[d
         if ln.sensitive:
             out.append(res)
             continue
-        cands = [c for c in _candidates(root, target) if not (c[0].resolve() == p.resolve() and c[1] == i)]
+        cands = [c for c in _candidates(root, target) if not (c[0].resolve() == p.resolve() and c[1] == here)]
         key = files.safe_key(ln, strict=strict)
         twin = next((c for c in cands if files.safe_key(c[2], strict=strict) == key), None)
         if twin:
             op, oi, old = twin
             merged = files.merge_lines(old, ln)
             if op.resolve() == p.resolve():
-                _edit(p, {i: merged.raw, oi: None})
+                _edit(p, {here: merged.raw, oi: None})
             else:
-                _edit(p, {i: merged.raw})
+                _edit(p, {here: merged.raw})
                 _edit(op, {oi: None})
-            files.history_append(_history_file(target), started=old.since or old.date, ended=files.today(),
+            hist = _history_file(target)
+            files.history_append(hist, started=old.since or old.date, ended=files.today(),
                                  file=_rel_to(target, op), text=old.raw[2:], reason=f"merged_into {_rel_to(target, p)}")
+            if merged.raw != ln.raw:  # so undo --line puts back the line exactly as it was written
+                files.history_append(hist, started=None, ended=files.today(), file=_rel_to(target, p),
+                                     text=ln.raw[2:], reason=f"settle_changed_to {merged.raw[2:]}")
             res.update(saved=merged.raw, merged=True)
-            if op.resolve() == p.resolve() and oi < i:
-                start -= 1
+            if op.resolve() == p.resolve() and oi < here:
+                i -= 1  # a line above moved out, so the next new line is one up
         else:
             res["similar"] = similar_lines(root, target, ln, cands=cands)
             res["tag_hints"] = tag_hints(root, target, ln, cands=cands)
@@ -1192,9 +1211,12 @@ def _check_new_lines(root: Path, target: config.Target, text: str, old: str) -> 
 
 
 def _review_key(ln: files.Line) -> str:
-    """Type and words only: dreaming may rewrite a link to [[file|Title]], which must not reopen the pair."""
+    """Type, link titles and words. A link counts by its shown title, so dreaming rewriting
+    [[Acme]] to [[acme-file|Acme]] does not reopen the pair, while [[Globex]] is still a new pair."""
     k = files.safe_key(ln)
-    return hashlib.sha1(repr((k[0], k[2])).encode("utf-8")).hexdigest()[:12]
+    titles = sorted(((m.group(2) or m.group(1)).strip().lower()
+                     for m in re.finditer(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]", ln.text)))
+    return hashlib.sha1(repr((k[0], tuple(titles), k[2])).encode("utf-8")).hexdigest()[:12]
 
 
 def _reviewed_file(target: config.Target) -> Path:

@@ -50,7 +50,7 @@ atlas update <file of the old line> --settle "<exact old line>" --with "<exact n
 
 | Outcome | When | Result |
 |---|---|---|
-| `same` | The same memory in other words | One line, counted if it qualifies |
+| `same` | The same memory in other words | One line, counted if it qualifies. It keeps the wording of the better source, then the later date, and the tags of both |
 | `replaced` | The new line is the truth now | The old line goes to history |
 | `rejected` | The old line still holds | The new line goes to history |
 | `both` | Both are true | Both stay, the pair is not raised again |
@@ -58,8 +58,8 @@ atlas update <file of the old line> --settle "<exact old line>" --with "<exact n
 Which one wins, in order:
 
 1. Different workspace, client or situation: not a conflict, `both`.
-2. Dates and status of events: the live calendar, mail or ticket wins.
-3. Preferences and decisions: the user's latest clear statement wins, however high the old count. A one-off changes nothing and is not saved.
+2. Dates and status of events: the live calendar, mail or ticket wins. With no live source to check, ask.
+3. Preferences, decisions, and facts or status the user states: the user's latest clear statement wins, however high the old count. A one-off changes nothing and is not saved.
 4. An `inferred` line loses to any real source (`rejected` when the older line wins).
 5. Another source disagrees with the user, or it is unclear: ask the user.
 
@@ -67,7 +67,7 @@ A team workspace needs `--confirmed` for `same`, `replaced` and `rejected`: pass
 
 ## When memory gets long
 
-`memory.md` over its limit (150 in `atlas.json` `limits`): dreaming moves the biggest subject, except `#important` lines, to `<Subject>/notes.md` (`atlas-notes.md` if you already have your own `notes.md`) and leaves one pointer: `- [pointer] <Subject>: 190 lines in [[<Subject>]], 2025-03-02 to 2026-12-27 (updated 2026-12-27)`. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's own date. These files are searched and checked like `memory.md`, never loaded at session start.
+`memory.md` over its limit (150 in `atlas.json` `limits`): dreaming moves the biggest subject, except `#important` lines, to `<Subject>/notes.md` (`atlas-notes.md` if you already have your own `notes.md`) and leaves one pointer: `- [pointer] <Subject>: 190 lines in [[<Subject>]], 2025-03-02 to 2026-12-27 (updated 2026-12-27)`. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's own date. These files are searched and checked like `memory.md`, never loaded at session start. Atlas knows them by name (`notes.md`, `atlas-notes.md`, `notes-<year>.md`) and `type: subject`: rename one and it becomes an ordinary note. `atlas admin undo` puts moved lines back, at the end of the file rather than in their old place.
 
 ## The map
 
