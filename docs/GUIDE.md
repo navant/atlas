@@ -241,6 +241,7 @@ atlas delete Projects/old-idea.md --ws alpha
 atlas search "launch" --ws alpha
 atlas search "launch" --past              also old versions, deleted files and the archive
 atlas search --tag budget --category decision
+atlas search "launch" --since 2026-11-01   only lines dated on or after that day
 atlas search --history                    recent updates, deletes and archives
 atlas search --backlinks "Website"        everything that links to Website
 ```
@@ -258,17 +259,28 @@ Content for `create`, `add` and `update` comes from `--text`, or from standard i
 Any Markdown works. A memory line in this shape is the most useful, because search can filter on each part:
 
 ```
-- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)
+- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18) (frequency 2, since 2026-11-02)
 ```
 
 | Part | Example | Why |
 |---|---|---|
-| Category | `[decision]` `[fact]` `[risk]` `[preference]` `[status]` `[goal]` `[next]` | Filter by kind |
-| Tag | `#budget` | Group across files |
+| Type | `[decision]` `[fact]` `[preference]` `[risk]` `[status]` `[goal]` `[next]` `[output]` | Filter by kind |
+| Tag | `#budget`, and `#important` when you say so | Group across files. Important lines never move out of `memory.md` |
 | Link | `[[Initiative one]]` | Connect to a file or a thing. No page is needed. |
-| Source | `(src: mail:M004, 2026-12-18)` | Where it came from and when |
+| Source | `(src: mail:M004, 2026-12-18)` | Who said it and when |
+| Frequency | `(frequency 2, since 2026-11-02)` | Added by Atlas when the same memory comes back from a real source on a later day |
 
-Sources: `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`, or `user` when you said it yourself.
+Sources: `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`, `user` when you said it yourself, or `inferred` when the AI guessed. A memory line with no date gets `(added <date>)`. In a coding workspace Atlas also tags each line with its repo.
+
+**One line per memory.** When a new line is the same memory in other words (only capitals, punctuation, a plural or "the" differ), Atlas combines the two and counts it. When it is only close, for example "Review on 14 Jan" against "Review on 21 Jan", the AI gets the old line back as `similar` and settles the pair:
+
+```
+atlas update memory.md --settle "<old line>" --with "<new line>" --as replaced
+```
+
+`same` combines them, `replaced` keeps the new one, `rejected` keeps the old one, `both` keeps both and stops asking. The removed line goes to `Archive\history.md`, and `atlas admin undo <date> --line "<old line>"` brings it back.
+
+**Reference files.** Give a file such as coding standards or a deployment policy a `description:` in its front matter (what it is and when to read it). `atlas fetch` ends with a short map that lists these files, the subject files with their dates, and the top tags, so the AI knows where to look.
 
 Links resolve by a file's `title` or `aliases`, then by its file name when that is unique, never by its folder path, so moving or archiving a file never breaks a link.
 
@@ -336,16 +348,17 @@ atlas admin dream --ws alpha   one workspace
 atlas admin dream --dry-run    report what would change, change nothing
 ```
 
-Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`). Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
+Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`) and the subject files it made for overflow. Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
 
 | Step | What it does |
 |---|---|
 | Lock | Stops two runs at once. A lock older than 3 hours is ignored. |
 | Index | Brings `atlas.db` up to date |
 | Scan | Reports any secrets found. Never changes or prints them. |
-| Clean | Removes exact duplicate lines and merges sync conflict copies (`memory (1).md`) |
+| Clean | Combines repeated lines across memory, subject and year files (the better source and the later date win, the count goes up) and merges sync conflict copies (`memory (1).md`) |
 | Links and tags | Adds missing front matter, points links at the right file name, merges tag spellings (`#Budget`, `#budgets` to `#budget`), removes links that cross levels |
-| Overflow | When `memory.md` passes its limit, moves the biggest subject to its own file and leaves a pointer line |
+| Overflow | When `memory.md` passes its limit, moves the biggest subject (not `#important` lines) to `<Subject>/notes.md` and keeps one pointer line per subject. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's date |
+| Review | Lists similar pairs, undated lines, and status, next and goal lines older than 30 days (facts and risks after 90). Report only: an AI running dreaming settles the pairs |
 | Log | Writes a log to your local app data folder |
 
 Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a run did something you do not like:
@@ -354,7 +367,7 @@ Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a
 atlas admin undo 2026-12-23
 ```
 
-That puts back everything dreaming changed on that date.
+That puts back everything dreaming changed on that date, including merges and overflow moves. Lines you or your AI settled stay settled.
 
 ## 12. Connectors: never read the same email twice
 

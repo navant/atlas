@@ -18,20 +18,60 @@ Add `sensitive: true` to mark a whole file as sensitive.
 ## Lines
 
 ```
-- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)
+- [decision] Deliver two sessions, not four. #budget #important [[Initiative one]] (src: mail:M004, 2026-12-18) (frequency 3, since 2026-10-02)
 ```
+
+In this order: type, words, tags, links, then the markers Atlas reads.
 
 | Part | Format | Purpose |
 |---|---|---|
-| Category | `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, or any word | Filter by kind |
-| Tag | `#word` | Group across files and levels |
+| Type | `[decision]`, `[fact]`, `[preference]`, `[risk]`, `[status]`, `[goal]`, `[next]`, `[output]` | Filter by kind. Another word is saved with a warning. Rules go in `AGENTS.md` |
+| Tag | `#word` | Group across files and levels. Use tags already in use (`tag_hints`) |
+| Important | `#important` | Only when the user says so. Never moved out of `memory.md` |
 | Link | `[[Title]]` or `[[Title#Heading]]` | Connect to a file, a heading, or a thing |
-| Source | `(src: <ref>, <date>)` | Where it came from and when |
+| Source | `(src: <who>, <date>)` or `(src: user, claude-code, <date>)` | Who said it and when: `user`, a connector ref, or `inferred` for a guess |
+| Added | `(added <date>)` | Atlas adds it when a memory line has no date |
+| Frequency | `(frequency N, since <date>)` | Atlas counts a repeat from a real source on a later day |
 | Sensitive | `[sensitive]` | Restricts the line (see Privacy) |
 
-Categories used by dreaming: `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, `[goal]`, `[next]`.
+Dates are `YYYY-MM-DD`. A rule in `AGENTS.md` ends with `(learned <date>)`. Strength is shown in search results, never written: new (1), repeated (2 or more), strong (3 or more over at least 30 days).
 
-Dates are `YYYY-MM-DD`. A rule in `AGENTS.md` ends with `(learned <date>)`.
+In a coding workspace Atlas adds the repo as a tag (`#my-repo`) to every new memory line.
+
+## Repeats and similar lines
+
+Atlas combines a **safe repeat** by itself: same type and links, words that differ only in capitals, punctuation, a plural "s" or "the", "a", "is". A different number, date, name, word order, or a word like "not", "never", "only", "before", "after" is never a safe repeat. In a team workspace only identical lines combine.
+
+Anything else that is close comes back as `similar`. Settle each pair:
+
+```
+atlas update <file of the old line> --settle "<exact old line>" --with "<exact new line>" --as <outcome>
+```
+
+| Outcome | When | Result |
+|---|---|---|
+| `same` | The same memory in other words | One line, counted if it qualifies |
+| `replaced` | The new line is the truth now | The old line goes to history |
+| `rejected` | The old line still holds | The new line goes to history |
+| `both` | Both are true | Both stay, the pair is not raised again |
+
+Which one wins, in order:
+
+1. Different workspace, client or situation: not a conflict, `both`.
+2. Dates and status of events: the live calendar, mail or ticket wins.
+3. Preferences and decisions: the user's latest clear statement wins, however high the old count. A one-off changes nothing and is not saved.
+4. An `inferred` line loses to any real source (`rejected` when the older line wins).
+5. Another source disagrees with the user, or it is unclear: ask the user.
+
+A team workspace needs `--confirmed` for `same`, `replaced` and `rejected`: pass it only when the user asked. `atlas admin undo <date> --line "<old line>"` reverses one settle.
+
+## When memory gets long
+
+`memory.md` over its limit (150 in `atlas.json` `limits`): dreaming moves the biggest subject, except `#important` lines, to `<Subject>/notes.md` (`atlas-notes.md` if you already have your own `notes.md`) and leaves one pointer: `- [pointer] <Subject>: 190 lines in [[<Subject>]], 2025-03-02 to 2026-12-27 (updated 2026-12-27)`. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's own date. These files are searched and checked like `memory.md`, never loaded at session start.
+
+## The map
+
+`atlas fetch` with no path ends with a `=== Map ===`: the files that have a `description:` in their front matter, grouped by type, the subjects with their line counts and dates, the top tags and the number of `#important` lines. Give every reference file a description saying what it is and when to read it.
 
 ## Source refs
 

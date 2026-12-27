@@ -147,7 +147,9 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- Initiatives\         [NAMED]
 |   |   |   +-- initiative-one\
 |   |   |   |   +-- brief.md     [NAMED]  goal, status, next (about 20 lines)
-|   |   |   |   +-- memory.md             overflow lines for this initiative only
+|   |   |   +-- Initiative one\          made by overflow
+|   |   |   |   +-- notes.md              newest overflow lines on the subject
+|   |   |   |   +-- notes-2025.md         older lines, by each line's year
 |   |   |   |   +-- <any files>  [FREE]
 |   |   +-- Projects\ Areas\ Resources\   from atlas.json folders
 |   |   +-- Archive\             [FIXED]  history.md, versions\, deleted\
@@ -231,10 +233,13 @@ aliases: [init-one]          # other names that resolve to this file
 
 | Part | Format | Purpose |
 |---|---|---|
-| Category | `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, or any word | Filter by kind ("all decisions in alpha") |
-| Tag | `#word` | Group across files and levels |
+| Type | `[decision]`, `[fact]`, `[preference]`, `[risk]`, `[status]`, `[goal]`, `[next]`, `[output]` | Filter by kind ("all decisions in alpha") |
+| Tag | `#word`, `#important` | Group across files and levels. Important lines stay in `memory.md` |
 | Link | `[[Title]]` or `[[Title#Heading]]` | Connect to another file, heading, or thing |
-| Source | `(src: <ref>, <date>)` | Where the fact came from and when |
+| Source | `(src: <ref>, <date>)` | Who said it (`user`, a connector ref, `inferred`) and when |
+| Frequency | `(frequency N, since <date>)` | Added by Atlas when a real source repeats the memory on a later day |
+
+Atlas adds `(added <date>)` to a memory line with no date. A repeat in other words is combined into one line; a line that is only similar comes back to the AI, which settles the pair with `atlas update --settle` as same, replaced, rejected or both. Session start ends with a map of the files that have a `description:` in their front matter.
 
 **3. Relations section: typed links**
 
@@ -264,8 +269,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 | Event | What happens |
 |---|---|
-| A fact changes | The bot fetches the file, edits it, and runs `atlas update`. The previous copy goes to `Archive\versions\`, and `history.md` logs the change. |
-| `memory.md` passes 150 lines | Dreaming moves the largest subject's lines into that subject's folder (for example `Initiatives\initiative-one\memory.md`) and leaves one pointer line. |
+| A fact changes | The bot adds the new line and settles it against the old one (`atlas update --settle`). The old line goes to `history.md`. |
+| `memory.md` passes 150 lines | Dreaming moves the largest subject's lines, except `#important` ones, to `<Subject>\notes.md` and keeps one pointer line per subject. When `notes.md` passes the limit, its oldest lines go to `notes-<year>.md` by each line's date. |
 | An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. |
 | A file is no longer needed | `atlas delete` moves it to `Archive\deleted\`. Fixed files cannot be deleted. |
 | `me.md` or `AGENTS.md` changes | Same rule: `atlas update`, previous copy kept. |
@@ -399,16 +404,16 @@ In code linked to a coding workspace, that workspace is the default (after `--ws
 
 `atlas admin dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas admin undo <date>` brings it back.
 
-**What dreaming may change.** By default only Atlas's own memory files at the top of each level: `memory.md`, `me.md` and `brief.md` (the files listed under `limits`), plus their sync conflict copies. Every other note in the folder belongs to the user: dreaming reads it for link targets but never edits, dedupes, links or moves it. Set `"dream_scope": "all"` in `atlas.json` to let dreaming tidy every Markdown file.
+**What dreaming may change.** By default only Atlas's own memory files at the top of each level: `memory.md`, `me.md` and `brief.md` (the files listed under `limits`), the subject and year files overflow made (`type: subject`), plus their sync conflict copies. Every other note in the folder belongs to the user: dreaming reads it for link targets but never edits, dedupes, links or moves it. Set `"dream_scope": "all"` in `atlas.json` to let dreaming tidy every Markdown file.
 
 | # | Step | Result |
 |---|---|---|
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
-| 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file |
+| 4 | **Clean** | Merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, then combines repeated lines across memory, subject and year files: the better source and the later date win, and the count goes up |
 | 5 | **Links and tags** | Adds missing front matter, points links at the file name when it differs from the title (for Obsidian; never at a copy in `Archive`), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
-| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
+| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md`. The result also lists similar pairs, undated lines and stale lines, report only |
 | 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
 Every step is a plain script and needs no AI.
