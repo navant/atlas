@@ -7,6 +7,7 @@ from __future__ import annotations
 from pathlib import Path
 import hashlib
 import json
+import os
 import re
 import shutil
 
@@ -979,18 +980,25 @@ def _is_subject(p: Path) -> bool:
     return str(meta.get("type") or "") == "subject"
 
 
+_SUBJECT_NAME = re.compile(r"^(?:atlas-)?notes(?:-\d{4})?\.md$")
+
+
 def memory_files(root: Path, target: config.Target) -> list[Path]:
     """Files whose lines get dates, counts and conflict checks: the limits files at the top of the
     level, plus the subject files Atlas made for overflow (front matter type: subject)."""
     limits = config.read_atlas(root).get("limits") or DEFAULT_LIMITS
     base = target.dir
     out = [base / n for n in limits if (base / n).is_file()]
-    for q in scan._md_files(base):
-        rel = q.relative_to(base)
-        if rel.parts[0] in ("Archive", "AI-Toolkit") or (q.parent == base and q.name in limits):
-            continue
-        if _is_subject(q):
-            out.append(q)
+    for dirpath, dirnames, filenames in os.walk(base):
+        if Path(dirpath) == base:  # Atlas upkeep and copies of other tools' setup are never memory
+            dirnames[:] = [d for d in dirnames if d not in ("Archive", "AI-Toolkit")]
+        dirnames[:] = sorted(d for d in dirnames if d not in scan._SKIP_DIRS)
+        for fn in sorted(filenames):
+            # only names Atlas gives to subject files, so other notes are never opened
+            if _SUBJECT_NAME.match(fn) and not (Path(dirpath) == base and fn in limits):
+                q = Path(dirpath) / fn
+                if _is_subject(q):
+                    out.append(q)
     return out
 
 

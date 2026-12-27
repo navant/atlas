@@ -98,7 +98,7 @@ class _Unit:
         files at the top of the level (memory.md, me.md, brief.md): other notes in the folder are
         the user's. dream_scope "all" in atlas.json opens every Markdown file to the dream."""
         return (self.scope == "all" or (p.parent == self.base and p.name in self.memory_files)
-                or memory._is_subject(p))
+                or (memory._SUBJECT_NAME.match(p.name) is not None and memory._is_subject(p)))
 
     def edits(self):
         """Files the dream may change. Every file is still read for link targets."""

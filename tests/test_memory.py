@@ -1720,3 +1720,14 @@ def test_map_rebuilt_after_db_deleted(alpha):
 def test_fetch_message_has_map_section(alpha):
     msg = memory.load("alpha")["message"]
     assert "=== Map ===" in msg and msg.index("=== Map ===") < msg.index("=== memory.md ===")
+
+
+def test_memory_files_only_atlas_subject_names(alpha):
+    for rel in ("Topic/notes.md", "Topic/notes-2025.md", "Topic/atlas-notes.md", "Topic/atlas-notes-2024.md", "Topic/plan.md"):
+        p = alpha / rel
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("---\ntitle: Topic\ntype: subject\n---\n# Topic\n", encoding="utf-8")
+    target = config.resolve_target(config.get_root(), "alpha")
+    names = {p.name for p in memory.memory_files(config.get_root(), target)}
+    assert {"notes.md", "notes-2025.md", "atlas-notes.md", "atlas-notes-2024.md", "memory.md"} <= names
+    assert "plan.md" not in names  # Atlas never names a subject file this way, so it is the user's
