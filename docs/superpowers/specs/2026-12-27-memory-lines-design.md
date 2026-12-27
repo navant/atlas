@@ -221,3 +221,12 @@ Important: 3 lines (atlas search --tag important)
 ## Left to the builder
 
 Exact matching and scoring, the list of words to ignore, the layout of `reviewed.md`, how history records enough to undo exactly, error names, and which existing module each function goes in (no new modules).
+
+## 11. People and events (optional pages)
+
+- A person page is a reference; an event page is history written after it happened. The calendar stays the truth for the schedule.
+- `atlas create <name> --template person|event`: a bare name goes to `atlas.json` `"places"` (defaults `People`, `Events`). A workspace's own `places` (its `atlas.json` entry, Self's `self` entry or a team's `workspace.json`) wins key by key. A full path is used as given.
+- Event files start with the date; a name without one gets today's. Front matter `date:`, title without the date.
+- Pages are found by `type`, not folder. `create`, `add` and `update` return `link_hints` for pages of the same level named in the new text without a link (whole words, exact case, 3 letters or more, not the page itself, not sensitive pages). The AI adds the link; Atlas never rewrites text.
+- The map shows counts and the latest event only. `admin status` returns `places`.
+- Not built: automatic linking in dreaming (later, opt in).

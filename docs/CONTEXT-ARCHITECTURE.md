@@ -116,9 +116,9 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 ```
 <root>\                                       any synced folder
 |
-+-- atlas.json                   [FIXED]  folders, limits, every workspace and its settings
++-- atlas.json                   [FIXED]  folders, limits, places, every workspace and its settings
 +-- templates\                   [FIXED]  one note template per type, not indexed
-|   +-- memory.md  project.md  area.md  person.md
+|   +-- memory.md  project.md  area.md  person.md  event.md
 |
 +-- self\                                     LEVEL 1: SELF
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
@@ -255,6 +255,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 **4. Links without pages.** A link does not need a file to exist. `[[Person X]]` used in five files is tracked in the index as one thing with five backlinks, and no `Person X.md` is ever created. This gives a graph of people, systems and topics without a page for every thing. A page is created only if you decide a thing needs its own notes.
 
+**5. People and events (optional pages).** When the user asks, a person gets a page (a reference: who, role, what they own, how to reach them) and an event gets one (history written after it happened: what happened, decisions, follow-ups, people; the calendar stays the truth for the schedule). `atlas create "Ana Lee.md" --template person` or `atlas create 2026-12-20-acme-offsite.md --template event`: a bare name goes to the folder in `atlas.json` `"places"` (defaults `People`, `Events`; a workspace entry or a team's `workspace.json` may override each key). Pages are found by `type: person` or `type: event`, not by folder. `create`, `add` and `update` return `link_hints`: pages of the same level whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more). The AI adds the `[[link]]`; Atlas never rewrites text. The session map shows only counts and the latest event.
+
 **5. Rules**
 
 - Links resolve by `title` or `aliases`, then by file name when it is unique, not by folder path. Moving a file or archiving it never breaks a link.
@@ -378,7 +380,7 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas create <path/>` | Creates a folder |
-| `atlas create <path.md> [--template project\|area\|person\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. |
+| `atlas create <path.md> [--template project\|area\|person\|event\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
 | `atlas add <path> --text <content>` | Appends to a file that exists. Scan runs first. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
@@ -445,7 +447,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
 
-One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
+One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, the folders for person and event pages (`places`), Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
 
 A team workspace also keeps its own `workspace.json` in the shared folder (members, `dream_runner`, `sensitive_words`), because other members need it. A folder's own `workspace.json` wins over `atlas.json`.
 
@@ -661,7 +663,7 @@ atlas\                                the repo is the plugin
 |           +-- scan.py               secret and sensitive checks
 |           +-- dream.py              dreaming steps, undo
 |           +-- mcp_server.py         MCP over stdio, calls the same functions as the CLI
-|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person)
+|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person, event)
 +-- tests\                            one test file per module, plus the sample workspace from section 11
 +-- pyproject.toml                    pip install . gives the same CLI as the `atlas` command
 ```

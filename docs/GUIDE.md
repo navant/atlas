@@ -108,7 +108,7 @@ After setup and one workspace:
 ```
 My Memory\
 +-- atlas.json                 the one settings file
-+-- templates\                 memory.md, project.md, area.md, person.md
++-- templates\                 memory.md, project.md, area.md, person.md, event.md
 +-- self\
 |   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
 |   +-- Archive\history.md
@@ -134,6 +134,7 @@ My Memory\
 {
   "folders": ["Projects", "Outputs"],
   "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
+  "places": {"person": "People", "event": "Events"},
   "self": {"sensitive_words": []},
   "workspaces": [
     {"name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "claude-code",
@@ -144,13 +145,14 @@ My Memory\
 
 - `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
 - `limits`: the most lines a file may hold before dreaming moves the overflow out. These are also the only files dreaming changes.
+- `places`: where person and event pages go (see People and events below). A workspace entry can carry its own `places`; a team workspace sets it in its `workspace.json`. Each key you leave out keeps its default.
 - `dream_scope`: leave it out to keep dreaming to the files in `limits`. Set `"all"` to let it tidy every Markdown note.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
 
 ### Templates
 
-`templates\` holds one starting file per note type: `memory.md`, `project.md`, `area.md` and `person.md`. Edit them to change what a new note contains. `{{title}}` becomes the file's name and `{{name}}` the workspace's name. The templates folder is never searched.
+`templates\` holds one starting file per note type: `memory.md`, `project.md`, `area.md`, `person.md` and `event.md`. Edit them to change what a new note contains. `{{title}}` becomes the file's name and `{{name}}` the workspace's name. The templates folder is never searched.
 
 ## 6. Everyday use through your AI
 
@@ -283,6 +285,8 @@ atlas update memory.md --settle "<old line>" --with "<new line>" --as replaced
 **Reference files.** Give a file such as coding standards or a deployment policy a `description:` in its front matter (what it is and when to read it). `atlas fetch` ends with a short map that lists these files, the subject files with their dates, and the top tags, so the AI knows where to look.
 
 Links resolve by a file's `title` or `aliases`, then by its file name when that is unique, never by its folder path, so moving or archiving a file never breaks a link.
+
+**People and events.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, whenever your AI writes a line that names Ana or the offsite without a link, Atlas returns a link hint and the AI adds `[[Ana Lee]]`, so the page collects everything about her. `atlas fetch` shows how many people and event pages there are.
 
 Write a line only for a decision, a fact that will matter in a month, a preference, or when you say "remember this". For dates and status older than 7 days, or roles and people older than 90 days, the AI checks the live source (mail, calendar) before answering.
 

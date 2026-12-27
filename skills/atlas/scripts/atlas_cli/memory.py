@@ -22,15 +22,17 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RESERVED_NAMES = {"self", "me"}
 WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
 SELF_FIXED = ["AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
-NOTE_TYPES = ("memory", "project", "area", "person")
+NOTE_TYPES = ("memory", "project", "area", "person", "event")
+PAGE_TYPES = ("person", "event")  # pages that get their own folder (atlas.json "places") and link hints
 
 
 def _template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
 
 
-def _render(text: str, name: str, title: str) -> str:
-    return text.replace("{{name}}", name).replace("{{title}}", title)
+def _render(text: str, name: str, title: str, date: str | None = None) -> str:
+    return (text.replace("{{name}}", name).replace("{{title}}", title)
+            .replace("{{date}}", date or files.today()))
 
 
 def _history_text(name: str) -> str:
@@ -317,6 +319,8 @@ def status() -> dict:
                         "memory_lines": _memory_lines(ws.path), "missing": _missing(ws.path, WS_FIXED)})
         if ws.type == "personal" and ws.settings.get("team"):
             wss[-1]["team"] = ws.settings["team"]
+        if isinstance(ws.settings.get("places"), dict):
+            wss[-1]["places"] = config.places(root, config.Target(ws.name, ws.type, ws.path))
         if config.is_coding(ws):
             wss[-1]["kind"] = "coding"
             wss[-1]["repos"] = list(ws.settings.get("repos") or [])
@@ -332,12 +336,14 @@ def status() -> dict:
                 for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
                 if (d / "Skills").is_dir()]
     out += problems
+    where = config.places(root, config.resolve_target(root, "self") if has_self else config.Target("root", "personal", root))
+    out.append(f"People and events: {where['person']}/, {where['event']}/ (atlas.json \"places\").")
     last, hooks = _last_dream(), _hook_files()
     age = _days_since(last)
     out.append(f"Last tidy-up here: {last or 'never'}. Session-start hook: {', '.join(hooks) or 'none'}.")
     upkeep = {"last_dream": last, "dream_days": age, "dream_due": age is None or age > 7, "hook_files": hooks}
     r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems, "upkeep": upkeep,
-         "folders": config.read_atlas(root).get("folders") or [],
+         "folders": config.read_atlas(root).get("folders") or [], "places": where,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
     fix = problems[0].split("Run: ", 1)[1] if problems and "Run: " in problems[0] else None
@@ -518,7 +524,7 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
     for row in conn.execute("select path, type, description from files where workspace=? and archived=0 and "
                             "sensitive=0 and description is not null and description != '' order by path", (level,)):
         rp = rel(row["path"])
-        if rp and Path(rp).name.lower() not in _NOT_IN_MAP and row["type"] not in ("skill", "subject"):
+        if rp and Path(rp).name.lower() not in _NOT_IN_MAP and row["type"] not in ("skill", "subject") + PAGE_TYPES:
             reference.append({"path": rp, "type": row["type"] or "note", "description": row["description"]})
     subjects: dict[str, dict] = {}
     for row in conn.execute("select f.path, f.title, count(l.id) n, min(l.date) a, max(l.date) b from files f "
@@ -544,8 +550,25 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
     workspaces = ([{"name": w.name, "type": w.type, "purpose": _purpose(w.path)} for w in config.load_workspaces(root)]
                   if target.type == "self" else [])
     reads_me = target.type != "self" and config.has_self(root) and _reads_me(target)
+    where = config.places(root, target)
+    pages = {"person": [], "event": []}
+    for row in conn.execute("select path, title, type from files where workspace=? and archived=0 and sensitive=0 "
+                            "and type in ('person','event') order by path", (level,)):
+        if rel(row["path"]):
+            pages[row["type"]].append(row)
+    people = {"folder": where["person"], "count": len(pages["person"])}
+    dated = sorted(((m.group(1), r_["title"]) for r_ in pages["event"]
+                    for m in [_DATED.match(Path(r_["path"]).name)] if m), reverse=True)
+    events = {"folder": where["event"], "count": len(pages["event"]),
+              "latest": {"title": dated[0][1], "date": dated[0][0]} if dated else None}
 
     out = [f"Level: {target.name}." + (" Can also read: self/me.md" if reads_me else "")]
+    if people["count"] or events["count"]:  # counts only, so the map stays short; names come from link hints
+        part = [f"People: {people['count']} page{'s' if people['count'] != 1 else ''} in {people['folder']}/"]
+        if events["count"]:
+            part.append(f"Events: {events['count']} in {events['folder']}/"
+                        + (f", latest {events['latest']['date']} {events['latest']['title']}" if events["latest"] else ""))
+        out.append(". ".join(part) + ".")
     by_type: dict[str, list[dict]] = {}
     for x in reference:
         by_type.setdefault(x["type"], []).append(x)
@@ -571,7 +594,8 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
         out = out[:MAP_LINES - 1] + [f"... {extra} more lines. Search by tag or type: atlas search --tag <tag>"]
     return {"level": target.name, "reads_me": reads_me, "reference": reference,
             "subjects": [{k: v[k] for k in ("name", "files", "lines", "first", "last")} for v in subj],
-            "tags": tags, "important": important, "workspaces": workspaces, "text": "\n".join(out)}
+            "tags": tags, "important": important, "workspaces": workspaces, "people": people, "events": events,
+            "text": "\n".join(out)}
 
 
 def load(ws: str | None = None) -> dict:
@@ -945,9 +969,22 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
                 share: bool = False) -> dict:
     """Make a new Markdown file: from a note template, or a plain front matter header, plus any text."""
     root, target = _target(ws)
+    date = None
+    if template in PAGE_TYPES:
+        clean = (path or "").replace("\\", "/")
+        if template == "event":
+            m = _DATED.match(Path(clean).name)
+            date = m.group(1) if m else files.today()
+            if not m:  # event pages are named by date, so they sort and stay unique
+                clean = str(Path(clean).with_name(f"{date}-{Path(clean).name}").as_posix())
+        if "/" not in clean:  # a bare name goes to the configured folder; a path is used as given
+            clean = f"{config.places(root, target)[template]}/{clean}"
+        path = clean
     p, rel = _resolve(target, path, writing=True)
     title = _title(p)
-    start = (_render(note_template(root, template), target.name, title) if template else
+    if date:
+        title = _title(Path(p.name[len(date) + 1:] or p.name))
+    start = (_render(note_template(root, template), target.name, title, date) if template else
              f"---\ntitle: {title}\ntype: note\ntags: []\naliases: []\n---\n# {title}\n")
     if p.exists():
         raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use add to append or update to replace it.")
@@ -962,7 +999,7 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
         r.update(lines=checked, warnings=[w for c in checked for w in c["warnings"]],
                  similar=[s for c in checked for s in c["similar"]])
     _reindex(root, p)
-    return r
+    return _with_link_hints(r, root, target, extra, p)
 
 
 # ---------------------------------------------------------------- memory lines (dates, repeats, similar lines)
@@ -1111,6 +1148,53 @@ def similar_lines(root: Path, target: config.Target, ln: files.Line, exclude: tu
     scored.sort(key=lambda t: (-t[0], t[1]), reverse=False)
     return [{"file": _rel_to(target, p), "line_no": i + 1, "raw": c.raw, "date": c.date, "frequency": c.frequency}
             for _, _, p, i, c in scored[:5]]
+
+
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})-")
+_LINKED = re.compile(r"\[\[[^\]]*\]\]")
+
+
+def _level(target: config.Target) -> str:
+    return "self" if target.type == "self" else f"team:{target.name}" if target.type == "team" else target.name
+
+
+def link_hints(root: Path, target: config.Target, text: str, skip: Path | None = None) -> list[dict]:
+    """Person and event pages of this level whose title or alias appears in text without a [[link]].
+    Whole words, exact case, names of 3 letters or more. The AI adds the link; Atlas never rewrites text."""
+    plain = _LINKED.sub(" ", text or "")
+    if not plain.strip():
+        return []
+    conn = index.connect()
+    try:
+        rows = conn.execute("select path, title, type, aliases from files where workspace=? and archived=0 "
+                            "and sensitive=0 and type in ('person','event') order by path", (_level(target),)).fetchall()
+    finally:
+        conn.close()
+    base, out = target.dir.resolve(), []
+    for row in rows:
+        p = Path(row["path"])
+        if skip is not None and p.resolve() == Path(skip).resolve():
+            continue
+        title = row["title"] or p.stem
+        for name in [title] + list(json.loads(row["aliases"] or "[]")):
+            name = str(name).strip()
+            if len(name) >= 3 and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", plain):
+                try:
+                    rp = p.resolve().relative_to(base).as_posix()
+                except ValueError:
+                    rp = row["path"]
+                out.append({"name": name, "page": title, "type": row["type"], "path": rp, "link": f"[[{title}]]"})
+                break
+    return out
+
+
+def _with_link_hints(r: dict, root: Path, target: config.Target, text: str, skip: Path | None) -> dict:
+    hints = link_hints(root, target, text, skip)
+    r["link_hints"] = hints
+    if hints:
+        r["message"] += " Names with pages, add the links: " + ", ".join(
+            f"{h['name']} -> {h['link']}" for h in hints) + "."
+    return r
 
 
 def tag_hints(root: Path, target: config.Target, ln: files.Line, cands: list | None = None) -> list[str]:
@@ -1346,6 +1430,7 @@ def add(path: str, text: str | None, *, ws: str | None = None, share: bool = Fal
         if any(c["similar"] for c in checked):
             r["message"] += " Similar lines found: settle each with atlas update --settle."
     _reindex(root, None)
+    r = _with_link_hints(r, root, target, new, p)
     link = re.search(r"\[\[([^\]|#]+)", new)
     if link:
         return files.with_next(r, f"see what else connects: atlas search --related {link.group(1).strip()}.")
@@ -1380,7 +1465,8 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
                  similar=[s for c in checked for s in c["similar"]])
         if r["similar"]:
             r["message"] += " Similar lines found: settle each with atlas update --settle."
-    return r
+    before = set(old.split("\n"))
+    return _with_link_hints(r, root, target, "\n".join(x for x in body.split("\n") if x not in before), p)
 
 
 def delete(path: str, *, ws: str | None = None) -> dict:

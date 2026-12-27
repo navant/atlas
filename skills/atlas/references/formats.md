@@ -101,6 +101,17 @@ Typed links, at the end of a file:
 
 Any relation word works (`part_of`, `owned_by`, `depends_on`, `supersedes`, `uses`, `relates_to`). A plain `[[link]]` inside a line counts as `relates_to`.
 
+## People and events
+
+Optional pages, made only when the user asks. A person page is a reference (who, role, what they own, how to reach them). An event page is history, written after it happened: what happened, decisions, follow-ups, people. The calendar stays the truth for what is planned.
+
+- Folders come from `atlas.json` `"places": {"person": "People", "event": "Events"}` (the defaults). A workspace's own `places` (its `atlas.json` entry, or a team's `workspace.json`) wins, key by key. A full path in `create` is used as given.
+- Pages are found by `type: person` or `type: event`, not by folder, so a moved page still counts.
+- Event files start with the date (`2026-12-20-acme-offsite.md`), front matter `date:`.
+- Link hints: `create`, `add` and `update` list pages whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more, same level only). The AI adds the `[[link]]`; Atlas never rewrites the text.
+- After an event page, a person who owns a decision or follow-up there gets that one line on their own page, linked to the event. Attendance alone needs no line: backlinks show it.
+- The session map shows counts only: `People: 24 pages in People/. Events: 6 in Events/, latest 2026-12-20 Acme offsite.`
+
 ## Links without pages
 
 A link does not need a file. `[[Person X]]` used in five files is one thing with five backlinks, and no `Person X.md` is created. Create a page only when the thing needs its own notes.

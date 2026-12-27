@@ -1766,3 +1766,132 @@ def test_settle_both_with_different_links_does_not_hide_other_pairs(alpha):
     assert memory.is_reviewed(target, files.parse_line(a), files.parse_line(b))
     assert not memory.is_reviewed(target, c, files.parse_line(a))
     assert memory.is_reviewed(target, files.parse_line(a.replace("[[Acme]]", "[[acme-file|Acme]]")), files.parse_line(b))
+
+
+# ---------------------------------------------------------------- people and events
+
+def _set_atlas(root, **kw):
+    data = config.read_atlas(root)
+    data.update(kw)
+    config.write_atlas(root, data)
+
+
+def test_places_default_and_override(sample):
+    root = config.get_root()
+    t = config.resolve_target(root, "alpha")
+    assert config.places(root, t) == {"person": "People", "event": "Events"}
+    _set_atlas(root, places={"person": "03 Resources/People"})  # event keeps its default
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Events"}
+    data = config.read_atlas(root)
+    for w in data["workspaces"]:
+        if w["name"] == "alpha":
+            w["places"] = {"event": "Meetings"}
+    config.write_atlas(root, data)
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Meetings"}
+
+
+def test_places_team_reads_workspace_json(sample, team):
+    import json
+    cfg = json.loads((team / "workspace.json").read_text(encoding="utf-8"))
+    cfg["places"] = {"person": "Team/People"}
+    (team / "workspace.json").write_text(json.dumps(cfg), encoding="utf-8")
+    t = config.resolve_target(config.get_root(), "team-one")
+    assert config.places(config.get_root(), t)["person"] == "Team/People"
+
+
+def test_create_person_goes_to_people_folder(alpha):
+    r = memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    p = alpha / "People" / "Ana Lee.md"
+    assert p.exists() and r["path"] == str(p)
+    assert "title: Ana Lee" in read(p) and "type: person" in read(p)
+
+
+def test_create_person_uses_configured_folder_and_full_path_wins(alpha):
+    _set_atlas(config.get_root(), places={"person": "Contacts"})
+    memory.create_file("raj-patel.md", ws="alpha", template="person")
+    assert (alpha / "Contacts" / "raj-patel.md").exists()
+    memory.create_file("Team/kim.md", ws="alpha", template="person")
+    assert (alpha / "Team" / "kim.md").exists()
+
+
+def test_create_event_template_dated_name_title_and_date(alpha):
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    text = read(alpha / "Events" / "2026-12-20-acme-offsite.md")
+    assert "title: Acme offsite" in text and "type: event" in text and "date: 2026-12-20" in text
+    for h in ("## What happened", "## Decisions", "## Follow-ups", "## People"):
+        assert h in text
+
+
+def test_create_event_without_date_gets_today(alpha):
+    memory.create_file("board-review.md", ws="alpha", template="event")
+    text = read(alpha / "Events" / "2026-12-22-board-review.md")
+    assert "title: Board review" in text and "date: 2026-12-22" in text
+
+
+def test_event_is_a_template_choice():
+    assert "event" in memory.NOTE_TYPES
+
+
+def test_link_hints_on_add_for_people_and_events(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.update("People/Ana Lee.md", read(alpha / "People" / "Ana Lee.md").replace("aliases: []", "aliases: [Ana]"), ws="alpha")
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    r = memory.add("memory.md", "- [decision] Ana agreed at the Acme offsite to two sessions. [[Initiative one]]", ws="alpha")
+    names = {h["page"] for h in r["link_hints"]}
+    assert names == {"Ana Lee", "Acme offsite"}
+    assert any(h["link"] == "[[Ana Lee]]" and h["name"] == "Ana" for h in r["link_hints"])
+    assert "[[Ana Lee]]" in r["message"] or "link" in r["message"].lower()
+
+
+def test_link_hints_skip_linked_names_short_names_and_case(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Al.md", ws="alpha", template="person")
+    memory.create_file("Mark.md", ws="alpha", template="person")
+    r = memory.add("memory.md", "- [fact] [[Ana Lee]] will mark the plan, Al too. [[Initiative one]]", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_never_cross_levels(sample, alpha):
+    memory.create_file("Ana Lee.md", ws="self", template="person")
+    r = memory.add("memory.md", "- [fact] Ana Lee owns billing. [[Initiative one]]", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_skip_the_page_itself(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    r = memory.add("People/Ana Lee.md", "- [fact] Ana Lee runs finance.", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_on_update_new_lines_only_and_on_create(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    old = read(alpha / "memory.md") + "- [fact] Ana Lee joined. [[Initiative one]] (src: user, 2026-12-01)\n"
+    (alpha / "memory.md").write_text(old, encoding="utf-8")
+    assert memory.update("memory.md", old + "- [fact] Budget set. [[Initiative one]]\n", ws="alpha")["link_hints"] == []
+    r = memory.update("memory.md", old + "- [fact] Ana Lee approved. [[Initiative one]]\n", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Ana Lee"]
+    r = memory.create_file("Notes/sync.md", "Met Ana Lee about scope.", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Ana Lee"]
+
+
+def test_map_shows_people_and_events_counts_not_lists(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Raj Patel.md", ws="alpha", template="person")
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    memory.create_file("2026-11-02-kickoff.md", ws="alpha", template="event")
+    m = memory.load("alpha")["map"]
+    assert m["people"] == {"folder": "People", "count": 2}
+    assert m["events"]["count"] == 2 and m["events"]["latest"] == {"title": "Acme offsite", "date": "2026-12-20"}
+    assert "People: 2 pages in People/" in m["text"] and "Events: 2 in Events/, latest 2026-12-20 Acme offsite" in m["text"]
+    assert "Ana Lee" not in m["text"]
+
+
+def test_status_reports_places(sample):
+    r = memory.status()
+    assert r["places"] == {"person": "People", "event": "Events"}
+    assert "People and events: People/, Events/" in r["message"]
+    assert all("places" not in w for w in r["workspaces"])
+    data = config.read_atlas(config.get_root())
+    data["workspaces"][0]["places"] = {"event": "Meetings"}
+    config.write_atlas(config.get_root(), data)
+    assert memory.status()["workspaces"][0]["places"] == {"person": "People", "event": "Meetings"}
