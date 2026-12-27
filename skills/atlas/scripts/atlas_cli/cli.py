@@ -154,7 +154,9 @@ def _register_core(sub, common) -> None:
     _text_opt(s)
     ws_opt(s)
     _share_opt(s)
-    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, share=a.share))
+    s.add_argument("--preview", action="store_true",
+                   help="write nothing: show each line as it would be saved, with suggested links, tags and similar lines")
+    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, share=a.share, preview=a.preview))
 
     s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
     s.add_argument("path")

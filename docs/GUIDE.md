@@ -286,7 +286,7 @@ atlas update memory.md --settle "<old line>" --with "<new line>" --as replaced
 
 Links resolve by a file's `title` or `aliases`, then by its file name when that is unique, never by its folder path, so moving or archiving a file never breaks a link.
 
-**People, events and topics.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, whenever your AI writes a line that names Ana or the offsite without a link, Atlas returns a link hint and the AI adds `[[Ana Lee]]`, so the page collects everything about her. Topics work the same way: "make a topic page for pricing" gives `Topics/Pricing.md` with a summary, key facts and open questions. `atlas fetch` shows how many pages of each kind there are, and dreaming suggests pages worth making (a name linked 5 times with no page) or refreshing.
+**People, events and topics.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, when you ask your AI to remember something that names Ana or the offsite, it first shows the line with the suggested links and tags ("Suggested: [[Ana Lee]], [[Acme offsite]], #pricing. Add these?") and saves after you say yes, so the page collects everything about her. With nothing to suggest, it saves straight away. Topics work the same way: "make a topic page for pricing" gives `Topics/Pricing.md` with a summary, key facts and open questions. `atlas fetch` shows how many pages of each kind there are, and dreaming suggests pages worth making (a name linked 5 times with no page) or refreshing.
 
 Write a line only for a decision, a fact that will matter in a month, a preference, or when you say "remember this". For dates and status older than 7 days, or roles and people older than 90 days, the AI checks the live source (mail, calendar) before answering.
 
@@ -430,7 +430,7 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 | `atlas create <path/>` | Create a folder |
 | `atlas create <path.md> [--template project\|area\|person\|memory] [--text ...]` | Create a file |
 | `atlas fetch [<path>]` | Read a file, or the session-start bundle |
-| `atlas add <path> --text ...` | Append to a file |
+| `atlas add <path> --text ... [--preview]` | Append to a file. `--preview` shows the line as it would be saved with suggested links and tags, and writes nothing |
 | `atlas update <path> --text ...` | Replace a file, keeping the old version |
 | `atlas delete <path>` | Move a file to the archive |
 | `atlas search [<text>] [--past] [--sensitive] [--tag t] [--category c]` | Search |

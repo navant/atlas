@@ -229,6 +229,7 @@ Exact matching and scoring, the list of words to ignore, the layout of `reviewed
 - Event files start with the date; a name without one gets today's. Front matter `date:`, title without the date.
 - Pages are found by `type`, not folder. `create`, `add` and `update` return `link_hints` for pages of the same level named in the new text without a link (whole words, exact case, 3 letters or more, not the page itself, not sensitive pages). The AI adds the link; Atlas never rewrites text.
 - The map shows counts and the latest event only. `admin status` returns `places`.
+- Confirm before saving: `atlas add --preview` writes nothing and returns the line as it would be saved with `link_hints`, `tag_hints`, `similar` and `merged`. The AI shows the suggested links and tags, asks once, then adds. No suggestions, or "just save it": it saves at once.
 - Topic pages (`--template topic`, folder `Topics`): summary, key facts, open questions. Different from overflow subject files.
 - Dreaming's review gains `pages`: `missing` (linked 5 or more times, no page), `orphans`, `stale` (no edit for 90 days, newer linking lines). Report only. An AI may run dreaming and act on the list through the CLI.
 - Not built: automatic linking in dreaming (later, opt in).

@@ -381,7 +381,7 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas create <path/>` | Creates a folder |
 | `atlas create <path.md> [--template project\|area\|person\|event\|topic\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
-| `atlas add <path> --text <content>` | Appends to a file that exists. Scan runs first. |
+| `atlas add <path> --text <content> [--preview]` | Appends to a file that exists. Scan runs first. `--preview` writes nothing and returns the suggested links, tags and similar lines, so the AI confirms them with the user before saving. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |

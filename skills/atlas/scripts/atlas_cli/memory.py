@@ -1449,8 +1449,40 @@ def settle(path: str, old: str, new: str, *, how: str, ws: str | None = None, co
     return {"ok": True, "status": "settled", "how": how, "saved": saved, "message": msg}
 
 
-def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
-    """Append to an existing file. Use create_file to make a new one."""
+def _preview(root: Path, target: config.Target, p: Path, rel: Path, new: str, mem: bool) -> dict:
+    """What add would do, without writing: each line as it would be saved, merges, similar lines,
+    tag hints and link hints. The AI shows these to the user and writes after a yes."""
+    strict = target.type == "team"
+    cands = _candidates(root, target) if mem else []
+    lines = []
+    for x in new.rstrip("\n").split("\n"):
+        ln = files.parse_line(x)
+        res = {"saved": x, "merged": False, "similar": [], "warnings": [], "tag_hints": []}
+        if ln and mem and ln.category != "pointer":
+            w = _type_warning(ln)
+            if w:
+                res["warnings"].append(w)
+            if not ln.sensitive:
+                key = files.safe_key(ln, strict=strict)
+                twin = next((c for c in cands if files.safe_key(c[2], strict=strict) == key), None)
+                if twin:
+                    res.update(saved=files.merge_lines(twin[2], ln).raw, merged=True)
+                else:
+                    res["similar"] = similar_lines(root, target, ln, cands=cands)
+                    res["tag_hints"] = tag_hints(root, target, ln, cands=cands)
+        lines.append(res)
+    r = {"ok": True, "status": "preview", "path": str(p), "lines": lines,
+         "message": f"Preview only, nothing written to {rel.as_posix()}."}
+    if len(lines) == 1:
+        r.update(lines[0])
+    r = _with_link_hints(r, root, target, new, p)
+    if r["link_hints"] or any(x["tag_hints"] for x in lines):
+        r["message"] += " Show the suggested links and tags, confirm with the user, then add without --preview."
+    return r
+
+
+def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False, preview: bool = False) -> dict:
+    """Append to an existing file. Use create_file to make a new one. preview: report, write nothing."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
@@ -1463,6 +1495,8 @@ def add(path: str, text: str | None, *, ws: str | None = None, share: bool = Fal
         if tag:
             new = "\n".join(_with_tag(x, tag) for x in new.split("\n"))
         new = _date_new_lines(new)
+    if preview:
+        return _preview(root, target, p, rel, new, mem)
     files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
     r = {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
     if mem:

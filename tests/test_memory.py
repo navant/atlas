@@ -1922,3 +1922,34 @@ def test_page_suggestions_missing_orphan_stale(alpha):
     assert {x["name"]: x["links"] for x in s["missing"]} == {"Raj Patel": 5}
     assert [x["path"] for x in s["orphans"]] == ["Topics/Nobody.md"]
     assert [x["path"] for x in s["stale"]] == ["People/Ana Lee.md"] and s["stale"][0]["newer_lines"] == 1
+
+
+def test_add_preview_suggests_without_writing(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Pricing.md", ws="alpha", template="topic")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Workshop venue is Hall B. #venue [[Initiative one]] (src: user, 2026-11-01)\n")
+    before, hist = read(alpha / "memory.md"), read(alpha / "Archive" / "history.md")
+    r = memory.add("memory.md", "- [fact] Ana Lee wants the workshop venue moved. [[Initiative one]]", ws="alpha", preview=True)
+    assert r["status"] == "preview" and read(alpha / "memory.md") == before
+    assert read(alpha / "Archive" / "history.md") == hist
+    assert r["saved"].endswith("(added 2026-12-22)") and r["merged"] is False
+    assert {h["page"] for h in r["link_hints"]} == {"Ana Lee"}
+    assert "venue" in r["tag_hints"]
+    assert "Confirm" in r["message"] or "confirm" in r["message"]
+
+
+def test_add_preview_reports_a_merge_and_blocks_secrets(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-11-01)\n")
+    r = memory.add("memory.md", "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-20)", ws="alpha", preview=True)
+    assert r["merged"] is True and "frequency 2" in r["saved"]
+    with pytest.raises(memory.AtlasError):
+        memory.add("memory.md", "- [fact] key AKIAIOSFODNN7EXAMPLE [[Topic]]", ws="alpha", preview=True)
+
+
+def test_add_preview_cli_flag(alpha, capsys):
+    from atlas_cli import cli
+    before = read(alpha / "memory.md")
+    cli.main(["add", "memory.md", "--ws", "alpha", "--preview", "--json", "--text", "- [fact] New plan. [[Initiative one]]"])
+    assert '"preview"' in capsys.readouterr().out and read(alpha / "memory.md") == before

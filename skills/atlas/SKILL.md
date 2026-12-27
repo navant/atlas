@@ -27,7 +27,7 @@ The core loop, every session:
 0. **New conversation:** "First run" below (one `atlas admin status`), then pick the tool once ("Which tool").
 1. **Start:** `atlas fetch`, follow its rules, use its map to know where things are.
 2. **Before answering about past work:** `atlas search`.
-3. **When the user decides, corrects you or says "remember":** `atlas add` one line, then settle any `similar` lines and add any `link_hints` links.
+3. **When the user decides, corrects you or says "remember":** preview the line with `atlas add --preview`, confirm suggested links and tags with the user, `atlas add` it, then settle any `similar` lines ("Confirm before saving" in Rules).
 4. **End:** save only what meets the bar.
 
 ## Which tool
@@ -108,7 +108,7 @@ Paths are relative to the workspace. Pass `--ws self` for Self and `--ws <name>`
 | "New coding workspace for <repo>" | `atlas create web --coding --repo <repo folder>`. Existing workspace: `atlas admin repo <folder> --ws web` |
 | "New team workspace" / "join the team workspace" | `atlas create team-one --type team --path <shared folder> --members <ids> --pair <personal>`. Each member runs the same command |
 | "Add Self" (or error `no_self`) | `atlas create self`, then "Fill a new level". Other `no_self` errors: ask which workspace, retry with `--ws` |
-| "Remember that we chose B" | `atlas add memory.md --text "- [decision] Chose B. #topic [[Thing]] (src: user, <date>)" --ws alpha`, then settle `similar` and add `link_hints` (Rules) |
+| "Remember that we chose B" | `atlas add memory.md --text "- [decision] Chose B. #topic [[Thing]] (src: user, <date>)" --ws alpha --preview`, confirm the suggestions, then the same without `--preview`, then settle `similar` (Rules) |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json`; `--past` if nothing fits; `--since`/`--before <date>` to limit |
 | "What is related to X" | `atlas search --related "X" --depth 1 --json` or `--backlinks "X"` |
 | "Read the plan" | `atlas fetch Notes/plan.md --ws alpha` |
@@ -214,7 +214,9 @@ The connector skill decides when to write. This skill decides what qualifies, wh
 - **Connector first.** Before answering about a date or status from a memory line older than 7 days, check the live connector (90 days for roles and people). If they disagree, the connector wins: add the new fact with its source and settle the old line.
 - **Line format.** `- [type] words #tag [[Link]] (src: <who>, <date>)`. Types: decision, fact, preference, risk, status, goal, next, output. Source: `user`, a connector ref (`mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`), or `inferred`. `#important` only when the user says so. Atlas adds dates and `(frequency N, since <date>)`. In a coding workspace Atlas adds the repo tag.
 - **Link every line.** Each memory line (`memory.md`, project and page notes) carries at least one `[[link]]` to its subject: client, project, person, event or topic (`[[WebRelaunch]]`, `[[Ana Lee]]`). Use the exact name of an existing page (`atlas search --related <name>`); a link with no page is fine. Name new pages after their title. Rules in `AGENTS.md` and preferences in `me.md` need no link.
-- **Link hints.** When `create`, `add` or `update` returns `link_hints` (a person, event or topic page named without a link), `atlas update` the line to add the link, unless the word means something else ("May" the month, "mark" the verb).
+- **Confirm before saving.** For a memory line, run `atlas add ... --preview` first. It writes nothing and returns the line as it would be saved, `link_hints` (person, event and topic pages named without a link), `tag_hints`, `similar` and `merged`. If it suggests links or tags, show one short proposal and wait:
+  `Save to acme/memory.md: - [decision] Ana agreed to two sessions. [[Acme]]` / `Suggested: [[Ana Lee]], [[Acme offsite]], #pricing. Add these? (yes / pick / no)`
+  Then `atlas add` the line with what the user chose. Skip a hint whose word means something else ("May" the month). No suggestions: save straight away. "Just save it": skip the preview and add directly. Lines written by `update` or `create` also return `link_hints`; offer them the same way.
 - **Similar lines.** After every add, settle each `similar` entry: `atlas update <its file> --settle "<old line exactly as shown>" --with "<new line exactly as add returned it in saved>" --as same|replaced|rejected|both`. `same`: one memory in other words. `replaced`: the new one is true now (a live source wins on events; the user's latest word wins on decisions, preferences and facts they state; `inferred` loses). `rejected`: the new one is wrong. `both`: both true (different clients, projects or times). Unclear, or no live source for an event: ask. To change a fact, add the new line and settle; never rewrite the whole file for it.
 - **Never write secrets.** Keys, tokens, passwords, private keys, connection strings, card numbers and government IDs never go in any file. Atlas blocks them; do not retry with the value changed. Write what it is for instead ("the ticket token lives in the password manager").
 - **Sensitive content.** Pay, health, personal contact details, HR, legal and confidential figures may be written with the `[sensitive]` tag (Atlas adds it for the user's words). Never copy them into Self or a team workspace.
