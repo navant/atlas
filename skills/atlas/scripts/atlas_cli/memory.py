@@ -1086,7 +1086,9 @@ def _check_new_lines(root: Path, target: config.Target, text: str, old: str) -> 
 
 
 def _review_key(ln: files.Line) -> str:
-    return hashlib.sha1(repr(files.safe_key(ln)).encode("utf-8")).hexdigest()[:12]
+    """Type and words only: dreaming may rewrite a link to [[file|Title]], which must not reopen the pair."""
+    k = files.safe_key(ln)
+    return hashlib.sha1(repr((k[0], k[2])).encode("utf-8")).hexdigest()[:12]
 
 
 def _reviewed_file(target: config.Target) -> Path:

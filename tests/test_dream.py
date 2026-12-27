@@ -82,19 +82,85 @@ def test_scan_runs_inside_dream_and_reports_without_changing(alpha):
 
 # ---------------------------------------------------------------- clean
 
-def test_duplicates_removed_archived_and_undone(alpha):
+def test_dream_merge_undo_restores_exactly(alpha):
     mem = alpha / "memory.md"
-    line = "- [fact] Duplicate fact here. (src: mail:M1, 2026-12-01)"
+    one = "- [fact] Duplicate fact here. (src: mail:M1, 2026-12-01)"
+    two = "- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02)"
     with open(mem, "a", encoding="utf-8") as f:
-        f.write(line + "\n- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02)\n")
+        f.write(one + "\n" + two + "\n")
     res = dream.dream(ws="alpha")
     assert res["units"]["alpha"]["counts"]["duplicates"] == 1
     assert read(mem).count("Duplicate fact here.") == 1
-    assert "dream clean: duplicate" in history(alpha)
-    out = dream.undo("2026-12-22", ws="alpha")
-    assert out["restored"] == 1
-    assert read(mem).count("Duplicate fact here.") == 2
-    assert "dream clean: duplicate" not in history(alpha)
+    assert "- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02) (frequency 2, since 2026-12-01)" in read(mem)
+    assert "dream clean: merged into memory.md" in history(alpha) and "dream clean: changed to" in history(alpha)
+    dream.undo("2026-12-22", ws="alpha")
+    lines = read(mem).split("\n")
+    assert one in lines and two in lines and "frequency" not in read(mem)
+    assert "dream clean" not in history(alpha)
+
+
+def _year(alpha, *rows):
+    p = alpha / "Topic" / "notes-2026.md"
+    p.parent.mkdir(exist_ok=True)
+    p.write_text("---\ntitle: Topic 2026\ntype: subject\n---\n# Topic 2026\n\n" + "".join(r + "\n" for r in rows),
+                 encoding="utf-8")
+    return p
+
+
+def _append(alpha, *rows):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(r + "\n" for r in rows))
+
+
+def test_dream_merges_safe_repeats_across_memory_and_year_files(alpha):
+    year = _year(alpha, "- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)")
+    _append(alpha, "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-01)")
+    dream.dream(ws="alpha")
+    assert "Zeta runs nightly" not in read(year)
+    assert "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-01) (frequency 2, since 2026-03-01)" in read(alpha / "memory.md")
+    assert "Topic/notes-2026.md | [fact] Zeta runs nightly." in history(alpha)
+
+
+def test_dream_merge_keeps_newer_date_and_count(alpha):
+    _append(alpha, "- [fact] Alpha beta gamma. (src: user, 2026-11-01)", "- [fact] alpha beta gamma (src: user, 2026-12-10)")
+    dream.dream(ws="alpha")
+    text = read(alpha / "memory.md")
+    assert text.lower().count("alpha beta gamma") == 1
+    assert "- [fact] alpha beta gamma (src: user, 2026-12-10) (frequency 2, since 2026-11-01)" in text
+
+
+def test_dream_never_merges_similar_lines(alpha):
+    a = "- [decision] Review set for 14 Jan. #schedule [[Initiative one]] (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule [[Initiative one]] (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    res = dream.dream(ws="alpha")
+    text = read(alpha / "memory.md")
+    assert "Review set for 14 Jan." in text and "Review set for 21 Jan." in text  # links may be rewritten for Obsidian
+    pairs = res["units"]["alpha"]["review"]["similar_pairs"]
+    assert any("set for 14 Jan" in p["a"]["raw"] + p["b"]["raw"] and "set for 21 Jan" in p["a"]["raw"] + p["b"]["raw"] for p in pairs)
+
+
+def test_dream_review_lists_undated_and_stale(alpha):
+    _append(alpha, "- [status] Old status here. (src: user, 2026-11-01)", "- [decision] Old decision here. (src: user, 2025-11-01)",
+            "- [fact] Fact with no date.", "- [fact] Older fact. (src: user, 2026-08-01)", "- [fact] Newer fact. (src: user, 2026-11-01)")
+    rev = dream.dream(ws="alpha")["units"]["alpha"]["review"]
+    stale = {x["raw"] for x in rev["stale"]}
+    assert "- [status] Old status here. (src: user, 2026-11-01)" in stale
+    assert "- [fact] Older fact. (src: user, 2026-08-01)" in stale
+    assert not any("Old decision" in x or "Newer fact" in x for x in stale)
+    assert any(x["raw"] == "- [fact] Fact with no date." for x in rev["undated"])
+    assert all("line_no" in x and "file" in x for x in rev["undated"])
+
+
+def test_dream_review_skips_reviewed_pairs(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule [[Initiative one]] (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule [[Initiative one]] (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="both", ws="alpha")
+    for _ in range(2):  # the second run sees the links dreaming rewrote
+        pairs = dream.dream(ws="alpha")["units"]["alpha"]["review"]["similar_pairs"]
+        assert not any("set for 14 Jan" in p["a"]["raw"] + p["b"]["raw"] and "set for 21 Jan" in p["a"]["raw"] + p["b"]["raw"] for p in pairs)
 
 
 def test_conflict_copy_merged_and_moved(alpha):
