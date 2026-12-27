@@ -860,42 +860,122 @@ def _unlinked(s: str) -> str:
     return _LINK.sub(lambda m: (m.group(4) or m.group(1)).strip(), s)
 
 
-def undo(date: str, *, ws: str | None = None) -> dict:
+def _rows(hist: Path) -> list[tuple[str, str, str, str, str]]:
+    """History rows as (raw, ended, file, text, reason), in file order."""
+    out = []
+    for _, ln in files.bullet_lines(hist):
+        parts = ln.raw[2:].split(" | ")
+        if len(parts) < 4:
+            continue
+        out.append((ln.raw, parts[0].partition(" to ")[2] or parts[0], parts[1], " | ".join(parts[2:-1]), parts[-1]))
+    return out
+
+
+def _inside(base: Path, rel: str) -> Path | None:
+    path = (Path(base) / rel).resolve()
+    try:
+        path.relative_to(Path(base).resolve())
+    except ValueError:
+        return None
+    return path
+
+
+def _swap(path: Path, cur: str, old: str | None) -> bool:
+    try:
+        files.replace_line(path, cur, old)
+        return True
+    except AtlasError:
+        return False
+
+
+def _link_form(raw: str) -> str:
+    """[[file|Title]] and [[Title]] compare equal."""
+    return re.sub(r"\[\[[^\]|]+\|([^\]]+)\]\]", r"[[\1]]", raw)
+
+
+_SETTLE_REASONS = ("superseded_by ", "rejected_for ", "merged_into ")
+
+
+def _undo_line(root: Path, date: str, ws: str | None, line: str) -> dict:
+    """Reverse one settle: put the removed line back and the survivor as it was."""
+    line = line.rstrip("\r\n")
+    for name, base in _units(root, ws):
+        hist = Path(base) / "Archive" / "history.md"
+        if not hist.exists():
+            continue
+        rows = _rows(hist)
+        for n in range(len(rows) - 1, -1, -1):
+            raw, ended, rel, text, reason = rows[n]
+            if ended != date or "- " + text != line or not reason.startswith(_SETTLE_REASONS):
+                continue
+            path = _inside(base, rel)
+            nxt = rows[n + 1] if n + 1 < len(rows) and rows[n + 1][4].startswith("settle_changed_to ") else None
+            if not path:
+                break
+            if nxt:
+                spath = _inside(base, nxt[2])
+                after = "- " + nxt[4][len("settle_changed_to "):]
+                if not spath or not spath.exists() or not any(l.raw == after for _, l in files.bullet_lines(spath)):
+                    raise AtlasError("line_not_found", "The line that replaced it has changed since, so it cannot be "
+                                                       "undone safely. Fetch the file and fix it by hand.")
+                files.replace_line(spath, after, "- " + nxt[3])
+                files.replace_line(hist, nxt[0], None)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            files.append_line(path, line)
+            files.replace_line(hist, raw, None)
+            conn = index.connect()
+            try:
+                index.reindex(conn, root)
+            finally:
+                conn.close()
+            return {"ok": True, "restored": 1, "message": f"Put back the settled line in {name}/{rel}."}
+    raise AtlasError("line_not_found", f"No settled line on {date} matches that text exactly.")
+
+
+def undo(date: str, *, ws: str | None = None, line: str | None = None) -> dict:
     if not _DATE.match(date or ""):
         raise AtlasError("bad_date", f"'{date}' is not a date. Use YYYY-MM-DD.")
     root = config.get_root()
+    if line:
+        return _undo_line(root, date, ws, line)
     restored, notes = 0, []
     touched: list[Path] = []
     for name, base in _units(root, ws):
         hist = Path(base) / "Archive" / "history.md"
         if not hist.exists():
             continue
-        for _, ln in files.bullet_lines(hist):
-            parts = ln.raw[2:].split(" | ")
-            if len(parts) < 4:
-                continue
-            ended = parts[0].partition(" to ")[2] or parts[0]
-            reason = parts[-1]
+        for raw, ended, rel, text, reason in reversed(_rows(hist)):  # newest first, so later runs undo first
             if ended != date or not reason.startswith("dream"):
                 continue
-            rel, text = parts[1], " | ".join(parts[2:-1])
-            path = (Path(base) / rel).resolve()
-            try:
-                path.relative_to(Path(base).resolve())
-            except ValueError:
+            path = _inside(base, rel)
+            if not path:
                 notes.append(f"skipped a row with a path outside {name}")
                 continue
             old = "- " + text
             if reason.startswith("dream empty folder"):
                 path.mkdir(parents=True, exist_ok=True)
-                files.replace_line(hist, ln.raw, None)
+                files.replace_line(hist, raw, None)
                 restored += 1
                 continue
-            if reason.startswith("dream clean: changed to ") and path.exists():
-                after = "- " + reason[len("dream clean: changed to "):]
-                try:
-                    files.replace_line(path, after, old)
-                except AtlasError:
+            if reason.startswith("dream pointer: replaced by "):
+                new = "- " + reason[len("dream pointer: replaced by "):]
+                if path.exists():
+                    cur = next((l.raw for _, l in files.bullet_lines(path)
+                                if l.raw == new or l.raw.startswith(new.split(": ")[0] + ": ")), None)
+                    if cur:
+                        _swap(path, cur, None if text == "(none)" else old)
+                    elif text != "(none)":
+                        files.append_line(path, old)
+            elif reason.startswith("dream overflow to "):
+                dest = _inside(base, reason[len("dream overflow to "):])
+                if dest and dest.exists():  # the links step may have rewritten [[X]] to [[file|X]] since
+                    cur = next((l.raw for _, l in files.bullet_lines(dest) if _link_form(l.raw) == _link_form(old)), None)
+                    if cur:
+                        _swap(dest, cur, None)
+                    touched.append(dest)
+                files.append_line(path, old)
+            elif reason.startswith("dream clean: changed to ") and path.exists():
+                if not _swap(path, "- " + reason[len("dream clean: changed to "):], old):
                     files.append_line(path, old)
             elif reason.startswith("dream links") and path.exists():
                 want = _unlinked(old)
@@ -907,7 +987,7 @@ def undo(date: str, *, ws: str | None = None) -> dict:
                     files.append_line(path, old)
             else:
                 files.append_line(path, old)
-            files.replace_line(hist, ln.raw, None)
+            files.replace_line(hist, raw, None)
             touched.append(path)
             restored += 1
     if touched:

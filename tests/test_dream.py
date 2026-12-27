@@ -464,3 +464,72 @@ def test_fresh_setup_needs_no_front_matter_fixes(root):
     memory.setup(root, ["alpha"])
     res = dream.dream(dry_run=True)
     assert all(u["counts"].get("front_matter_added", 0) == 0 for u in res["units"].values()), res["units"]
+
+
+# ---------------------------------------------------------------- undo: overflow, pointers, settled lines
+
+def _lines(p):
+    return sorted(x for x in read(p).split("\n") if x)
+
+
+def test_undo_reverses_overflow_and_pointer(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    before = _lines(alpha / "memory.md")
+    dream.dream(ws="alpha")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(f"- [fact] More topic {i}. [[Big topic]]\n" for i in range(40)))
+    before2 = before + [f"- [fact] More topic {i}. [[notes|Big topic]]" for i in range(40)]
+    dream.dream(ws="alpha")
+    dream.undo("2026-12-22", ws="alpha")
+    after = _lines(alpha / "memory.md")
+    assert "[pointer]" not in read(alpha / "memory.md")
+    assert sorted(x.replace("[[notes|Big topic]]", "[[Big topic]]") for x in after) == \
+        sorted(x.replace("[[notes|Big topic]]", "[[Big topic]]") for x in before2)
+    assert "Topic fact" not in read(alpha / "Big topic" / "notes.md")
+    assert "dream" not in history(alpha)
+
+
+def test_undo_by_date_skips_settled_lines(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    dream.undo("2026-12-22", ws="alpha")
+    assert a not in read(alpha / "memory.md") and "superseded_by user" in history(alpha)
+
+
+def test_undo_line_reverses_one_settle(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule #important (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    out = dream.undo("2026-12-22", ws="alpha", line=a)
+    lines = read(alpha / "memory.md").split("\n")
+    assert out["restored"] == 1 and a in lines and b in lines
+    assert "Review set for 14 Jan" not in history(alpha) and "settle_changed_to" not in history(alpha)
+
+
+def test_undo_line_refuses_if_survivor_changed(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule #important (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    r = memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    mem = alpha / "memory.md"
+    mem.write_text(read(mem).replace(r["saved"], r["saved"].replace("21 Jan", "22 Jan")), encoding="utf-8")
+    before = read(mem)
+    with pytest.raises(AtlasError) as e:
+        dream.undo("2026-12-22", ws="alpha", line=a)
+    assert e.value.code == "line_not_found" and read(mem) == before
+
+
+def test_cli_admin_undo_line(alpha, capsys):
+    from atlas_cli import cli, memory
+    a = "- [decision] Review set for 14 Jan. #schedule (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="rejected", ws="alpha")
+    assert cli.main(["admin", "undo", "2026-12-22", "--line", b, "--ws", "alpha", "--json"]) == 0
+    assert b in read(alpha / "memory.md").split("\n")

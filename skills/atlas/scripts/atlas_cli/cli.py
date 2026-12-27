@@ -333,8 +333,9 @@ def _register_dream_admin(admin, common) -> None:
 
     s = admin.add_parser("undo", parents=[common], help="restore lines dreaming moved to history on a date")
     s.add_argument("date", help="YYYY-MM-DD")
+    s.add_argument("--line", help="undo one settled line instead: the exact line that was removed")
     ws_opt(s)
-    s.set_defaults(run=lambda a: dream.undo(a.date, ws=a.ws))
+    s.set_defaults(run=lambda a: dream.undo(a.date, ws=a.ws, line=a.line))
 
     s = admin.add_parser("index", parents=[common], help="rebuild or refresh the local search index")
     s.add_argument("--force", action="store_true", help="reindex every file")
