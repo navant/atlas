@@ -512,13 +512,123 @@ def _cross_level(u: _Unit, allowed: set[str], elsewhere: set[str]) -> None:
 def _subject(ln: files.Line) -> str | None:
     if ln.category == "pointer":
         return None
-    if ln.links:
-        return ln.links[0]
-    return ln.tags[0] if ln.tags else None
+    m = re.search(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]", ln.text)
+    if m:  # the shown title, so [[notes|Big topic]] and [[Big topic]] are one subject
+        return (m.group(2) or m.group(1)).strip()
+    tags = [t for t in ln.tags if t.lower() != "important"]
+    return tags[0] if tags else None
+
+
+def _split_relations(lines: list[str]) -> tuple[list[str], list[str]]:
+    i = next((n for n, x in enumerate(lines) if x.strip() == "## Relations"), len(lines))
+    return lines[:i], lines[i:]
+
+
+def _subject_bullets(p: Path) -> list[str]:
+    """Bullet lines of an Atlas subject file, leaving out its ## Relations section."""
+    if not p.exists():
+        return []
+    lines = files.read_text(p, errors="replace")[0].split("\n")
+    main, _ = _split_relations(lines[files.fm_end(lines):])
+    return [x for x in main if _is_bullet(x)]
+
+
+def _new_subject_file(dest: Path, title: str, part_of: str | None = None) -> None:
+    rel = f"\n## Relations\n- part_of [[{part_of}]]\n" if part_of else ""
+    files.write_text(dest, f"---\ntitle: {title}\ntype: subject\ntags: []\naliases: []\n---\n# {title}\n\n{rel}")
+
+
+def _add_lines(dest: Path, rows: list[str]) -> None:
+    """Add bullet lines to an Atlas subject file, before its ## Relations section."""
+    text, nl = files.read_text(dest)
+    lines = text.rstrip("\n").split("\n")
+    main, rel = _split_relations(lines)
+    while main and not main[-1].strip() and rel:
+        main.pop()
+    have = set(main)
+    main += [r for r in rows if r not in have]
+    files.write_text(dest, "\n".join(main + ([""] + rel if rel else [])) + "\n", nl)
+
+
+def _sort_subject(u: _Unit, p: Path) -> None:
+    """Newest first, undated last, ## Relations kept at the end."""
+    got = u.read(p)
+    if not got or u.dry:
+        return
+    lines = got[0].split("\n")
+    fm = files.fm_end(lines)
+    main, rel = _split_relations(lines[fm:])
+    bullets = [x for x in main if _is_bullet(x)]
+    dated = sorted(bullets, key=lambda x: (files.parse_line(x).date or ""), reverse=True)
+    it = iter(dated)
+    out = [next(it) if _is_bullet(x) else x for x in main]
+    if out != main:
+        u.write(p, "\n".join(lines[:fm] + out + rel), got[1])
+
+
+def _subject_dest(u: _Unit, name: str) -> Path:
+    folder = u.base / (_BAD_NAME.sub("", name).strip() or "subject")
+    notes = folder / "notes.md"
+    return notes if not notes.exists() or memory._is_subject(notes) else folder / "atlas-notes.md"
+
+
+def _move_out(u: _Unit, src: Path, rows: list[str], dest: Path) -> None:
+    for r in rows:
+        u.archive(src, r, f"dream overflow to {u.rel(dest)}")
+    _add_lines(dest, rows)
+
+
+def _split_years(u: _Unit, p: Path, limit: int) -> None:
+    """A subject file over the limit keeps undated and newest lines; older lines go to <stem>-<year>.md."""
+    bullets = _subject_bullets(p)
+    if len(bullets) <= limit:
+        return
+    parsed = [(x, files.parse_line(x)) for x in bullets]
+    dated = sorted([t for t in parsed if t[1] and t[1].date], key=lambda t: t[1].date, reverse=True)
+    undated = len(parsed) - len(dated)
+    move = [t for t in dated[max(limit - undated, 0):]]
+    if not move:
+        u.notes.append(f"{u.rel(p)} is over its limit but its extra lines have no date")
+        return
+    if u.dry:
+        u.counts["overflow_lines_moved"] += len(move)
+        return
+    meta, _ = files.split_front_matter(files.read_text(p)[0])
+    title = str(meta.get("title") or p.parent.name)
+    by_year: dict[str, list[str]] = defaultdict(list)
+    for raw, ln in move:
+        by_year[ln.date[:4]].append(raw)
+    for year, rows in sorted(by_year.items()):
+        dest = p.with_name(f"{p.stem}-{year}.md")
+        if not dest.exists():
+            _new_subject_file(dest, f"{title} {year}", part_of=title)
+        _move_out(u, p, rows, dest)
+        _sort_subject(u, dest)
+    gone = {raw for raw, _ in move}
+    text, nl = files.read_text(p)
+    files.write_text(p, "\n".join(x for x in text.split("\n") if x not in gone), nl)
+    u.counts["overflow_lines_moved"] += len(move)
+
+
+def _pointer_for(u: _Unit, main: Path) -> str | None:
+    meta, _ = files.split_front_matter(files.read_text(main, errors="replace")[0])
+    name = str(meta.get("title") or main.parent.name)
+    rows = list(_subject_bullets(main))
+    for q in sorted(main.parent.glob(f"{main.stem}-[0-9][0-9][0-9][0-9].md")):
+        rows += _subject_bullets(q)
+    if not rows:
+        return None
+    dates = sorted(d for d in (getattr(files.parse_line(x), "date", None) for x in rows) if d)
+    span = f", {dates[0]} to {dates[-1]}" if dates else ""
+    stem = _stems(u).get(name.lower())
+    link = f"[[{stem}|{name}]]" if stem else f"[[{name}]]"  # the form the links step writes, so runs stay stable
+    return f"- [pointer] {name}: {len(rows)} lines in {link}{span} (updated {files.today()})"
 
 
 def _overflow(u: _Unit) -> None:
     limits = config.read_atlas(config.get_root()).get("limits") or LIMITS
+    u.counts["overflow_lines_moved"] += 0
+    touched: dict[str, Path] = {}
     for fname, limit in limits.items():
         p = u.base / fname
         if not p.exists():
@@ -527,41 +637,79 @@ def _overflow(u: _Unit) -> None:
             got = u.read(p)
             if not got:
                 break
-            text, nl = got
-            lines = text.split("\n")
+            lines = got[0].split("\n")
             fm = files.fm_end(lines)
             bullets = [(i, files.parse_line(l)) for i, l in enumerate(lines) if i >= fm and _is_bullet(l)]
             if len(bullets) <= limit:
                 break
             groups: dict[str, list[int]] = defaultdict(list)
             for i, ln in bullets:
-                if ln and not ln.sensitive and (s := _subject(ln)):
+                if ln and not ln.sensitive and not ln.important and (s := _subject(ln)):
                     groups[s].append(i)
             groups = {k: v for k, v in groups.items() if len(v) >= 2}
             if not groups:
-                u.notes.append(f"{fname} is over its limit of {limit} but has no subject to move")
+                left = sum(1 for _, ln in bullets if ln and ln.important)
+                u.notes.append(f"{fname} is over its limit of {limit}, but the lines left are #important ({left})"
+                               " or have no subject; nothing moved" if left else
+                               f"{fname} is over its limit of {limit} but has no subject to move")
                 break
             name = max(groups, key=lambda k: (len(groups[k]), k))
             idx = groups[name]
-            safe = _BAD_NAME.sub("", name).strip() or "subject"
-            dest = u.base / safe / "notes.md"
-            if not u.dry:
-                if not dest.exists():
-                    files.write_text(dest, f"---\ntitle: {name}\ntype: subject\ntags: []\naliases: []\n---\n# {name}\n\n")
-                for i in idx:
-                    files.append_line(dest, lines[i])
-                pointer = f"- [pointer] {name}: {len(idx)} lines moved to [[{name}]]"
-                keep = []
-                for i, l in enumerate(lines):
-                    if i == idx[0]:
-                        keep.append(pointer)
-                    if i not in idx:
-                        keep.append(l)
-                files.write_text(p, "\n".join(keep), nl)
+            dest = _subject_dest(u, name)
             u.counts["overflow_lines_moved"] += len(idx)
-            u.notes.append(f"{fname}: moved {len(idx)} lines about {name} to {safe}/notes.md")
+            u.notes.append(f"{fname}: moved {len(idx)} lines about {name} to {u.rel(dest)}")
             if u.dry:
                 break
+            if not dest.exists():
+                _new_subject_file(dest, name)
+            _move_out(u, p, [lines[i] for i in idx], dest)
+            gone = set(idx)
+            marker = f"\0pointer {name}"
+            keep = [(marker if i == idx[0] else l) for i, l in enumerate(lines) if i not in gone or i == idx[0]]
+            u.write(p, "\n".join(keep), got[1])
+            touched[name] = dest
+        if u.dry or fname != "memory.md":
+            continue
+        _pointers(u, p, touched)
+    for q in list(u.md_files()):
+        if q.name in ("notes.md", "atlas-notes.md") and memory._is_subject(q):
+            _split_years(u, q, limits.get("memory.md", 150))
+            if not u.dry:
+                for y in [q, *sorted(q.parent.glob(f"{q.stem}-[0-9][0-9][0-9][0-9].md"))]:
+                    _sort_subject(u, y)
+
+
+def _pointers(u: _Unit, mem: Path, touched: dict[str, Path]) -> None:
+    """One pointer per subject in memory.md, replaced each run (history keeps the old one)."""
+    got = u.read(mem)
+    if not got:
+        return
+    lines = got[0].split("\n")
+    subjects = dict(touched)
+    for x in lines:
+        m = re.match(r"^- \[pointer\] (.+?): ", x)
+        if m and m.group(1) not in subjects:
+            dest = _subject_dest(u, m.group(1))
+            if dest.exists():
+                subjects[m.group(1)] = dest
+    for name, dest in subjects.items():
+        new = _pointer_for(u, dest)
+        if not new:
+            continue
+        marker = f"\0pointer {name}"
+        olds = [i for i, x in enumerate(lines) if x.startswith(f"- [pointer] {name}: ")]
+        spots = [i for i, x in enumerate(lines) if x == marker]
+        if olds and lines[olds[0]] == new and not spots:
+            continue
+        before = lines[olds[0]] if olds else None
+        at = olds[0] if olds else spots[0]
+        lines[at] = new
+        lines = [x for i, x in enumerate(lines) if i == at or (i not in olds and x != marker)]
+        files.history_append(u.history, started=None, ended=files.today(), file=u.rel(mem),
+                             text=before[2:] if before else "(none)", reason=f"dream pointer: replaced by {new[2:]}")
+    lines = [x for x in lines if not x.startswith("\0pointer ")]
+    if lines != got[0].split("\n"):
+        u.write(mem, "\n".join(lines), got[1])
 
 
 def _is_empty(p: Path) -> bool:
@@ -679,7 +827,7 @@ def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
             review = _review(u)
             say(f"review: {len(review['similar_pairs'])} similar pairs, {len(review['undated'])} undated, "
                 f"{len(review['stale'])} stale")
-            results[name] = {"status": "done", "counts": dict(u.counts), "review": review}
+            results[name] = {"status": "done", "counts": dict(u.counts), "review": review, "notes": list(u.notes)}
         finally:
             if not dry_run:
                 release(base)

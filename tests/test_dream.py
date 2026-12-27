@@ -322,7 +322,107 @@ def test_overflow_moves_largest_subject(alpha):
     assert moved.count("Topic fact number") == 40
     mem = read(alpha / "memory.md")
     assert "Topic fact number" not in mem
-    assert "[pointer] Big topic: 40 lines moved to [[Big topic]]" in mem
+    assert "- [pointer] Big topic: 40 lines in [[notes|Big topic]] (updated 2026-12-22)" in mem
+    assert "dream overflow to Big topic/notes.md" in history(alpha)
+    before = read(alpha / "memory.md")
+    dream.dream(ws="alpha")
+    assert read(alpha / "memory.md") == before  # a second run the same day changes nothing
+
+
+FM = "---\ntitle: Alpha\ntype: memory\ntags: []\naliases: []\n---\n"
+
+
+def _fill(alpha, topic_rows, filler=130):
+    rows = "".join(r + "\n" for r in topic_rows) + "".join(f"- [fact] Filler {i}. #misc{i}\n" for i in range(filler))
+    (alpha / "memory.md").write_text(FM + rows, encoding="utf-8")
+
+
+def test_overflow_keeps_important_lines(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]] (src: user, 2026-12-{i % 28 + 1:02d})" for i in range(38)]
+          + ["- [decision] Key rule. #important [[Big topic]] (src: user, 2026-12-01)"] * 1
+          + ["- [decision] Other key. #important [[Big topic]] (src: user, 2026-12-02)"])
+    dream.dream(ws="alpha")
+    mem = read(alpha / "memory.md")
+    assert "Key rule." in mem and "Other key." in mem and "Topic fact 3." not in mem
+    assert "- [pointer] Big topic: 38 lines in [[notes|Big topic]], 2026-12-01 to 2026-12-28 (updated 2026-12-22)" in mem
+
+
+def test_overflow_only_important_left_writes_note(alpha):
+    rows = [f"- [fact] Must keep {i}. #important [[Big topic]]" for i in range(160)]
+    (alpha / "memory.md").write_text(FM + "".join(r + "\n" for r in rows), encoding="utf-8")
+    res = dream.dream(ws="alpha")
+    assert res["units"]["alpha"]["counts"]["overflow_lines_moved"] == 0
+    assert read(alpha / "memory.md").count("Must keep") == 160
+    assert any("important" in n for n in res["units"]["alpha"]["notes"])
+    assert not (alpha / "Big topic").exists()
+
+
+def test_overflow_uses_atlas_notes_when_user_owns_notes(alpha):
+    own = alpha / "Big topic" / "notes.md"
+    own.parent.mkdir()
+    own.write_bytes(b"# My own notes\n\n- my line\n")
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    dream.dream(ws="alpha")
+    assert own.read_bytes() == b"# My own notes\n\n- my line\n"
+    assert read(alpha / "Big topic" / "atlas-notes.md").count("Topic fact") == 40
+
+
+def _subject_file(alpha, name, rows, title="Big topic"):
+    p = alpha / "Big topic" / name
+    p.parent.mkdir(exist_ok=True)
+    p.write_text(f"---\ntitle: {title}\ntype: subject\ntags: []\naliases: []\n---\n# {title}\n\n"
+                 + "".join(r + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def test_notes_over_limit_split_by_line_year(alpha):
+    rows = [f"- [fact] New fact {i}. [[Big topic]] (src: user, 2026-06-{i % 28 + 1:02d})" for i in range(150)]
+    rows += [f"- [fact] Old fact {i}. [[Big topic]] (src: user, 2025-03-{i % 28 + 1:02d})" for i in range(10)]
+    rows += ["- [fact] No date fact. [[Big topic]]"]
+    notes = _subject_file(alpha, "notes.md", rows)
+    dream.dream(ws="alpha")
+    text = read(notes)
+    year = read(alpha / "Big topic" / "notes-2025.md")
+    assert "No date fact." in text and "Old fact" not in text and year.count("Old fact") == 10
+    assert "title: Big topic 2025" in year and "type: subject" in year and "- part_of [[Big topic]]" in year
+    assert sum(1 for x in text.split("\n") if x.startswith("- ")) <= 151
+    assert "dream overflow to Big topic/notes-2025.md" in history(alpha)
+
+
+def test_subject_files_sorted_newest_first(alpha):
+    notes = _subject_file(alpha, "notes.md", ["- [fact] B. (src: user, 2026-01-01)", "- [fact] Undated.",
+                                              "- [fact] C. (src: user, 2026-12-01)", "- [fact] A. (src: user, 2025-01-01)"])
+    dream.dream(ws="alpha")
+    bullets = [x for x in read(notes).split("\n") if x.startswith("- ")]
+    assert [b.split("]")[1].split(".")[0].strip() for b in bullets] == ["C", "B", "A", "Undated"]
+
+
+def test_one_pointer_per_subject_updated(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    dream.dream(ws="alpha")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(f"- [fact] More topic {i}. [[Big topic]]\n" for i in range(40)))
+    dream.dream(ws="alpha")
+    mem = read(alpha / "memory.md")
+    assert mem.count("[pointer] Big topic") == 1
+    assert "- [pointer] Big topic: 80 lines in [[notes|Big topic]] (updated 2026-12-22)" in mem  # Obsidian form
+    assert "dream pointer: replaced by [pointer] Big topic: 80 lines" in history(alpha)
+
+
+def test_overflow_skips_sensitive_lines(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)] + ["- [fact] Secret plan. [sensitive] [[Big topic]]"])
+    dream.dream(ws="alpha")
+    assert "Secret plan." in read(alpha / "memory.md")
+    assert "Secret plan." not in read(alpha / "Big topic" / "notes.md")
+
+
+def test_search_and_similar_find_year_file_lines(alpha):
+    from atlas_cli import memory
+    _subject_file(alpha, "notes-2025.md", ["- [fact] Quokka export runs weekly. [[Big topic]] (src: user, 2025-04-01)"],
+                  title="Big topic 2025")
+    assert memory.search("quokka", ws="alpha")["hits"]
+    r = memory.add("memory.md", "- [fact] Quokka export runs daily now. [[Big topic]] (src: user, 2026-12-22)", ws="alpha")
+    assert any("notes-2025.md" in x["file"] for x in r["similar"])
 
 
 # ---------------------------------------------------------------- dry run and undo
