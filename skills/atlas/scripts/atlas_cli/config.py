@@ -82,7 +82,7 @@ def self_dir(root: Path) -> Path:
 DEFAULT_ATLAS = {
     "folders": ["Projects", "Outputs"],  # where things go; created only when first used
     "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
-    "places": {"person": "People", "event": "Events"},  # where person and event pages go
+    "places": {"person": "People", "event": "Events", "topic": "Topics"},  # where person, event and topic pages go
     "self": {"sensitive_words": []},
     "workspaces": [],
 }

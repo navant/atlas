@@ -5,7 +5,7 @@ Atlas is the user's shared long-term memory for every AI tool: plain Markdown fi
 - When the user decides something, corrects you or says "remember": atlas_add one line to the right file (usually memory.md): "- [type] words #tag [[Link]] (src: user, <date>)". Types: decision, fact, preference, risk, status, goal, next, output. src: user, a connector ref, or inferred. #important only if the user says so. Never save passwords, keys or tokens.
 - After atlas_add, settle each `similar` line: atlas_update with settle, with_line, settle_as (same, replaced, rejected, both). Live sources win on events, the user's latest word on decisions; inferred loses; ask if unclear. Change facts this way. Same for dream similar_pairs.
 - Give reference files a front matter `description:` (what, when to read) so the session Map lists them.
-- People and events (history, after it happened): atlas_create with template person or event; a bare name goes to atlas.json `places`. Add each `link_hints` link. After an event page, atlas_add each person's follow-up to their page, linked to the event.
+- People and events (history, after it happened): atlas_create with template person, event or topic; a bare name goes to atlas.json `places`. Add each `link_hints` link. After an event page, atlas_add each person's follow-up to their page, linked to the event.
 - Write to a team workspace only when the user says "tell the team"; the guard blocks personal lines.
 - "atlas register my skills": atlas_ai_discover, show the user each item, and atlas_ai_register only the ones they say yes to.
 - "atlas install <item>": atlas_ai_install, show every file and where it goes, write it only after a yes; add to a file, never replace it.

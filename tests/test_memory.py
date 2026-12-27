@@ -1779,15 +1779,15 @@ def _set_atlas(root, **kw):
 def test_places_default_and_override(sample):
     root = config.get_root()
     t = config.resolve_target(root, "alpha")
-    assert config.places(root, t) == {"person": "People", "event": "Events"}
+    assert config.places(root, t) == {"person": "People", "event": "Events", "topic": "Topics"}
     _set_atlas(root, places={"person": "03 Resources/People"})  # event keeps its default
-    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Events"}
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Events", "topic": "Topics"}
     data = config.read_atlas(root)
     for w in data["workspaces"]:
         if w["name"] == "alpha":
             w["places"] = {"event": "Meetings"}
     config.write_atlas(root, data)
-    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Meetings"}
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Meetings", "topic": "Topics"}
 
 
 def test_places_team_reads_workspace_json(sample, team):
@@ -1888,10 +1888,37 @@ def test_map_shows_people_and_events_counts_not_lists(alpha):
 
 def test_status_reports_places(sample):
     r = memory.status()
-    assert r["places"] == {"person": "People", "event": "Events"}
-    assert "People and events: People/, Events/" in r["message"]
+    assert r["places"] == {"person": "People", "event": "Events", "topic": "Topics"}
+    assert "People, events and topics: People/, Events/, Topics/" in r["message"]
     assert all("places" not in w for w in r["workspaces"])
     data = config.read_atlas(config.get_root())
     data["workspaces"][0]["places"] = {"event": "Meetings"}
     config.write_atlas(config.get_root(), data)
-    assert memory.status()["workspaces"][0]["places"] == {"person": "People", "event": "Meetings"}
+    assert memory.status()["workspaces"][0]["places"] == {"person": "People", "event": "Meetings", "topic": "Topics"}
+
+
+def test_create_topic_page_and_hints_and_map(alpha):
+    assert "topic" in memory.NOTE_TYPES
+    memory.create_file("Pricing.md", ws="alpha", template="topic")
+    text = read(alpha / "Topics" / "Pricing.md")
+    assert "title: Pricing" in text and "type: topic" in text and "## Summary" in text
+    r = memory.add("memory.md", "- [fact] Pricing review moves to March. [[Initiative one]]", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Pricing"]
+    m = memory.load("alpha")["map"]
+    assert m["topics"] == {"folder": "Topics", "count": 1} and "Topics: 1 in Topics/" in m["text"]
+
+
+def test_page_suggestions_missing_orphan_stale(alpha):
+    import os, time
+    rows = "".join(f"- [fact] Item {i} with [[Raj Patel]]. (src: user, 2026-12-{i + 1:02d})\n" for i in range(5))
+    rows += "- [fact] Only twice [[Kim]]. (src: user, 2026-12-01)\n- [fact] Again [[Kim]]. (src: user, 2026-12-02)\n"
+    rows += "- [fact] Ana Lee update [[Ana Lee]]. (src: user, 2026-12-10)\n"
+    (alpha / "memory.md").write_text(read(alpha / "memory.md") + rows, encoding="utf-8")
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Nobody.md", ws="alpha", template="topic")
+    old = time.time() - 200 * 86400
+    os.utime(alpha / "People" / "Ana Lee.md", (old, old))
+    s = memory.page_suggestions(ws="alpha")
+    assert {x["name"]: x["links"] for x in s["missing"]} == {"Raj Patel": 5}
+    assert [x["path"] for x in s["orphans"]] == ["Topics/Nobody.md"]
+    assert [x["path"] for x in s["stale"]] == ["People/Ana Lee.md"] and s["stale"][0]["newer_lines"] == 1

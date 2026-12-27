@@ -5,6 +5,7 @@ Each public function returns a dict with `ok` and `message`. The CLI and MCP ser
 from __future__ import annotations
 
 from pathlib import Path
+import datetime
 import hashlib
 import json
 import os
@@ -22,8 +23,8 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RESERVED_NAMES = {"self", "me"}
 WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
 SELF_FIXED = ["AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
-NOTE_TYPES = ("memory", "project", "area", "person", "event")
-PAGE_TYPES = ("person", "event")  # pages that get their own folder (atlas.json "places") and link hints
+NOTE_TYPES = ("memory", "project", "area", "person", "event", "topic")
+PAGE_TYPES = ("person", "event", "topic")  # pages that get their own folder (atlas.json "places") and link hints
 
 
 def _template(name: str) -> str:
@@ -337,7 +338,7 @@ def status() -> dict:
                 if (d / "Skills").is_dir()]
     out += problems
     where = config.places(root, config.resolve_target(root, "self") if has_self else config.Target("root", "personal", root))
-    out.append(f"People and events: {where['person']}/, {where['event']}/ (atlas.json \"places\").")
+    out.append(f"People, events and topics: {where['person']}/, {where['event']}/, {where['topic']}/ (atlas.json \"places\").")
     last, hooks = _last_dream(), _hook_files()
     age = _days_since(last)
     out.append(f"Last tidy-up here: {last or 'never'}. Session-start hook: {', '.join(hooks) or 'none'}.")
@@ -551,9 +552,9 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
                   if target.type == "self" else [])
     reads_me = target.type != "self" and config.has_self(root) and _reads_me(target)
     where = config.places(root, target)
-    pages = {"person": [], "event": []}
+    pages = {t: [] for t in PAGE_TYPES}
     for row in conn.execute("select path, title, type from files where workspace=? and archived=0 and sensitive=0 "
-                            "and type in ('person','event') order by path", (level,)):
+                            "and type in (?,?,?) order by path", (level,) + PAGE_TYPES):
         if rel(row["path"]):
             pages[row["type"]].append(row)
     people = {"folder": where["person"], "count": len(pages["person"])}
@@ -561,10 +562,13 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
                     for m in [_DATED.match(Path(r_["path"]).name)] if m), reverse=True)
     events = {"folder": where["event"], "count": len(pages["event"]),
               "latest": {"title": dated[0][1], "date": dated[0][0]} if dated else None}
+    topics = {"folder": where["topic"], "count": len(pages["topic"])}
 
     out = [f"Level: {target.name}." + (" Can also read: self/me.md" if reads_me else "")]
-    if people["count"] or events["count"]:  # counts only, so the map stays short; names come from link hints
+    if people["count"] or events["count"] or topics["count"]:  # counts only; names come from link hints
         part = [f"People: {people['count']} page{'s' if people['count'] != 1 else ''} in {people['folder']}/"]
+        if topics["count"]:
+            part.append(f"Topics: {topics['count']} in {topics['folder']}/")
         if events["count"]:
             part.append(f"Events: {events['count']} in {events['folder']}/"
                         + (f", latest {events['latest']['date']} {events['latest']['title']}" if events["latest"] else ""))
@@ -594,7 +598,7 @@ def map_for(conn, root: Path, target: config.Target) -> dict:
         out = out[:MAP_LINES - 1] + [f"... {extra} more lines. Search by tag or type: atlas search --tag <tag>"]
     return {"level": target.name, "reads_me": reads_me, "reference": reference,
             "subjects": [{k: v[k] for k in ("name", "files", "lines", "first", "last")} for v in subj],
-            "tags": tags, "important": important, "workspaces": workspaces, "people": people, "events": events,
+            "tags": tags, "important": important, "workspaces": workspaces, "people": people, "events": events, "topics": topics,
             "text": "\n".join(out)}
 
 
@@ -1167,7 +1171,7 @@ def link_hints(root: Path, target: config.Target, text: str, skip: Path | None =
     conn = index.connect()
     try:
         rows = conn.execute("select path, title, type, aliases from files where workspace=? and archived=0 "
-                            "and sensitive=0 and type in ('person','event') order by path", (_level(target),)).fetchall()
+                            "and sensitive=0 and type in (?,?,?) order by path", (_level(target),) + PAGE_TYPES).fetchall()
     finally:
         conn.close()
     base, out = target.dir.resolve(), []
@@ -1186,6 +1190,51 @@ def link_hints(root: Path, target: config.Target, text: str, skip: Path | None =
                 out.append({"name": name, "page": title, "type": row["type"], "path": rp, "link": f"[[{title}]]"})
                 break
     return out
+
+
+PAGE_SUGGEST_LINKS = 5   # a name linked this often with no page is worth a page
+PAGE_STALE_DAYS = 90
+
+
+def page_suggestions(ws: str | None = None, *, conn=None) -> dict:
+    """Report only, for the AI pass after dreaming: names linked often with no page (missing), person, event
+    and topic pages nothing links to (orphans), and pages untouched for 90 days while newer lines link to them."""
+    root, target = _target(ws)
+    own = conn is None
+    if own:
+        conn = index.connect()
+        index.ensure_fresh(conn, root)
+    level, base = _level(target), target.dir.resolve()
+
+    def rel(path: str) -> str:
+        try:
+            return Path(path).resolve().relative_to(base).as_posix()
+        except ValueError:
+            return path
+    try:
+        missing = [{"name": r_["name"], "links": r_["n"]} for r_ in conn.execute(
+            "select min(target_name) name, count(*) n from links where workspace=? and target_file is null "
+            "and lower(target_name) not in ('me', '...') group by lower(target_name) having count(*) >= ? "
+            "order by n desc, name", (level, PAGE_SUGGEST_LINKS))]
+        today = datetime.date.fromisoformat(files.today())
+        orphans, stale = [], []
+        for f in conn.execute("select path, title, type, modified from files where workspace=? and archived=0 "
+                              "and sensitive=0 and type in (?,?,?) order by path", (level,) + PAGE_TYPES).fetchall():
+            linked = conn.execute("select l.from_file, ln.date from links l left join lines ln on ln.file=l.from_file "
+                                  "and ln.line_no=l.from_line where l.target_file=? and l.from_file!=?",
+                                  (f["path"], f["path"])).fetchall()
+            item = {"path": rel(f["path"]), "title": f["title"], "type": f["type"]}
+            if not linked:
+                orphans.append(item)
+                continue
+            mdate = datetime.date.fromtimestamp((f["modified"] or 0) / 1e9)
+            newer = [x for x in linked if x["date"] and x["date"] > mdate.isoformat()]
+            if (today - mdate).days > PAGE_STALE_DAYS and newer:
+                stale.append(dict(item, last_edit=mdate.isoformat(), newer_lines=len(newer)))
+    finally:
+        if own:
+            conn.close()
+    return {"missing": missing, "orphans": orphans, "stale": stale}
 
 
 def _with_link_hints(r: dict, root: Path, target: config.Target, text: str, skip: Path | None) -> dict:

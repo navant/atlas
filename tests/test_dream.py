@@ -558,3 +558,12 @@ def test_relation_lines_are_not_memory(alpha):
     assert "part_of" not in history(alpha)
     rev = res["units"]["alpha"]["review"]
     assert not any("part_of" in x["raw"] for x in rev["undated"])
+
+
+def test_dream_review_lists_page_suggestions(alpha):
+    rows = "".join(f"- [fact] Item {i} with [[Raj Patel]]. (src: user, 2026-12-{i + 1:02d})\n" for i in range(5))
+    (alpha / "memory.md").write_text(read(alpha / "memory.md") + rows, encoding="utf-8")
+    res = dream.dream(ws="alpha")
+    pages = res["units"]["alpha"]["review"]["pages"]
+    assert [x["name"] for x in pages["missing"]] == ["Raj Patel"]
+    assert "Raj Patel" not in history(alpha)

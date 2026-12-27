@@ -118,7 +118,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |
 +-- atlas.json                   [FIXED]  folders, limits, places, every workspace and its settings
 +-- templates\                   [FIXED]  one note template per type, not indexed
-|   +-- memory.md  project.md  area.md  person.md  event.md
+|   +-- memory.md  project.md  area.md  person.md  event.md  topic.md
 |
 +-- self\                                     LEVEL 1: SELF
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
@@ -255,7 +255,7 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 **4. Links without pages.** A link does not need a file to exist. `[[Person X]]` used in five files is tracked in the index as one thing with five backlinks, and no `Person X.md` is ever created. This gives a graph of people, systems and topics without a page for every thing. A page is created only if you decide a thing needs its own notes.
 
-**5. People and events (optional pages).** When the user asks, a person gets a page (a reference: who, role, what they own, how to reach them) and an event gets one (history written after it happened: what happened, decisions, follow-ups, people; the calendar stays the truth for the schedule). `atlas create "Ana Lee.md" --template person` or `atlas create 2026-12-20-acme-offsite.md --template event`: a bare name goes to the folder in `atlas.json` `"places"` (defaults `People`, `Events`; a workspace entry or a team's `workspace.json` may override each key). Pages are found by `type: person` or `type: event`, not by folder. `create`, `add` and `update` return `link_hints`: pages of the same level whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more). The AI adds the `[[link]]`; Atlas never rewrites text. The session map shows only counts and the latest event.
+**5. People, events and topics (optional pages).** When the user asks, a person gets a page (a reference: who, role, what they own, how to reach them) and an event gets one (history written after it happened: what happened, decisions, follow-ups, people; the calendar stays the truth for the schedule). `atlas create "Ana Lee.md" --template person` or `atlas create 2026-12-20-acme-offsite.md --template event`: a bare name goes to the folder in `atlas.json` `"places"` (defaults `People`, `Events`; a workspace entry or a team's `workspace.json` may override each key). Pages are found by `type: person` or `type: event`, not by folder. `create`, `add` and `update` return `link_hints`: pages of the same level whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more). The AI adds the `[[link]]`; Atlas never rewrites text. The session map shows only counts and the latest event. A topic gets a page the same way (`--template topic`, folder `Topics`): a short summary, key facts and open questions about one subject you choose to follow. It differs from the subject files overflow makes, which only store lines moved out of `memory.md`. Dreaming's review list also has `pages` (report only): names linked 5 times or more with no page (`missing`), person, event and topic pages nothing links to (`orphans`), and pages not edited for 90 days while newer lines link to them (`stale`). Dreaming itself stays plain scripts. An AI may run it and then act on the list (settle pairs, make or refresh pages) through `atlas update`, so old versions are kept.
 
 **5. Rules**
 
@@ -380,7 +380,7 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas create <path/>` | Creates a folder |
-| `atlas create <path.md> [--template project\|area\|person\|event\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
+| `atlas create <path.md> [--template project\|area\|person\|event\|topic\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
 | `atlas add <path> --text <content>` | Appends to a file that exists. Scan runs first. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
@@ -415,7 +415,7 @@ In code linked to a coding workspace, that workspace is the default (after `--ws
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
 | 4 | **Clean** | Merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, then combines repeated lines across memory, subject and year files: the better source and the later date win, and the count goes up |
 | 5 | **Links and tags** | Adds missing front matter, points links at the file name when it differs from the title (for Obsidian; never at a copy in `Archive`), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
-| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md`. The result also lists similar pairs, undated lines and stale lines, report only |
+| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md`. The result also lists similar pairs, undated lines, stale lines and page suggestions (`pages`), report only |
 | 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
 Every step is a plain script and needs no AI.
@@ -663,7 +663,7 @@ atlas\                                the repo is the plugin
 |           +-- scan.py               secret and sensitive checks
 |           +-- dream.py              dreaming steps, undo
 |           +-- mcp_server.py         MCP over stdio, calls the same functions as the CLI
-|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person, event)
+|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person, event, topic)
 +-- tests\                            one test file per module, plus the sample workspace from section 11
 +-- pyproject.toml                    pip install . gives the same CLI as the `atlas` command
 ```

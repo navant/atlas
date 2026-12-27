@@ -248,7 +248,8 @@ def _review(u: _Unit) -> dict:
                 if memory.is_reviewed(u.target, la, lb):
                     continue
                 pairs.append({"a": where(*items[a]), "b": where(*items[b])})
-    return {"similar_pairs": pairs, "undated": undated, "stale": stale}
+    return {"similar_pairs": pairs, "undated": undated, "stale": stale,
+            "pages": memory.page_suggestions(u.target.name if u.target.type != "self" else "self")}
 
 
 def _conflicts(u: _Unit) -> None:

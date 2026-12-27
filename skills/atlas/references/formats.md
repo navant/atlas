@@ -101,15 +101,17 @@ Typed links, at the end of a file:
 
 Any relation word works (`part_of`, `owned_by`, `depends_on`, `supersedes`, `uses`, `relates_to`). A plain `[[link]]` inside a line counts as `relates_to`.
 
-## People and events
+## People, events and topics
 
 Optional pages, made only when the user asks. A person page is a reference (who, role, what they own, how to reach them). An event page is history, written after it happened: what happened, decisions, follow-ups, people. The calendar stays the truth for what is planned.
 
-- Folders come from `atlas.json` `"places": {"person": "People", "event": "Events"}` (the defaults). A workspace's own `places` (its `atlas.json` entry, or a team's `workspace.json`) wins, key by key. A full path in `create` is used as given.
-- Pages are found by `type: person` or `type: event`, not by folder, so a moved page still counts.
+- Folders come from `atlas.json` `"places": {"person": "People", "event": "Events", "topic": "Topics"}` (the defaults). A workspace's own `places` (its `atlas.json` entry, or a team's `workspace.json`) wins, key by key. A full path in `create` is used as given.
+- A topic page (`--template topic`) is a subject you choose to follow: summary, key facts, open questions. Overflow subject files are different: storage for lines moved out of `memory.md`.
+- Pages are found by `type: person`, `event` or `topic`, not by folder, so a moved page still counts.
 - Event files start with the date (`2026-12-20-acme-offsite.md`), front matter `date:`.
 - Link hints: `create`, `add` and `update` list pages whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more, same level only). The AI adds the `[[link]]`; Atlas never rewrites the text.
 - After an event page, a person who owns a decision or follow-up there gets that one line on their own page, linked to the event. Attendance alone needs no line: backlinks show it.
+- Dreaming's review list has `pages`: `missing` (a name linked 5 times or more with no page), `orphans` (pages nothing links to), `stale` (not edited for 90 days while newer lines link to them). Report only.
 - The session map shows counts only: `People: 24 pages in People/. Events: 6 in Events/, latest 2026-12-20 Acme offsite.`
 
 ## Links without pages

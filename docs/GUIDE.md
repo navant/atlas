@@ -108,7 +108,7 @@ After setup and one workspace:
 ```
 My Memory\
 +-- atlas.json                 the one settings file
-+-- templates\                 memory.md, project.md, area.md, person.md, event.md
++-- templates\                 memory.md, project.md, area.md, person.md, event.md, topic.md
 +-- self\
 |   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
 |   +-- Archive\history.md
@@ -134,7 +134,7 @@ My Memory\
 {
   "folders": ["Projects", "Outputs"],
   "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
-  "places": {"person": "People", "event": "Events"},
+  "places": {"person": "People", "event": "Events", "topic": "Topics"},
   "self": {"sensitive_words": []},
   "workspaces": [
     {"name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "claude-code",
@@ -145,7 +145,7 @@ My Memory\
 
 - `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
 - `limits`: the most lines a file may hold before dreaming moves the overflow out. These are also the only files dreaming changes.
-- `places`: where person and event pages go (see People and events below). A workspace entry can carry its own `places`; a team workspace sets it in its `workspace.json`. Each key you leave out keeps its default.
+- `places`: where person, event and topic pages go (see People, events and topics below). A workspace entry can carry its own `places`; a team workspace sets it in its `workspace.json`. Each key you leave out keeps its default.
 - `dream_scope`: leave it out to keep dreaming to the files in `limits`. Set `"all"` to let it tidy every Markdown note.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
@@ -286,7 +286,7 @@ atlas update memory.md --settle "<old line>" --with "<new line>" --as replaced
 
 Links resolve by a file's `title` or `aliases`, then by its file name when that is unique, never by its folder path, so moving or archiving a file never breaks a link.
 
-**People and events.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, whenever your AI writes a line that names Ana or the offsite without a link, Atlas returns a link hint and the AI adds `[[Ana Lee]]`, so the page collects everything about her. `atlas fetch` shows how many people and event pages there are.
+**People, events and topics.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, whenever your AI writes a line that names Ana or the offsite without a link, Atlas returns a link hint and the AI adds `[[Ana Lee]]`, so the page collects everything about her. Topics work the same way: "make a topic page for pricing" gives `Topics/Pricing.md` with a summary, key facts and open questions. `atlas fetch` shows how many pages of each kind there are, and dreaming suggests pages worth making (a name linked 5 times with no page) or refreshing.
 
 Write a line only for a decision, a fact that will matter in a month, a preference, or when you say "remember this". For dates and status older than 7 days, or roles and people older than 90 days, the AI checks the live source (mail, calendar) before answering.
 
@@ -362,7 +362,7 @@ Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`) an
 | Clean | Combines repeated lines across memory, subject and year files (the better source and the later date win, the count goes up) and merges sync conflict copies (`memory (1).md`) |
 | Links and tags | Adds missing front matter, points links at the right file name, merges tag spellings (`#Budget`, `#budgets` to `#budget`), removes links that cross levels |
 | Overflow | When `memory.md` passes its limit, moves the biggest subject (not `#important` lines) to `<Subject>/notes.md` and keeps one pointer line per subject. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's date |
-| Review | Lists similar pairs, undated lines, and status, next and goal lines older than 30 days (facts and risks after 90). Report only: an AI running dreaming settles the pairs |
+| Review | Lists similar pairs, undated lines, status, next and goal lines older than 30 days (facts and risks after 90), and page suggestions: names linked 5 times with no page, pages nothing links to, pages not edited for 90 days while new lines mention them. Report only: an AI running dreaming settles the pairs and makes or refreshes pages |
 | Log | Writes a log to your local app data folder |
 
 Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a run did something you do not like:
