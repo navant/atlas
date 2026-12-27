@@ -859,6 +859,200 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
     return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
 
 
+# ---------------------------------------------------------------- memory lines (dates, repeats, similar lines)
+
+DEFAULT_LIMITS = {"memory.md": 150, "brief.md": 30, "me.md": 80}
+
+
+def _is_subject(p: Path) -> bool:
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            head = f.read(2048)
+    except OSError:
+        return False
+    meta, _ = files.split_front_matter(head + ("\n---\n" if head.count("---") < 2 else ""))
+    return str(meta.get("type") or "") == "subject"
+
+
+def memory_files(root: Path, target: config.Target) -> list[Path]:
+    """Files whose lines get dates, counts and conflict checks: the limits files at the top of the
+    level, plus the subject files Atlas made for overflow (front matter type: subject)."""
+    limits = config.read_atlas(root).get("limits") or DEFAULT_LIMITS
+    base = target.dir
+    out = [base / n for n in limits if (base / n).is_file()]
+    for q in scan._md_files(base):
+        rel = q.relative_to(base)
+        if rel.parts[0] in ("Archive", "AI-Toolkit") or (q.parent == base and q.name in limits):
+            continue
+        if _is_subject(q):
+            out.append(q)
+    return out
+
+
+def _is_memory_file(root: Path, target: config.Target, p: Path) -> bool:
+    return p.resolve() in {m.resolve() for m in memory_files(root, target)}
+
+
+def _dated(raw: str) -> str:
+    ln = files.parse_line(raw)
+    if not ln or ln.date or ln.category == "pointer":
+        return raw
+    ln.added, ln.date, ln.date_kind = files.today(), files.today(), "added"
+    return files.format_parsed(ln)
+
+
+def _date_new_lines(text: str, old: str = "") -> str:
+    before = set(old.split("\n"))
+    return "\n".join(_dated(x) if x not in before else x for x in text.split("\n"))
+
+
+def repo_tag(root: Path, target: config.Target) -> str | None:
+    """The tag every new memory line gets in a coding workspace: the linked repo holding the current
+    folder (deepest wins), else the only linked repo, else the workspace name."""
+    ws = _workspace(root, target.name) if target.type != "self" else None
+    if not ws or not config.is_coding(ws):
+        return None
+    repos = [Path(r) for r in ws.settings.get("repos") or []]
+    name = ws.name
+    try:
+        here = Path.cwd().resolve()
+        inside = [r for r in repos if here == r.resolve() or r.resolve() in here.parents]
+    except OSError:
+        inside = []
+    if inside:
+        name = max(inside, key=lambda r: len(r.resolve().parts)).name
+    elif len(repos) == 1:
+        name = repos[0].name
+    return re.sub(r"-+", "-", re.sub(r"[^\w-]+", "-", name.lower())).strip("-") or None
+
+
+def _with_tag(raw: str, tag: str) -> str:
+    ln = files.parse_line(raw)
+    if not ln or ln.category == "pointer" or tag in [t.lower() for t in ln.tags]:
+        return raw
+    i = raw.find("[[")
+    tail_at = min([m.start() for m in re.finditer(r"\s\((?:src|added|learned|frequency) ", raw)] or [len(raw)])
+    at = i if 0 <= i < tail_at else tail_at
+    return raw[:at].rstrip() + f" #{tag}" + (" " + raw[at:].lstrip() if raw[at:].strip() else "")
+
+
+def _type_warning(ln: files.Line) -> str | None:
+    cat = (ln.category or "").lower()
+    if cat in files.TYPES or cat == "pointer":
+        return None
+    if cat == "rule":
+        return "Rules go in AGENTS.md, not memory. Saved as written."
+    return (f"'{ln.category}' is not a memory type. Use one of: {', '.join(files.TYPES)}. Saved as written."
+            if cat else f"No type. Start the line with one of: {', '.join(files.TYPES)}. Saved as written.")
+
+
+def _candidates(root: Path, target: config.Target) -> list[tuple[Path, int, files.Line]]:
+    """Every current bullet line in the level's memory files: (file, 0-based index, line)."""
+    out = []
+    for p in memory_files(root, target):
+        text, _ = files.read_text(p, errors="replace")
+        lines = text.split("\n")
+        for i in range(files.fm_end(lines), len(lines)):
+            ln = files.parse_line(lines[i])
+            if ln and not ln.sensitive and ln.category != "pointer":
+                out.append((p, i, ln))
+    return out
+
+
+def _edit(path: Path, changes: dict[int, str | None]) -> None:
+    """Change lines by 0-based index (None removes it), keeping the file's newline style."""
+    lines, nl = files._load_lines(path)
+    for i in sorted(changes, reverse=True):
+        if changes[i] is None:
+            del lines[i]
+        else:
+            lines[i] = changes[i]
+    files._save_lines(path, lines, nl)
+
+
+def _rel_to(target: config.Target, p: Path) -> str:
+    return p.resolve().relative_to(target.dir.resolve()).as_posix()
+
+
+def similar_lines(root: Path, target: config.Target, ln: files.Line, exclude: tuple[Path, int] | None = None,
+                  cands: list | None = None) -> list[dict]:
+    """Up to 5 current memory lines close enough for an AI to judge, best first."""
+    scored = []
+    for p, i, c in (cands if cands is not None else _candidates(root, target)):
+        if exclude and p.resolve() == exclude[0].resolve() and i == exclude[1]:
+            continue
+        sc = files.similarity(ln, c)
+        if sc >= 0.5:
+            scored.append((sc, c.date or "", p, i, c))
+    scored.sort(key=lambda t: (-t[0], t[1]), reverse=False)
+    return [{"file": _rel_to(target, p), "line_no": i + 1, "raw": c.raw, "date": c.date, "frequency": c.frequency}
+            for _, _, p, i, c in scored[:5]]
+
+
+def tag_hints(root: Path, target: config.Target, ln: files.Line, cands: list | None = None) -> list[str]:
+    """Tags already in use that fit the line, when it has no topic tag or uses a new one."""
+    cands = cands if cands is not None else _candidates(root, target)
+    used: dict[str, int] = {}
+    for _, _, c in cands:
+        for t in c.tags:
+            used[t.lower()] = used.get(t.lower(), 0) + 1
+    mine = [t.lower() for t in ln.tags if t.lower() != "important"]
+    if mine and all(t in used for t in mine):
+        return []
+    near: dict[str, float] = {}
+    for _, _, c in cands:
+        sc = files.similarity(ln, c)
+        if sc > 0:
+            for t in c.tags:
+                if t.lower() != "important":
+                    near[t.lower()] = near.get(t.lower(), 0) + sc
+    pick = sorted(near, key=lambda t: (-near[t], -used[t], t))
+    pick += sorted((t for t in used if t not in near and t != "important"), key=lambda t: (-used[t], t))
+    return [t for t in pick if t not in mine][:5]
+
+
+def _after_add(root: Path, target: config.Target, p: Path, count: int) -> list[dict]:
+    """Check the last `count` lines just written to memory file p: combine a safe repeat, else
+    return similar lines, type warnings and tag hints."""
+    strict = target.type == "team"
+    out = []
+    lines, _ = files._load_lines(p)
+    start = len(lines) - count
+    for i in range(start, len(lines)):
+        lines, _ = files._load_lines(p)
+        ln = files.parse_line(lines[i]) if i < len(lines) else None
+        if not ln or ln.category == "pointer":
+            continue
+        res = {"saved": ln.raw, "merged": False, "similar": [], "warnings": [], "tag_hints": []}
+        w = _type_warning(ln)
+        if w:
+            res["warnings"].append(w)
+        if ln.sensitive:
+            out.append(res)
+            continue
+        cands = [c for c in _candidates(root, target) if not (c[0].resolve() == p.resolve() and c[1] == i)]
+        key = files.safe_key(ln, strict=strict)
+        twin = next((c for c in cands if files.safe_key(c[2], strict=strict) == key), None)
+        if twin:
+            op, oi, old = twin
+            merged = files.merge_lines(old, ln)
+            if op.resolve() == p.resolve():
+                _edit(p, {i: merged.raw, oi: None})
+            else:
+                _edit(p, {i: merged.raw})
+                _edit(op, {oi: None})
+            files.history_append(_history_file(target), started=old.since or old.date, ended=files.today(),
+                                 file=_rel_to(target, op), text=old.raw[2:], reason=f"merged_into {_rel_to(target, p)}")
+            res.update(saved=merged.raw, merged=True)
+            if op.resolve() == p.resolve() and oi < i:
+                start -= 1
+        else:
+            res["similar"] = similar_lines(root, target, ln, cands=cands)
+            res["tag_hints"] = tag_hints(root, target, ln, cands=cands)
+        out.append(res)
+    return out
+
+
 def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
     """Append to an existing file. Use create_file to make a new one."""
     root, target = _target(ws)
@@ -867,9 +1061,28 @@ def add(path: str, text: str | None, *, ws: str | None = None, share: bool = Fal
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
     old, nl = files.read_text(p)
     new = _ready(_team_guard(root, target, _body(text), share), target)
+    mem = _is_memory_file(root, target, p)
+    if mem:
+        tag = repo_tag(root, target)
+        if tag:
+            new = "\n".join(_with_tag(x, tag) for x in new.split("\n"))
+        new = _date_new_lines(new)
     files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
-    _reindex(root, p)
     r = {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
+    if mem:
+        count = len(new.rstrip("\n").split("\n"))
+        checked = _after_add(root, target, p, count)
+        r["lines"] = checked
+        if len(checked) == 1:
+            r.update(checked[0])
+        merged = [c for c in checked if c["merged"]]
+        if merged:
+            r["status"] = "merged"
+            r["message"] = (f"Combined with a line already in memory ({len(merged)} line"
+                            f"{'s' if len(merged) > 1 else ''}). " + r["message"])
+        if any(c["similar"] for c in checked):
+            r["message"] += " Similar lines found: settle each with atlas update --settle."
+    _reindex(root, None)
     link = re.search(r"\[\[([^\]|#]+)", new)
     if link:
         return files.with_next(r, f"see what else connects: atlas search --related {link.group(1).strip()}.")

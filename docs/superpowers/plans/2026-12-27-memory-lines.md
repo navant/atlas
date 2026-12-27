@@ -157,6 +157,7 @@ def test_hits_have_frequency_since_strength(root): ...
   - `memory.similar(conn, root, target, ln: files.Line, exclude: tuple[str, int] | None) -> list[dict]`: at most 5, best first. Each dict has `file`, `line_no`, `raw`, `date`, `frequency`. Candidates come from the index (current, not sensitive, in `memory_files`), each rechecked against its file.
   - `memory.tag_hints(conn, target, ln) -> list[str]`: at most 5 tags in use, only when the line has no tag or a tag never used.
   - `memory.add` on a memory file: fills `(added <today>)` when undated, saves, then merges a safe repeat (strict key in a team workspace) into the new line's position and writes a history row `merged_into <file>`. The result gets `lines: [{saved, merged, similar, warnings, tag_hints}]`; for a single line, the same keys are also at the top level.
+  - `memory.repo_tag(root, target) -> str | None`: coding workspaces only (spec section 1, repo tag). `add` inserts it before the first `[[` when the line lacks it.
   - Warning text for an unknown type names the eight types; for `rule` it says rules go in `AGENTS.md`.
 
 - [ ] **Step 1: Write the failing tests.**

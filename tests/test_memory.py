@@ -200,7 +200,7 @@ def test_new_file_cannot_write_the_registry_on_self(sample):
 
 def test_add_appends_and_refuses_missing_file(alpha):
     memory.add("memory.md", "- [fact] Appended line.", ws="alpha")
-    assert read(alpha / "memory.md").endswith("- [fact] Appended line.\n")
+    assert read(alpha / "memory.md").endswith("- [fact] Appended line. (added 2026-12-22)\n")  # memory files get a date
     with pytest.raises(AtlasError) as e:
         memory.add("Notes/new.md", "first", ws="alpha")
     assert e.value.code == "file_missing" and "create" in e.value.message
@@ -1362,3 +1362,124 @@ def test_hook_setup_warns_when_atlas_is_not_on_path(root, fake_home, monkeypatch
     r = memory.hook_setup("alpha")
     assert r["stable"] is True and "warning" not in r
     assert r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"].startswith('"/opt/bin/atlas" admin hook')
+
+
+# ---------------------------------------------------------------- memory lines: adding
+
+def _mem(alpha):
+    return (alpha / "memory.md").read_text(encoding="utf-8")
+
+
+def test_add_fills_missing_date(alpha):
+    r = memory.add("memory.md", "- [fact] Fresh thing.", ws="alpha")
+    assert _mem(alpha).rstrip().endswith("- [fact] Fresh thing. (added 2026-12-22)")
+    assert r["saved"] == "- [fact] Fresh thing. (added 2026-12-22)"
+    assert r["similar"] == [] and r["warnings"] == []
+
+
+def test_add_keeps_given_date(alpha):
+    memory.add("memory.md", "- [fact] Dated thing. (src: user, 2026-12-01)", ws="alpha")
+    assert "- [fact] Dated thing. (src: user, 2026-12-01)\n" in _mem(alpha)
+    assert "(added" not in _mem(alpha)
+
+
+def test_add_safe_repeat_merges_into_one_line(alpha):
+    r = memory.add("memory.md", "- [decision] deliver two sessions, not four, budget cut [[Initiative one]] (src: user, 2026-12-22)",
+                   ws="alpha")
+    text = _mem(alpha)
+    assert text.lower().count("deliver two sessions") == 1
+    assert r["merged"] is True
+    assert r["saved"] == ("- [decision] deliver two sessions, not four, budget cut [[Initiative one]] (src: user, 2026-12-22)"
+                          " (frequency 2, since 2026-12-18)")
+    assert text.rstrip().endswith(r["saved"])
+    hist = (alpha / "Archive" / "history.md").read_text(encoding="utf-8")
+    assert "2026-12-18 to 2026-12-22 | memory.md | [decision] Deliver two sessions" in hist and "merged_into memory.md" in hist
+
+
+def test_add_repeat_found_in_year_file(alpha):
+    year = alpha / "Topic" / "notes-2026.md"
+    year.parent.mkdir()
+    year.write_text("---\ntitle: Topic 2026\ntype: subject\n---\n# Topic 2026\n\n- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)\n",
+                    encoding="utf-8")
+    r = memory.add("memory.md", "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-22)", ws="alpha")
+    assert r["merged"] and "(frequency 2, since 2026-03-01)" in r["saved"]
+    assert "Zeta runs nightly" not in year.read_text(encoding="utf-8")
+
+
+def test_add_similar_returned_not_merged(alpha):
+    r = memory.add("memory.md", "- [decision] Review meeting moved to 28 Jan, room conflict. #schedule [[Initiative one]]"
+                                " (src: user, 2026-12-22)", ws="alpha")
+    assert r["merged"] is False
+    raws = [s["raw"] for s in r["similar"]]
+    assert any("21 Jan" in x for x in raws)
+    first = r["similar"][0]
+    assert set(first) >= {"file", "line_no", "raw", "date", "frequency"}
+    assert "21 Jan" in _mem(alpha) and "28 Jan" in _mem(alpha)
+
+
+def test_add_unknown_type_warns_but_saves(alpha):
+    r = memory.add("memory.md", "- [banana] Odd one.", ws="alpha")
+    assert "Odd one." in _mem(alpha) and r["warnings"] and "decision" in r["warnings"][0]
+    r = memory.add("memory.md", "- [rule] Always do X.", ws="alpha")
+    assert "AGENTS.md" in r["warnings"][0]
+
+
+def test_add_sensitive_lines_never_matched(alpha):
+    r = memory.add("memory.md", "- [fact] Pricing agreed for next year. #pricing (src: user, 2026-12-22)", ws="alpha")
+    assert _mem(alpha).count("Pricing agreed for next year.") == 2
+    assert not any("Pricing" in s["raw"] for s in r["similar"])
+
+
+def test_add_team_only_identical_lines_merge(team):
+    memory.add("memory.md", "- [decision] team zebra rollout approved (src: user, 2026-12-22)", ws="team-one")
+    text = (team / "memory.md").read_text(encoding="utf-8")
+    assert "Team zebra rollout approved." in text and "team zebra rollout approved" in text
+    r = memory.add("memory.md", "- [decision] Team zebra rollout approved. (src: user, 2026-12-22)", ws="team-one")
+    assert r["merged"]
+    assert (team / "memory.md").read_text(encoding="utf-8").count("Team zebra rollout approved.") == 1
+
+
+def test_add_to_plain_note_unchanged(alpha):
+    (alpha / "Notes").mkdir()
+    (alpha / "Notes" / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    r = memory.add("Notes/plan.md", "- [fact] Plain.", ws="alpha")
+    assert (alpha / "Notes" / "plan.md").read_text(encoding="utf-8").endswith("- [fact] Plain.\n")
+    assert "similar" not in r
+
+
+def test_add_tag_hints_when_tag_unknown(alpha):
+    r = memory.add("memory.md", "- [decision] Budget for the second session cut. #newtag [[Initiative one]]", ws="alpha")
+    assert "budget" in r["tag_hints"]
+    r = memory.add("memory.md", "- [fact] Something on schedule. #schedule", ws="alpha")
+    assert r["tag_hints"] == []
+
+
+def _coding(root, tmp_path, *names):
+    repos = []
+    for n in names:
+        d = tmp_path / "code" / n
+        (d / "src").mkdir(parents=True)
+        repos.append(str(d))
+    memory.create("code-ws", coding=True, repos=repos)
+    return root / "workspaces" / "code-ws", [Path(r) for r in repos]
+
+
+def test_add_in_coding_workspace_tags_the_repo(sample, tmp_path, monkeypatch):
+    ws, repos = _coding(sample, tmp_path, "My Repo", "other")
+    monkeypatch.chdir(repos[0] / "src")
+    r = memory.add("memory.md", "- [decision] Use pytest. [[Tests]]", ws="code-ws")
+    assert "- [decision] Use pytest. #my-repo [[Tests]] (added 2026-12-22)" in (ws / "memory.md").read_text(encoding="utf-8")
+    r = memory.add("memory.md", "- [decision] Keep CI green. #my-repo", ws="code-ws")
+    assert r["saved"].count("#my-repo") == 1
+
+
+def test_add_coding_tag_falls_back_to_only_repo_then_workspace(sample, tmp_path, monkeypatch):
+    ws, repos = _coding(sample, tmp_path, "solo")
+    monkeypatch.chdir(tmp_path)
+    assert "#solo" in memory.add("memory.md", "- [fact] One repo.", ws="code-ws")["saved"]
+    memory.link_repo(str(tmp_path / "code" / "solo"), ws="code-ws", remove=True)
+    assert "#code-ws" in memory.add("memory.md", "- [fact] No repo.", ws="code-ws")["saved"]
+
+
+def test_add_outside_coding_gets_no_repo_tag(alpha):
+    assert "#" not in memory.add("memory.md", "- [fact] Plain fact.", ws="alpha")["saved"]
