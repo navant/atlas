@@ -2,7 +2,7 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** One current line per memory, with type, AI tags, `#important`, source, date and a frequency count; conflicts checked on add and settled through `update --settle`; overflow into year-named subject files; newest-first search with date filters; cleanup lists; undo for every change.
+**Goal:** One current line per memory, with type, AI tags, `#important`, source, date and a frequency count; a map of where things are at session start; conflicts checked on add and settled through `update --settle`; overflow into year-named subject files; newest-first search with date filters; cleanup lists; undo for every change.
 
 **Architecture:** Pure line logic (parse, format, safe-repeat key, similarity, merge, strength) goes in `files.py`. The index stores frequency and since, rebuilds itself when its schema is old, and sorts newest first. `memory.py` owns add, settle and whole-file writes. `dream.py` owns merging repeats, overflow, review lists and undo. MCP tools come from the argparse parser, so `mcp_server.py` does not change.
 
@@ -122,7 +122,7 @@ def test_strength_levels(): ...
 
 **Interfaces:**
 - Consumes: `files.parse_line`, `files.strength`.
-- Produces: `lines` table columns `frequency INTEGER`, `since TEXT`, `date_kind TEXT`; `PRAGMA user_version = 2`; `connect()` drops and recreates every table when `user_version < 2`. `index.query(..., since: str | None, before: str | None)`. Hits add `frequency`, `since`, `strength`. `memory.search(..., since=None, before=None)`. CLI: `atlas search --since DATE --before DATE`.
+- Produces: `files` table column `description TEXT` (front matter `description`, for Task 8); `lines` table columns `frequency INTEGER`, `since TEXT`, `date_kind TEXT`; `PRAGMA user_version = 2`; `connect()` drops and recreates every table when `user_version < 2`. `index.query(..., since: str | None, before: str | None)`. Hits add `frequency`, `since`, `strength`. `memory.search(..., since=None, before=None)`. CLI: `atlas search --since DATE --before DATE`.
 
 - [ ] **Step 1: Write the failing tests.**
 
@@ -301,17 +301,45 @@ def test_undo_line_refuses_if_survivor_changed(alpha): ...
 - [ ] **Step 4:** Run `.venv/bin/python -m pytest -q`. Expected: all pass.
 - [ ] **Step 5:** Commit: `git commit -am "Undo: reverse overflow moves and pointers; undo one settled line with --line"`
 
-### Task 8: Skill, docs and release files
+### Task 8: Map at session start
+
+**Files:** Modify `index.py` (if Task 2 did not add the column), `memory.py` (`load`). Test: `tests/test_memory.py`, `tests/test_index.py`.
+
+**Interfaces:**
+- Consumes: Task 2 `files.description` column, Task 3 `memory_files`.
+- Produces: `memory.map_for(conn, root, target) -> dict` with keys `level`, `reads_me`, `reference` (list of `{path, type, description}`), `subjects` (list of `{name, files, lines, first, last}`), `tags` (list of `{tag, count}`, at most 10), `important` (int), `workspaces` (Self only: list of `{name, type, purpose}`), and `text` (at most 40 lines, as in spec section 10). `load()` adds `map` to its result and a `=== Map ===` part before `=== memory.md ===`.
+
+- [ ] **Step 1: Write the failing tests.**
+
+```python
+def test_map_lists_reference_files_with_description(sample): ...   # Standards/coding.md with description shown; one without is not
+def test_map_groups_by_type(sample): ...
+def test_map_subjects_with_counts_and_range(sample): ...
+def test_map_top_tags_and_important(sample): ...
+def test_map_self_lists_workspaces_with_purpose_not_contents(sample): ...  # purpose from AGENTS.md description, else "- Purpose:"
+def test_map_workspace_never_shows_other_workspaces(sample, team): ...
+def test_map_hides_sensitive_archive_and_toolkit(sample): ...
+def test_map_capped_at_40_lines(sample): ...
+def test_map_rebuilt_after_db_deleted(sample): ...
+def test_fetch_message_has_map_section(sample): ...
+```
+
+- [ ] **Step 2:** Run the tests. Expected: fail.
+- [ ] **Step 3:** Implement.
+- [ ] **Step 4:** Run `.venv/bin/python -m pytest -q`. Expected: all pass.
+- [ ] **Step 5:** Commit: `git commit -am "Map: where things are, built from the index at session start"`
+
+### Task 9: Skill, docs and release files
 
 **Files:** `skills/atlas/SKILL.md`, `skills/atlas/references/formats.md`, `skills/atlas/references/commands.md`, `skills/atlas/scripts/atlas_cli/templates/mcp_instructions.md`, `skills/atlas/scripts/atlas_cli/templates/coding_AGENTS.md`, `docs/GUIDE.md`, `docs/CONTEXT-ARCHITECTURE.md`, `docs/context-architecture.html`, `AGENTS.md`, `skills/atlas/scripts/atlas_cli/__init__.py`, `.claude-plugin/plugin.json`, `dist/atlas.plugin`. Test: `tests/test_skill.py`.
 
-- [ ] **Step 1:** Skill and MCP instructions: the line order and eight types; `src: user` when the user said it, `inferred` for guesses; `#important` only when the user says so; after every add, read `similar` and settle (outcome table, conflict rules from spec section 4); add again when the user or a real source confirms a known memory; when you run dreaming, settle the listed pairs and ask when unclear; change a fact with add and settle, not a whole-file rewrite.
+- [ ] **Step 1:** Skill and MCP instructions: add a `description` (what it is, when to read it) when creating a reference file; the line order and eight types; `src: user` when the user said it, `inferred` for guesses; `#important` only when the user says so; after every add, read `similar` and settle (outcome table, conflict rules from spec section 4); add again when the user or a real source confirms a known memory; when you run dreaming, settle the listed pairs and ask when unclear; change a fact with add and settle, not a whole-file rewrite.
 - [ ] **Step 2:** Docs: line format, frequency, `--since` and `--before`, `update --settle`, `admin undo --line`, overflow to `notes.md` and year files (correct the main spec's old `memory.md` example), cleanup lists. Keep the Markdown and HTML specs in sync. Update the repo `AGENTS.md` sections on line format, dreaming scope (subject files) and overflow.
 - [ ] **Step 3:** Set `__version__ = "0.3.0"` and the same in `plugin.json`. Run `python3 scripts/build_plugin.py`.
 - [ ] **Step 4:** Run `.venv/bin/python -m pytest -q`. Expected: all pass, including `tests/test_skill.py`.
 - [ ] **Step 5:** Commit: `git commit -am "Docs and skill: memory lines, settling, overflow by year; version 0.3.0"`
 
-### Task 9: Final check
+### Task 10: Final check
 
 - [ ] **Step 1:** In a scratch memory (`ATLAS_HOME` in a temp folder), run the Friday to Monday example from the spec end to end with the CLI: add, repeat, settle as replaced, dream, undo `--line`. Each step's output should match the spec.
 - [ ] **Step 2:** Skill check: give an AI the new skill text and the 30 `PAIRS` as add results. Expected: no wrong `replaced` or `same`.

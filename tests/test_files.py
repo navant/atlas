@@ -184,3 +184,157 @@ def test_history_read_spec_sample(tmp_path):
     assert rows[0]["reason"] == "superseded_by mail:M009"
     assert rows[1]["file"] == "AGENTS.md"
     assert rows[2]["started"] is None and rows[2]["reason"] == ""
+
+
+# ---------------------------------------------------------------- memory lines (frequency, dates, merging)
+
+from conftest import PAIRS  # noqa: E402
+
+
+def P(raw):
+    return files.parse_line(raw)
+
+
+def test_types_are_the_eight():
+    assert files.TYPES == ("decision", "fact", "preference", "risk", "status", "goal", "next", "output")
+
+
+def test_parse_two_part_source_keeps_date():
+    ln = P("- [preference] Short answers (src: user, claude-code, 2026-12-23)")
+    assert (ln.src, ln.via, ln.date, ln.date_kind, ln.text) == ("user", "claude-code", "2026-12-23", "src", "Short answers")
+
+
+def test_parse_frequency_added_important():
+    ln = P("- [fact] X. #a #important [[P]] (added 2026-12-01) (frequency 3, since 2026-10-02)")
+    assert (ln.date, ln.date_kind, ln.frequency, ln.since, ln.important) == ("2026-12-01", "added", 3, "2026-10-02", True)
+    assert ln.text == "X. #a #important [[P]]"
+    assert ln.tags == ["a", "important"]
+
+
+def test_parse_learned_is_a_date():
+    ln = P("- Never write secrets. (learned 2026-12-22)")
+    assert (ln.date, ln.date_kind, ln.text) == ("2026-12-22", "learned", "Never write secrets.")
+
+
+def test_parse_markers_in_any_order():
+    ln = P("- [fact] X. (frequency 2, since 2026-10-02) (src: user, 2026-12-01)")
+    assert (ln.src, ln.date, ln.frequency, ln.since, ln.text) == ("user", "2026-12-01", 2, "2026-10-02", "X.")
+
+
+def test_frequency_defaults_to_one():
+    ln = P(SPEC_LINE)
+    assert (ln.frequency, ln.since, ln.important, ln.via, ln.date_kind) == (1, None, False, None, "src")
+
+
+def test_format_parsed_fixed_order_and_roundtrip():
+    raw = "- [fact] X. #a #important [[P]] (src: user, 2026-12-27) (frequency 2, since 2026-10-02)"
+    assert files.format_parsed(P(raw)) == raw
+    raw2 = "- [preference] Short answers (src: user, claude-code, 2026-12-23)"
+    assert files.format_parsed(P(raw2)) == raw2
+    raw3 = "- [fact] X. (added 2026-12-01)"
+    assert files.format_parsed(P(raw3)) == raw3
+
+
+def test_format_parsed_moves_markers_to_the_end_in_order():
+    ln = P("- [fact] X. (frequency 2, since 2026-10-02) (src: user, 2026-12-01)")
+    assert files.format_parsed(ln) == "- [fact] X. (src: user, 2026-12-01) (frequency 2, since 2026-10-02)"
+
+
+def test_real_source_and_rank():
+    assert files.real_source("user") and files.real_source("mail:M1")
+    assert not files.real_source("claude-code") and not files.real_source("inferred") and not files.real_source(None)
+    assert files.source_rank("user") == files.source_rank("ticket:T-1") == 2
+    assert files.source_rank("claude-code") == files.source_rank(None) == 1
+    assert files.source_rank("inferred") == 0
+
+
+def test_safe_key_ignores_case_punctuation_plural_filler_and_markers():
+    a = P("- [preference] Weekly report on Friday. [[Acme]]")
+    b = P("- [preference] The weekly reports on friday [[Acme]] (src: user, 2026-12-01) (frequency 2, since 2026-10-01)")
+    assert files.safe_key(a) == files.safe_key(b)
+
+
+def test_safe_key_needs_same_type_and_links():
+    a = P("- [fact] Office in Sydney. [[Acme]]")
+    assert files.safe_key(a) != files.safe_key(P("- [preference] Office in Sydney. [[Acme]]"))
+    assert files.safe_key(a) != files.safe_key(P("- [fact] Office in Sydney. [[Initech]]"))
+
+
+@pytest.mark.parametrize("a,b", [("Review on 14 Jan", "Review on 21 Jan"), ("Send it", "Never send it"),
+                                 ("Ann before Ben", "Ben before Ann"), ("Only on Friday", "On Friday")])
+def test_safe_key_never_joins_different_meaning(a, b):
+    assert files.safe_key(P(f"- [fact] {a}")) != files.safe_key(P(f"- [fact] {b}"))
+
+
+def test_safe_key_strict_compares_text_exactly():
+    a = P("- [fact] Sponsor is Bob. (src: user, 2026-12-01)")
+    assert files.safe_key(a, strict=True) == files.safe_key(P("- [fact] Sponsor is Bob. (src: mail:M2, 2026-12-09)"), strict=True)
+    assert files.safe_key(a, strict=True) != files.safe_key(P("- [fact] sponsor is Bob"), strict=True)
+
+
+def test_pairs_safe_repeats_match_and_others_never_do():
+    for old, new, kind in PAIRS:
+        same = files.safe_key(P(old)) == files.safe_key(P(new))
+        assert same == (kind == "safe"), (old, new, kind)
+
+
+def test_similarity_finds_80_percent_of_conflict_and_repeat_pairs():
+    wanted = [(o, n) for o, n, k in PAIRS if k in ("conflict", "repeat")]
+    found = [p for p in wanted if files.similarity(P(p[0]), P(p[1])) >= 0.5]
+    assert len(found) >= 0.8 * len(wanted), [p for p in wanted if p not in found]
+
+
+def test_similarity_ignores_important_tag():
+    a = P("- [fact] Apples are red. #important")
+    b = P("- [fact] Boats float well. #important")
+    assert files.similarity(a, b) < 0.5
+
+
+def test_merge_counts_only_later_real_source():
+    m = files.merge_lines(P("- [fact] X. (src: user, 2026-10-02)"), P("- [fact] x (src: user, 2026-11-14)"))
+    assert (m.frequency, m.since, m.date, m.text, m.src) == (2, "2026-10-02", "2026-11-14", "x", "user")
+    assert files.format_parsed(m) == "- [fact] x (src: user, 2026-11-14) (frequency 2, since 2026-10-02)"
+
+
+@pytest.mark.parametrize("new", ["- [fact] x (src: user, 2026-10-02)",          # same day
+                                 "- [fact] x (src: inferred, 2026-11-14)",      # AI guess
+                                 "- [fact] x (src: claude-code, 2026-11-14)",   # tool name, no speaker
+                                 "- [fact] x (added 2026-11-14)"])              # Atlas's save date
+def test_merge_does_not_count_weak_or_same_day_repeat(new):
+    m = files.merge_lines(P("- [fact] X. (src: user, 2026-10-02)"), P(new))
+    assert m.frequency == 1
+
+
+def test_merge_better_source_keeps_its_wording():
+    m = files.merge_lines(P("- [fact] Exact words. (src: user, 2026-10-02)"), P("- [fact] exact words (src: inferred, 2026-12-01)"))
+    assert (m.text, m.src, m.date) == ("Exact words.", "user", "2026-10-02")
+
+
+def test_merge_same_connector_item_does_not_count():
+    m = files.merge_lines(P("- [fact] X. (src: mail:M1, 2026-10-02)"), P("- [fact] X. (src: mail:M1, 2026-10-05)"))
+    assert m.frequency == 1
+
+
+def test_merge_takes_higher_count_never_sum():
+    old = P("- [fact] X. (src: user, 2026-11-01) (frequency 3, since 2026-09-01)")
+    assert files.merge_lines(old, P("- [fact] X. (src: user, 2026-11-01) (frequency 4, since 2026-08-01)")).frequency == 4
+    m = files.merge_lines(old, P("- [fact] X. (src: user, 2026-12-01) (frequency 4, since 2026-08-01)"))
+    assert (m.frequency, m.since) == (5, "2026-08-01")
+
+
+def test_merge_old_without_real_date_starts_at_one():
+    for old in ("- [fact] X.", "- [fact] X. (added 2026-10-01)"):
+        assert files.merge_lines(P(old), P("- [fact] X. (src: user, 2026-12-01)")).frequency == 1
+
+
+def test_merge_keeps_important_from_either():
+    m = files.merge_lines(P("- [fact] X. #important [[P]] (src: user, 2026-10-02)"), P("- [fact] x [[P]] (src: user, 2026-11-14)"))
+    assert m.important and "#important" in files.format_parsed(m)
+    assert files.format_parsed(m).index("#important") < files.format_parsed(m).index("[[P]]")
+
+
+def test_strength_levels():
+    assert files.strength(P("- [fact] X. (src: user, 2026-12-01)")) == "new"
+    assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 2, since 2026-11-01)")) == "repeated"
+    assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 3, since 2026-11-21)")) == "repeated"
+    assert files.strength(P("- [fact] X. (src: user, 2026-12-01) (frequency 3, since 2026-11-01)")) == "strong"

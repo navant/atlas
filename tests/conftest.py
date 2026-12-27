@@ -132,3 +132,44 @@ def sample(root):
                                                    SPEC_ALPHA_SETTINGS)])
     config.write_config({"root": str(root)})
     return root
+
+
+# 30 example pairs for matching and merging (spec section 9): (old line, new line, kind).
+# kind: "safe" (Atlas may combine), "repeat" (same fact in other words, an AI decides),
+# "conflict" (one replaces the other), "both" (look alike, both true).
+PAIRS = [
+    # safe repeats
+    ("- [preference] Weekly report on Friday. [[Acme]]", "- [preference] The weekly reports on friday [[Acme]]", "safe"),
+    ("- [fact] Sponsor is Bob. [[Acme]]", "- [fact] sponsor is bob [[Acme]]", "safe"),
+    ("- [decision] Use SQLite for the index. [[Atlas]]", "- [decision] Use SQLite for the index [[Atlas]]", "safe"),
+    ("- [preference] Short answers with tables.", "- [preference] Short answers with table.", "safe"),
+    ("- [fact] The office is in Sydney. [[Acme]]", "- [fact] Office is in Sydney [[Acme]]", "safe"),
+    ("- [risk] Venue capacity may limit the session. [[Initiative one]]", "- [risk] venue capacity may limit the sessions [[Initiative one]]", "safe"),
+    ("- [decision] Ship plugin from main. #release [[Atlas]]", "- [decision] Ship plugin from main! #releases [[Atlas]]", "safe"),
+    ("- [preference] No em dashes in docs.", "- [preference] No em dashes in the docs.", "safe"),
+    # same fact, other words (an AI decides)
+    ("- [preference] Weekly report on Friday. #reports [[Acme]]", "- [preference] Send Acme the report every Friday. #reports [[Acme]]", "repeat"),
+    ("- [fact] Bob is the sponsor. [[Acme]]", "- [fact] Acme sponsor: Bob. [[Acme]]", "repeat"),
+    ("- [decision] Index lives in atlas.db, rebuilt from files. #index [[Atlas]]", "- [decision] atlas.db is a cache rebuilt from the files. #index [[Atlas]]", "repeat"),
+    ("- [preference] Keep answers short. #style", "- [preference] Answers should be short and to the point. #style", "repeat"),
+    ("- [fact] Contract renews in March. #contract [[Acme]]", "- [fact] Acme renewal is due in March. #contract [[Acme]]", "repeat"),
+    ("- [status] Content 80 percent done. [[Initiative one]]", "- [status] Content is mostly done, about 80 percent. [[Initiative one]]", "repeat"),
+    ("- [goal] Two hands-on sessions for 40 people. [[Initiative one]]", "- [goal] Run two hands-on sessions, 40 people each. [[Initiative one]]", "repeat"),
+    ("- [decision] Plugin version must match package version. #release [[Atlas]]", "- [decision] Keep plugin.json version equal to the package version. #release [[Atlas]]", "repeat"),
+    # conflicts
+    ("- [decision] Review meeting on 14 Jan. #schedule [[Initiative one]]", "- [decision] Review meeting on 21 Jan. #schedule [[Initiative one]]", "conflict"),
+    ("- [preference] Weekly report on Friday. #reports [[Acme]]", "- [preference] Weekly report on Monday. #reports [[Acme]]", "conflict"),
+    ("- [decision] Deliver four sessions. [[Initiative one]]", "- [decision] Deliver two sessions, not four. [[Initiative one]]", "conflict"),
+    ("- [fact] Sponsor is Bob. [[Acme]]", "- [fact] Sponsor is Carol. [[Acme]]", "conflict"),
+    ("- [preference] Use tables in answers. #style", "- [preference] Never use tables in answers. #style", "conflict"),
+    ("- [fact] Budget is 40k. #budget [[Acme]]", "- [fact] Budget is 25k. #budget [[Acme]]", "conflict"),
+    ("- [decision] Release after the review. #release [[Atlas]]", "- [decision] Release before the review. #release [[Atlas]]", "conflict"),
+    ("- [status] Content 80 percent done. [[Initiative one]]", "- [status] Content 100 percent done. [[Initiative one]]", "conflict"),
+    # both true
+    ("- [preference] Short answers. #style", "- [preference] Detailed reports for Acme. #style [[Acme]]", "both"),
+    ("- [fact] Bob sponsors Acme. [[Acme]]", "- [fact] Bob sponsors Initech. [[Initech]]", "both"),
+    ("- [decision] Use SQLite for the index. [[Atlas]]", "- [decision] Use Postgres for the billing app. [[Billing]]", "both"),
+    ("- [preference] Weekly report on Friday. [[Acme]]", "- [preference] Weekly report on Monday. [[Initech]]", "both"),
+    ("- [fact] Office is in Sydney. [[Acme]]", "- [fact] Office is in Sydney. [[Initech]]", "both"),
+    ("- [risk] Venue may be too small. [[Initiative one]]", "- [risk] Budget may be too small. [[Initiative two]]", "both"),
+]

@@ -185,10 +185,36 @@ Write about 30 example pairs before the code: real conflicts, the same fact in o
 - **Skill check:** given the pairs, the AI makes no wrong replacement.
 - Existing tests still pass, and search stays under 100 ms on 5,000 files.
 
-## 10. What ships with it
+## 10. Map at session start
+
+An AI should know where things are before it searches. Session start (`atlas fetch` with no path, and the hook) adds a short `=== Map ===` section. It is built from the index on every fetch and never stored as a file, so it cannot go stale.
+
+```
+=== Map ===
+Level: coding. Can also read: self/me.md
+Reference (open when the task matches):
+  Standards/coding-standards.md   How we write and review code. Read before writing or reviewing code.
+  Ops/deployment-policy.md        How and when we deploy. Read before any deploy.
+Subjects:
+  Atlas/   200 lines, 2025-03-02 to 2026-12-27
+Top tags: #memory 12, #release 5, #docs 4
+Important: 3 lines (atlas search --tag important)
+```
+
+- **Reference files:** every file in the level with a `description` in its front matter, grouped by its `type`, one line each. The description says what the file is and when to read it. Files without one are left out of the map but still searchable.
+- **Subjects:** each subject's files (section 5) with their line count and date range.
+- **Top tags:** up to 10, with counts, and the number of `#important` lines.
+- **Workspaces:** only Self's map lists them, by name and purpose, never their contents. A workspace's purpose is the `description` in the front matter of its `AGENTS.md`, else a `- Purpose:` line in it.
+- **Visibility** is the same as search: a workspace sees only itself (and `me.md` as a file it can read), a team workspace only itself. `[sensitive]` files, `Archive/` and `AI-Toolkit/` never appear.
+- **Size:** at most 40 lines. Past that it says how many more and to search by tag.
+- **Truth stays in Markdown.** The index gains a `description` column in `files`, read from front matter. Nothing is written by the map.
+- `AGENTS.md` keeps rules only. A must-read file gets one rule line, such as `- Always read [[Deployment policy]] before any deploy.`
+- The skill tells the AI to add a `description` when it creates a reference file, and it may suggest descriptions for existing files for the user to approve.
+
+## 11. What ships with it
 
 - Version `0.3.0`, because the line format and flags change.
-- Updated: the main spec (Markdown and HTML), `GUIDE.md`, `SKILL.md` and its references, the MCP instructions, the coding template, the repo's `AGENTS.md`, and `dist/atlas.plugin`.
+- The map is shown in the hook output too. Updated: the main spec (Markdown and HTML), `GUIDE.md`, `SKILL.md` and its references, the MCP instructions, the coding template, the repo's `AGENTS.md`, and `dist/atlas.plugin`.
 - The main spec's overflow example is corrected: lines go to `notes.md`, not `memory.md`.
 
 ## Left to the builder
