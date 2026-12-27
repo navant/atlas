@@ -51,7 +51,7 @@ def _search(a) -> dict:
         return memory.related(a.related, depth=a.depth, relation=a.relation, ws=a.ws,
                              past=a.past, sensitive=a.sensitive)
     return memory.search(a.text, ws=a.ws, past=a.past, sensitive=a.sensitive,
-                           tag=a.tag, category=a.category, limit=a.limit)
+                           tag=a.tag, category=a.category, limit=a.limit, since=a.since, before=a.before)
 
 
 def _create(a) -> dict:
@@ -168,6 +168,8 @@ def _register_core(sub, common) -> None:
     s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
     s.add_argument("--tag")
     s.add_argument("--category")
+    s.add_argument("--since", metavar="DATE", help="only lines dated on or after this day (YYYY-MM-DD)")
+    s.add_argument("--before", metavar="DATE", help="only lines dated before this day (YYYY-MM-DD)")
     s.add_argument("--limit", type=int, default=50)
     s.add_argument("--tags", action="store_true", help="list tags in use with counts")
     s.add_argument("--history", action="store_true", help="show recent updates, deletes and archives, newest first")

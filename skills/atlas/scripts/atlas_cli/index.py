@@ -17,10 +17,11 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS workspaces (name TEXT PRIMARY KEY, type TEXT, path TEXT, bot TEXT, last_indexed REAL);
 CREATE TABLE IF NOT EXISTS files (
   path TEXT PRIMARY KEY, workspace TEXT, title TEXT, type TEXT, aliases TEXT,
-  modified INTEGER, size INTEGER, hash TEXT, archived INTEGER, sensitive INTEGER);
+  modified INTEGER, size INTEGER, hash TEXT, archived INTEGER, sensitive INTEGER, description TEXT);
 CREATE TABLE IF NOT EXISTS lines (
   id INTEGER PRIMARY KEY, file TEXT, workspace TEXT, category TEXT, text TEXT, date TEXT,
-  src TEXT, state TEXT, sensitive INTEGER, line_no INTEGER, raw TEXT);
+  src TEXT, state TEXT, sensitive INTEGER, line_no INTEGER, raw TEXT,
+  frequency INTEGER, since TEXT, date_kind TEXT);
 CREATE INDEX IF NOT EXISTS lines_file ON lines(file);
 CREATE INDEX IF NOT EXISTS lines_ws ON lines(workspace, state);
 CREATE TABLE IF NOT EXISTS tags (tag TEXT, file TEXT, line_id INTEGER);
@@ -34,6 +35,7 @@ CREATE VIRTUAL TABLE IF NOT EXISTS text_fts USING fts5(text);
 CREATE TABLE IF NOT EXISTS hits (line_id INTEGER, used_at REAL);
 """
 
+SCHEMA_VERSION = 2
 SKIP_DIRS = {".atlas", ".git"}
 _NOT_PROSE = re.compile(r"^(\s*[-*_=`|:+]{2,}\s*|\s*#.*)$")
 
@@ -44,6 +46,13 @@ def connect() -> sqlite3.Connection:
     conn = sqlite3.connect(d / "atlas.db")
     conn.row_factory = sqlite3.Row
     conn.create_function("ulike", 2, lambda text, term: int(term.lower() in (text or "").lower()), deterministic=True)
+    if conn.execute("pragma user_version").fetchone()[0] < SCHEMA_VERSION:
+        # The index is a cache: an older layout is dropped and rebuilt from the files.
+        for t in ("workspaces", "files", "lines", "tags", "links", "text_fts", "hits"):
+            conn.execute(f"drop table if exists {t}")
+        conn.executescript(SCHEMA)
+        conn.execute(f"pragma user_version = {SCHEMA_VERSION}")
+        conn.commit()
     conn.executescript(SCHEMA)
     return conn
 
@@ -101,10 +110,11 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
     if isinstance(aliases, str):
         aliases = [aliases]
     conn.execute(
-        "insert into files values (?,?,?,?,?,?,?,?,?,?)",
+        "insert into files (path, workspace, title, type, aliases, modified, size, hash, archived, sensitive,"
+        " description) values (?,?,?,?,?,?,?,?,?,?,?)",
         (sp, level, str(meta.get("title") or path.stem), str(meta.get("type") or "note"),
          json.dumps(aliases), st.st_mtime_ns, st.st_size, hashlib.sha256(raw).hexdigest(),
-         archived, file_sensitive),
+         archived, file_sensitive, str(meta.get("description") or "").strip() or None),
     )
     ftags = meta.get("tags") or []
     for t in ([ftags] if isinstance(ftags, str) else ftags):
@@ -129,9 +139,10 @@ def _index_file(conn, path: Path, level: str, unit_dir: Path) -> None:
         sens = int(ln.sensitive or file_sensitive)
         category = ln.category or ("rule" if path.name == "AGENTS.md" else None)
         cur = conn.execute(
-            "insert into lines (file, workspace, category, text, date, src, state, sensitive, line_no, raw)"
-            " values (?,?,?,?,?,?,?,?,?,?)",
-            (sp, level, category, ln.text, ln.date, ln.src, state, sens, i + 1, ln.raw),
+            "insert into lines (file, workspace, category, text, date, src, state, sensitive, line_no, raw,"
+            " frequency, since, date_kind) values (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (sp, level, category, ln.text, ln.date, ln.src, state, sens, i + 1, ln.raw,
+             ln.frequency, ln.since, ln.date_kind),
         )
         lid = cur.lastrowid
         if state == "current" and not sens:
@@ -228,7 +239,8 @@ def _fts_query(terms: list[str]) -> str:
 
 
 def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
-          tag: str | None, category: str | None, limit: int) -> list[dict]:
+          tag: str | None, category: str | None, limit: int,
+          since: str | None = None, before: str | None = None) -> list[dict]:
     if not levels:
         return []
     terms = re.findall(r"\w+", text, flags=re.UNICODE)
@@ -244,8 +256,14 @@ def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
                      " or l.file in (select file from tags where lower(tag)=lower(?) and line_id is null))")
         args += [tag.lstrip("#")] * 2
     if category:
-        where.append("l.category=?")
+        where.append("lower(l.category)=lower(?)")
         args.append(category)
+    if since:
+        where.append("l.date >= ?")
+        args.append(since)
+    if before:
+        where.append("l.date < ?")
+        args.append(before)
     if terms:
         like = " and ".join("ulike(l.text, ?)" for _ in terms)
         where.append(
@@ -254,7 +272,7 @@ def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
         args.append(_fts_query(terms))
         args.extend(terms)
     sql = (f"select l.*, f.path from lines l join files f on f.path=l.file where {' and '.join(where)}"
-           " order by (l.state='past'), l.file, l.line_no limit ?")
+           " order by (l.state='past'), (l.date is null), l.date desc, l.file, l.line_no limit ?")
     args.append(limit)
     hits = []
     for r in conn.execute(sql, args).fetchall():
@@ -266,6 +284,9 @@ def query(conn, text: str, *, levels: list[str], past: bool, sensitive: bool,
             "category": r["category"], "text": r["text"], "src": r["src"], "date": r["date"],
             "state": r["state"], "tags": tags, "links": links, "raw": r["raw"],
             "sensitive": bool(r["sensitive"]),
+            "frequency": r["frequency"] or 1, "since": r["since"],
+            "strength": files.strength(files.Line("", None, "", date=r["date"], frequency=r["frequency"] or 1,
+                                                  since=r["since"])),
         })
     return hits
 

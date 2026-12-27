@@ -696,14 +696,18 @@ def _rel(root: Path, p: str) -> str:
 
 
 def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: bool = False,
-           tag: str | None = None, category: str | None = None, limit: int = 50) -> dict:
+           tag: str | None = None, category: str | None = None, limit: int = 50,
+           since: str | None = None, before: str | None = None) -> dict:
+    for name, d in (("since", since), ("before", before)):
+        if d and not re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+            raise AtlasError("bad_date", f"--{name} '{d}' is not a date. Use YYYY-MM-DD.")
     root = config.get_root()
     levels = _search_levels(root, ws)
     conn = index.connect()
     try:
         index.ensure_fresh(conn, root)
         raw_hits = index.query(conn, text, levels=levels, past=past, sensitive=sensitive,
-                            tag=tag, category=category, limit=limit)
+                            tag=tag, category=category, limit=limit, since=since, before=before)
     finally:
         conn.close()
     hits = []
