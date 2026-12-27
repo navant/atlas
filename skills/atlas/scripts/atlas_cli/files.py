@@ -109,6 +109,9 @@ def join_front_matter(meta: dict, body: str) -> str:
 
 # ---------------------------------------------------------------- lines
 
+TYPES = ("decision", "fact", "preference", "risk", "status", "goal", "next", "output")
+
+
 @dataclass
 class Line:
     raw: str
@@ -119,12 +122,29 @@ class Line:
     src: str | None = None
     date: str | None = None
     sensitive: bool = False
+    via: str | None = None
+    date_kind: str | None = None      # "src", "learned" or "added": where `date` came from
+    frequency: int = 1
+    since: str | None = None
+    added: str | None = None
+    learned: str | None = None
+    important: bool = False
 
 
 _CAT = re.compile(r"^\[([^\[\]]+)\] ?(.*)$")
-_SRC = re.compile(r"\s*\(src: ([^,)]+), (\d{4}-\d{2}-\d{2})\)")
+_SRC = re.compile(r"\s*\(src: ([^,()]+)(?:, ([^,()]+))?, (\d{4}-\d{2}-\d{2})\)")
+_ADDED = re.compile(r"\s*\(added (\d{4}-\d{2}-\d{2})\)")
+_LEARNED = re.compile(r"\s*\(learned (\d{4}-\d{2}-\d{2})\)")
+_FREQ = re.compile(r"\s*\(frequency (\d+), since (\d{4}-\d{2}-\d{2})\)")
 _LINK = re.compile(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|[^\]]*)?\]\]")
 _TAG = re.compile(r"(?:^|\s)#([\w-]+)")
+
+
+def _cut(rx: re.Pattern, rest: str):
+    m = rx.search(rest)
+    if not m:
+        return None, rest
+    return m, rest[: m.start()] + rest[m.end():]
 
 
 def parse_line(raw: str) -> Line | None:
@@ -135,15 +155,139 @@ def parse_line(raw: str) -> Line | None:
     m = _CAT.match(rest)
     if m:
         category, rest = m.group(1), m.group(2)
-    src = date = None
-    sm = _SRC.search(rest)
+    sm, rest = _cut(_SRC, rest)
+    am, rest = _cut(_ADDED, rest)
+    lm, rest = _cut(_LEARNED, rest)
+    fm, rest = _cut(_FREQ, rest)
+    src = via = sdate = None
     if sm:
-        src, date = sm.group(1).strip(), sm.group(2)
-        rest = (rest[: sm.start()] + rest[sm.end() :])
+        src, via, sdate = sm.group(1).strip(), (sm.group(2) or "").strip() or None, sm.group(3)
+    added = am.group(1) if am else None
+    learned = lm.group(1) if lm else None
+    date, kind = (sdate, "src") if sdate else (learned, "learned") if learned else (added, "added") if added else (None, None)
     text = rest.strip()
     links = [x.strip() for x in _LINK.findall(text)]
     tags = _TAG.findall(_LINK.sub("", text))
-    return Line(raw.rstrip("\r\n"), category, text, tags, links, src, date, "[sensitive]" in raw)
+    return Line(raw.rstrip("\r\n"), category, text, tags, links, src, date, "[sensitive]" in raw,
+                via=via, date_kind=kind, frequency=int(fm.group(1)) if fm else 1, since=fm.group(2) if fm else None,
+                added=added, learned=learned, important=any(t.lower() == "important" for t in tags))
+
+
+def format_parsed(ln: Line) -> str:
+    """Write a parsed line back, with Atlas's markers at the end in the fixed order:
+    (src: who, date) (added date) (learned date) (frequency N, since date)."""
+    body = ln.text
+    if ln.important and not any(t.lower() == "important" for t in _TAG.findall(_LINK.sub("", body))):
+        i = body.find("[[")
+        body = (body[:i].rstrip() + " #important " + body[i:]) if i >= 0 else (body + " #important")
+    out = "- " + (f"[{ln.category}] " if ln.category else "") + body.strip()
+    if ln.src and ln.date_kind == "src":
+        out += f" (src: {ln.src}{', ' + ln.via if ln.via else ''}, {ln.date})"
+    if ln.added:
+        out += f" (added {ln.added})"
+    if ln.learned:
+        out += f" (learned {ln.learned})"
+    if ln.frequency > 1 and ln.since:
+        out += f" (frequency {ln.frequency}, since {ln.since})"
+    return out
+
+
+# ---------------------------------------------------------------- matching and merging
+
+_FILLER = {"the", "a", "an", "is", "are"}
+_STOP = _FILLER | {"was", "were", "be", "to", "of", "in", "on", "for", "and", "or", "with", "at", "by", "it",
+                   "its", "this", "that", "from", "as", "each", "every", "about", "should", "must", "s"}
+_WORD = re.compile(r"[-+<>%$€£≤≥]|\w+")
+
+
+def real_source(src: str | None) -> bool:
+    """A source that shows who said it: the user, or a connector item like mail:M1."""
+    return bool(src) and (src == "user" or bool(re.match(r"^[a-z][a-z0-9_-]*:\S", src)))
+
+
+def source_rank(src: str | None) -> int:
+    if real_source(src):
+        return 2
+    return 0 if src == "inferred" else 1
+
+
+def _words(ln: Line) -> list[str]:
+    t = _LINK.sub(" ", ln.text)
+    t = _TAG.sub(" ", t)
+    t = t.replace("[sensitive]", " ")
+    out = []
+    for w in _WORD.findall(t.lower()):  # signs like - < > % $ count: "-5" is not "5"
+        if w in _FILLER:
+            continue
+        if len(w) > 4 and w.endswith("s") and not w.endswith("ss"):  # "news" stays, "sessions" loses its s
+            w = w[:-1]
+        out.append(w)
+    return out
+
+
+def safe_key(ln: Line, strict: bool = False) -> tuple:
+    """Two lines with the same key are the same memory and may be combined without asking.
+    Order, numbers, names and words like "not" all count. strict compares the text exactly (team)."""
+    if strict:
+        return ((ln.category or "").lower(), ln.text)
+    return ((ln.category or "").lower(), tuple(sorted(x.lower() for x in ln.links)), tuple(_words(ln)))
+
+
+def similarity(a: Line, b: Line) -> float:
+    """0 to 1. At least 0.5 means similar enough for an AI to look at the pair."""
+    wa = {w for w in _words(a) if w not in _STOP}
+    wb = {w for w in _words(b) if w not in _STOP}
+    shared = len(wa & wb)
+    overlap = shared / (min(len(wa), len(wb)) or 1)
+    tags = lambda ln: {t.lower() for t in ln.tags if t.lower() != "important"}
+    context = bool({x.lower() for x in a.links} & {x.lower() for x in b.links}) or bool(tags(a) & tags(b))
+    if context and shared:
+        return max(0.5, overlap)
+    return overlap
+
+
+def _real_dated(ln: Line) -> bool:
+    return ln.date_kind == "src" and real_source(ln.src)
+
+
+def merge_lines(old: Line, new: Line) -> Line:
+    """Combine two lines that are the same memory (spec section 3). Wording, source and date come
+    from the better line; the count is the higher one, plus 1 for a repeat from a real source on a later day."""
+    winner = max((old, new), key=lambda ln: (source_rank(ln.src), ln.date or "", ln is new))
+    first, second = sorted((old, new), key=lambda ln: ln.date or "")
+    counts = (_real_dated(second) and first.date_kind in ("src", "learned") and bool(first.date)
+              and second.date > first.date and not (second.src == first.src and ":" in (second.src or "")))
+    freq = max(old.frequency, new.frequency) + (1 if counts else 0)
+    since = None
+    if freq > 1:
+        dates = [d for d in (old.since, new.since) if d]
+        dates += [ln.date for ln in (old, new) if _real_dated(ln) or ln.date_kind == "learned"]
+        since = min(dates) if dates else None
+    out = Line(**{**winner.__dict__})
+    out.frequency, out.since = freq, since
+    loser = new if winner is old else old
+    have = {t.lower() for t in out.tags}
+    extra = [t for t in loser.tags if t.lower() not in have and t.lower() != "important"]
+    if extra:  # both lines' topics stay findable, for example two repo tags
+        add = " ".join("#" + t for t in extra)
+        i = out.text.find("[[")
+        out.text = (out.text[:i].rstrip() + " " + add + " " + out.text[i:]) if i >= 0 else (out.text + " " + add)
+        out.tags = out.tags + extra
+    if old.important or new.important:
+        out.important = True
+        if "important" not in [t.lower() for t in out.tags]:
+            out.tags = out.tags + ["important"]
+    out.raw = format_parsed(out)
+    out.text = parse_line(out.raw).text
+    return out
+
+
+def strength(ln: Line) -> str:
+    if ln.frequency >= 3 and ln.since and ln.date:
+        span = (datetime.date.fromisoformat(ln.date) - datetime.date.fromisoformat(ln.since)).days
+        if span >= 30:
+            return "strong"
+    return "repeated" if ln.frequency >= 2 else "new"
 
 
 def strip_src(raw: str) -> str:

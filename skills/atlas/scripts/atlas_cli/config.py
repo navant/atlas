@@ -82,6 +82,7 @@ def self_dir(root: Path) -> Path:
 DEFAULT_ATLAS = {
     "folders": ["Projects", "Outputs"],  # where things go; created only when first used
     "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
+    "places": {"person": "People", "event": "Events", "topic": "Topics"},  # where person, event and topic pages go
     "self": {"sensitive_words": []},
     "workspaces": [],
 }
@@ -138,6 +139,16 @@ def save_workspaces(root: Path, items: list[Workspace]) -> None:
     data = read_atlas(root)
     data["workspaces"] = out
     write_atlas(root, data)
+
+
+def places(root: Path, target: "Target") -> dict:
+    """Folders for person and event pages: the defaults, then atlas.json "places", then the level's own
+    "places" (its atlas.json entry, Self's "self" entry, or a team's workspace.json). Keys merge one by one."""
+    out = dict(DEFAULT_ATLAS["places"])
+    for layer in (read_atlas(root).get("places"), settings_for(target.dir, root).get("places")):
+        if isinstance(layer, dict):
+            out.update({k: str(v).strip().strip("/\\") for k, v in layer.items() if k in out and str(v).strip()})
+    return out
 
 
 def settings_for(folder: Path | None, root: Path | None = None) -> dict:

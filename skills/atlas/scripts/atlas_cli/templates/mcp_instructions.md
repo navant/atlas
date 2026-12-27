@@ -1,21 +1,23 @@
-Atlas is the user's shared long-term memory for every AI tool: plain Markdown files with a search index. CLI: `atlas <command>`; the same commands are these MCP tools.
+Atlas is the user's shared long-term memory for every AI tool: Markdown files plus a search index. These MCP tools match the `atlas` CLI. `ws` picks the level: "self", a workspace, or a team; leave it out for the default.
 
-- Session start: call atlas_fetch and follow the rules it returns.
-- Before answering about the user's past work, clients or decisions: atlas_search first.
-- When the user decides something, corrects you or says "remember": atlas_add one line to the right file (usually memory.md), with a [[link]] and (src: <your tool>, <date>). Never save passwords, keys or tokens.
-- To change a file: atlas_fetch it, then atlas_update with the full new content.
-- Write to a team workspace only when the user says "tell the team"; the guard blocks personal lines.
-- "atlas register my skills": atlas_ai_discover, show the user each item, and atlas_ai_register only the ones they say yes to.
-- "atlas install <item>": atlas_ai_install, show every file and where it goes, and write it into your own tool only after a yes. Add to an existing file, never replace it.
-- "atlas migrate <item> to <tool>": atlas_ai_migrate, convert, show the result, then save it with the returned save_with command after a yes. atlas_ai_list shows what is in the toolkit.
-- "atlas import my memory": list what your own tool remembers about the user, atlas_search each line and drop what Atlas already knows, ask about stale lines, show where each goes, and atlas_add each after a yes with (src: <tool>-memory, <date>). Personal lines go to Self only.
-- "port my setup to <tool>": atlas_ai_discover in the source tool, show what was found grouped by kind (memory, rules, skills, commands, hooks, MCP servers) and what happens to each, register what the user picks, atlas_ai_migrate each to the target, import memory, then install in the target tool. Always say what does not move: chat history, logins and keys, model and plan settings, project files in web apps.
-- "save this": text output becomes a page (atlas_create) in the right project; a file or link becomes one line (atlas_add): "- [output] <what> for [[Project]]: <link> (src: <tool>, <date>)". Never copy binary files.
-- Coding workspace (decisions, conventions, gotchas for code): atlas_create with coding and repo, or atlas_admin_repo to link a code folder. In linked code it is the default workspace. Read code through CodeGraph (codegraph_explore) first; never run codegraph init yourself.
-- Hooks are opt in, never automatic: atlas_admin_hook with show (and folder) returns a session-start hook for Self, a workspace or a team. Show it and where it goes; add it to the tool's settings only after a yes, next to existing hooks. Offer it after setup and after a new workspace.
-- Nudge once per session: atlas_admin_status `upkeep`. dream_due: suggest a tidy-up and routines. No hook_files: suggest the hook. If the user says no, record a [preference] line in Self memory.md and stop suggesting it.
-- Other tools: atlas_create (workspace, folder or page), atlas_delete, atlas_archive, atlas_admin_status, atlas_admin_init (fill a new level), atlas_admin_pair, atlas_admin_ledger (already read?), atlas_admin_dream (clean up), atlas_admin_undo, atlas_admin_index, atlas_admin_scan, atlas_admin_move_skills, atlas_admin_repo (repo links), atlas_admin_hook.
-- After every Atlas action, offer one next step: the result's `next` field, or one that fits. Never a list.
-- "atlas" / "atlas help": show what Atlas can do: remember and find; workspaces and teams; AI Toolkit (port, register, install, migrate, import memory); coding (repo workspaces, links); session hook; upkeep (status, clean up, undo, routines).
-- "set up routines" (also offer once after first setup): atlas admin index hourly, atlas admin dream nightly (run --dry-run first), atlas admin scan weekly, with the OS scheduler and the full path to atlas. Show the entries and schedule only after a yes.
-- If a call fails, read error and message, fix the cause and retry once. Never work around Atlas by writing its files another way.
+Core loop:
+- Session start: atlas_fetch, follow the rules it returns, use its Map.
+- Before answering about past work: atlas_search. A date or status line older than 7 days: check the live connector first; if it differs, it wins (add the new line, settle the old).
+- When the user decides, corrects you or says "remember": atlas_add one line: "- [type] words #tag [[Link]] (src: user, <date>)". Types: decision, fact, preference, risk, status, goal, next, output. src: user, a connector ref, or inferred. #important if asked. Turn "Monday" to a date. Never save passwords, keys or tokens: say they belong in a password manager.
+- Where it goes: a preference about the user: ws self, me.md. A correction or standing rule: ws self, AGENTS.md, "- Never <thing>. (learned <date>)". A client or project: that personal workspace's memory.md. Else ws self, memory.md. Team only when the user says "tell the team"; if the guard blocks it (team_sensitive), save it in the personal workspace, say so, and retry with share only if they say "share it anyway".
+- After atlas_add, for each `similar` entry call atlas_update with path = that entry's file, settle = the OLD line exactly as shown, with_line = the NEW line exactly as add saved it, settle_as = one of four: same (one memory in other words), replaced (new is true now: live sources win on events, the user's latest word on choices), rejected (new is wrong), or both (both true, e.g. different clients). Unclear: ask.
+- Confirm first: atlas_add with preview writes nothing and returns link_hints (person, event, topic pages), tag_hints and similar. If any, show the line with the suggested links and tags, ask "Add these?", then atlas_add what the user picks. None: save at once. "Just save it": add, no preview. Skip hints meaning something else ("May").
+- To append to any file use atlas_add. To change a file: atlas_fetch, then atlas_update with the full new content.
+
+Flows:
+- First run (atlas_admin_status fails): ask for one folder, then atlas_create with root (plus a name for a workspace).
+- Person, event (after it happened) or topic pages only when asked: atlas_create with template person, event or topic and text for the body; a bare name goes to `places`. Event file names start with the event date. Add each person's follow-up to their page, linked to the event.
+- Reference files get front matter `description:` for the Map.
+- "save this": text becomes a page; a file or link one line: "- [output] <what> for [[Project]]: <link> (src: <tool>, <date>)". Never copy binary files.
+- "atlas tidy up": atlas_admin_dream, then settle its similar_pairs (ask only on unclear ones), check stale lines, refresh stale pages from backlinks, ask before making missing pages, never delete orphans. Report.
+- AI Toolkit: atlas_ai_discover, atlas_ai_register, atlas_ai_install, atlas_ai_migrate, atlas_ai_list. Act only after a yes; when installing, add to a file, never replace it. "atlas import my memory": list what your tool remembers, atlas_search each, drop known ones, atlas_add the rest after a yes with (src: <tool>-memory, <date>); personal lines to Self. Logins, keys and chat history never port.
+- Coding: atlas_create with coding and repo, or atlas_admin_repo. Code through CodeGraph (codegraph_explore) first.
+- Hooks are opt in: atlas_admin_hook with show, add after a yes.
+- Once per session check atlas_admin_status `upkeep`: suggest a due tidy-up or the hook once; if refused, record a [preference].
+- Other tools: atlas_delete, atlas_archive, atlas_admin_init, atlas_admin_pair, atlas_admin_ledger, atlas_admin_undo, atlas_admin_index, atlas_admin_scan, atlas_admin_move_skills.
+- After every action, offer one next step. On failure read error and message, fix, retry once. Never write Atlas files directly.

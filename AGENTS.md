@@ -45,13 +45,13 @@ Three levels: Self, Workspace, Team workspace. Visibility goes downward only.
 - A team workspace sees only itself, plus `self\AGENTS.md` and `self\Skills\` (never `me.md` or `memory.md`). Nothing from Self or a personal workspace is ever written into a team workspace.
 - Cross-level links are removed by dreaming and logged.
 
-Fixed items in every workspace (4): `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. A team workspace adds `workspace.json`. Self also has `me.md`. The root holds `atlas.json` (folders, limits, workspaces and their settings) and `templates\` (one Markdown template per note type: memory, project, area, person). Everything else is free layout.
+Fixed items in every workspace (4): `AGENTS.md`, `memory.md`, `Archive\history.md`, `.atlas\`. A team workspace adds `workspace.json`. Self also has `me.md`. The root holds `atlas.json` (folders, limits, places, workspaces and their settings) and `templates\` (one Markdown template per note type: memory, project, area, person, event, topic). Person, event and topic pages are optional; a bare name goes to the `places` folder (defaults `People`, `Events`, `Topics`, a workspace may override), and `create`, `add`, `update` return `link_hints` for names that have a page but no link. `add --preview` writes nothing and returns those suggestions so the AI confirms links and tags with the user before saving. Everything else is free layout.
 
-Line format: `- [category] text #tag [[Link]] (src: <ref>, <date>)`. Source ref: `<connector>:<id>` (`mail:`, `chat:`, `meeting:`, `file:`, `ticket:`, `cal:`).
+Line format: `- [type] text #tag #important [[Link]] (src: <ref>, <date>) (added <date>) (frequency N, since <date>)`, markers in that order. Types: decision, fact, preference, risk, status, goal, next, output (`pointer` is Atlas's own). Source ref: `user`, `inferred`, or `<connector>:<id>` (`mail:`, `chat:`, `meeting:`, `file:`, `ticket:`, `cal:`); `(src: user, <tool>, <date>)` keeps its date. Safe repeats are combined (`files.safe_key`, `merge_lines`); similar lines are settled with `update --settle`. A coding workspace tags new lines with the repo. Design: `docs/superpowers/specs/2026-12-27-memory-lines-design.md`.
 
 Front matter on every file: `title`, `type`, `tags`, `aliases`. Typed relations live under `## Relations` (`part_of [[X]]`). A plain `[[link]]` means `relates_to`. A link needs no target file.
 
-Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
+Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80. Overflow goes to `<Subject>/notes.md` (`atlas-notes.md` when the user owns `notes.md`), then `notes-<year>.md` by each line's date, never numbered. One pointer per subject; `#important` lines never move. Subject and year files (`type: subject`) are memory files for search, settling, repeats and dreaming.
 
 ## Write path rules
 
@@ -65,7 +65,7 @@ Overflow limits: `memory.md` 150 lines, `brief.md` 30, `me.md` 80.
 
 ## Dreaming
 
-Steps in order: lock, index, scan (report only), clean (duplicates, conflict copies), links and tags, overflow, log and unlock. By default every step changes only the memory files listed in `limits` (and their conflict copies); other notes are read, never edited, unless `atlas.json` sets `"dream_scope": "all"`. All plain scripts, no AI. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas admin dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
+Steps in order: lock, index, scan (report only), clean (conflict copies, then safe repeats merged across memory files), links and tags, overflow, review lists (similar pairs, undated, stale, page suggestions; report only), log and unlock. By default every step changes only the memory files listed in `limits`, the subject files overflow made (`type: subject`) and their conflict copies; other notes are read, never edited, unless `atlas.json` sets `"dream_scope": "all"`. All plain scripts, no AI. An AI may run dreaming and act on its review lists through the CLI (settle, make or refresh pages); the skill says how. A lock older than 3 hours is dead. Atlas never schedules dreaming itself: the user runs `atlas admin dream` or schedules it (for example with a Claude Code routine). `atlas admin undo <date>` must restore exactly what a run moved to `history.md`.
 
 ## Build order
 

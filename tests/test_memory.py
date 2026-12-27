@@ -200,7 +200,7 @@ def test_new_file_cannot_write_the_registry_on_self(sample):
 
 def test_add_appends_and_refuses_missing_file(alpha):
     memory.add("memory.md", "- [fact] Appended line.", ws="alpha")
-    assert read(alpha / "memory.md").endswith("- [fact] Appended line.\n")
+    assert read(alpha / "memory.md").endswith("- [fact] Appended line. (added 2026-12-22)\n")  # memory files get a date
     with pytest.raises(AtlasError) as e:
         memory.add("Notes/new.md", "first", ws="alpha")
     assert e.value.code == "file_missing" and "create" in e.value.message
@@ -221,7 +221,7 @@ def test_add_keeps_crlf_and_blocks_secret(alpha):
 def test_update_overwrites_and_keeps_the_old_version(alpha):
     old = read(alpha / "memory.md")
     r = memory.update("memory.md", "# Alpha memory\n\n- [fact] Fresh start.\n", ws="alpha")
-    assert r["status"] == "updated" and read(alpha / "memory.md").endswith("Fresh start.\n")
+    assert r["status"] == "updated" and read(alpha / "memory.md").endswith("Fresh start. (added 2026-12-22)\n")
     kept = list((alpha / "Archive" / "versions").iterdir())
     assert len(kept) == 1 and read(kept[0]) == old
 
@@ -1362,3 +1362,600 @@ def test_hook_setup_warns_when_atlas_is_not_on_path(root, fake_home, monkeypatch
     r = memory.hook_setup("alpha")
     assert r["stable"] is True and "warning" not in r
     assert r["hook"]["hooks"]["SessionStart"][0]["hooks"][0]["command"].startswith('"/opt/bin/atlas" admin hook')
+
+
+# ---------------------------------------------------------------- memory lines: adding
+
+def _mem(alpha):
+    return (alpha / "memory.md").read_text(encoding="utf-8")
+
+
+def test_add_fills_missing_date(alpha):
+    r = memory.add("memory.md", "- [fact] Fresh thing.", ws="alpha")
+    assert _mem(alpha).rstrip().endswith("- [fact] Fresh thing. (added 2026-12-22)")
+    assert r["saved"] == "- [fact] Fresh thing. (added 2026-12-22)"
+    assert r["similar"] == [] and r["warnings"] == []
+
+
+def test_add_keeps_given_date(alpha):
+    memory.add("memory.md", "- [fact] Dated thing. (src: user, 2026-12-01)", ws="alpha")
+    assert "- [fact] Dated thing. (src: user, 2026-12-01)\n" in _mem(alpha)
+    assert "(added" not in _mem(alpha)
+
+
+def test_add_safe_repeat_merges_into_one_line(alpha):
+    r = memory.add("memory.md", "- [decision] deliver two sessions, not four, budget cut [[Initiative one]] (src: user, 2026-12-22)",
+                   ws="alpha")
+    text = _mem(alpha)
+    assert text.lower().count("deliver two sessions") == 1
+    assert r["merged"] is True
+    assert r["saved"] == ("- [decision] deliver two sessions, not four, budget cut #budget [[Initiative one]] (src: user, 2026-12-22)"
+                          " (frequency 2, since 2026-12-18)")
+    assert text.rstrip().endswith(r["saved"])
+    hist = (alpha / "Archive" / "history.md").read_text(encoding="utf-8")
+    assert "2026-12-18 to 2026-12-22 | memory.md | [decision] Deliver two sessions" in hist and "merged_into memory.md" in hist
+
+
+def test_add_repeat_found_in_year_file(alpha):
+    year = alpha / "Topic" / "notes-2026.md"
+    year.parent.mkdir()
+    year.write_text("---\ntitle: Topic 2026\ntype: subject\n---\n# Topic 2026\n\n- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)\n",
+                    encoding="utf-8")
+    r = memory.add("memory.md", "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-22)", ws="alpha")
+    assert r["merged"] and "(frequency 2, since 2026-03-01)" in r["saved"]
+    assert "Zeta runs nightly" not in year.read_text(encoding="utf-8")
+
+
+def test_add_similar_returned_not_merged(alpha):
+    r = memory.add("memory.md", "- [decision] Review meeting moved to 28 Jan, room conflict. #schedule [[Initiative one]]"
+                                " (src: user, 2026-12-22)", ws="alpha")
+    assert r["merged"] is False
+    raws = [s["raw"] for s in r["similar"]]
+    assert any("21 Jan" in x for x in raws)
+    first = r["similar"][0]
+    assert set(first) >= {"file", "line_no", "raw", "date", "frequency"}
+    assert "21 Jan" in _mem(alpha) and "28 Jan" in _mem(alpha)
+
+
+def test_add_unknown_type_warns_but_saves(alpha):
+    r = memory.add("memory.md", "- [banana] Odd one.", ws="alpha")
+    assert "Odd one." in _mem(alpha) and r["warnings"] and "decision" in r["warnings"][0]
+    r = memory.add("memory.md", "- [rule] Always do X.", ws="alpha")
+    assert "AGENTS.md" in r["warnings"][0]
+
+
+def test_add_sensitive_lines_never_matched(alpha):
+    r = memory.add("memory.md", "- [fact] Pricing agreed for next year. #pricing (src: user, 2026-12-22)", ws="alpha")
+    assert _mem(alpha).count("Pricing agreed for next year.") == 2
+    assert not any("Pricing" in s["raw"] for s in r["similar"])
+
+
+def test_add_team_only_identical_lines_merge(team):
+    memory.add("memory.md", "- [decision] team zebra rollout approved (src: user, 2026-12-22)", ws="team-one")
+    text = (team / "memory.md").read_text(encoding="utf-8")
+    assert "Team zebra rollout approved." in text and "team zebra rollout approved" in text
+    r = memory.add("memory.md", "- [decision] Team zebra rollout approved. (src: user, 2026-12-22)", ws="team-one")
+    assert r["merged"]
+    assert (team / "memory.md").read_text(encoding="utf-8").count("Team zebra rollout approved.") == 1
+
+
+def test_add_to_plain_note_unchanged(alpha):
+    (alpha / "Notes").mkdir()
+    (alpha / "Notes" / "plan.md").write_text("# Plan\n", encoding="utf-8")
+    r = memory.add("Notes/plan.md", "- [fact] Plain.", ws="alpha")
+    assert (alpha / "Notes" / "plan.md").read_text(encoding="utf-8").endswith("- [fact] Plain.\n")
+    assert "similar" not in r
+
+
+def test_add_tag_hints_when_tag_unknown(alpha):
+    r = memory.add("memory.md", "- [decision] Budget for the second session cut. #newtag [[Initiative one]]", ws="alpha")
+    assert "budget" in r["tag_hints"]
+    r = memory.add("memory.md", "- [fact] Something on schedule. #schedule", ws="alpha")
+    assert r["tag_hints"] == []
+
+
+def _coding(root, tmp_path, *names):
+    repos = []
+    for n in names:
+        d = tmp_path / "code" / n
+        (d / "src").mkdir(parents=True)
+        repos.append(str(d))
+    memory.create("code-ws", coding=True, repos=repos)
+    return root / "workspaces" / "code-ws", [Path(r) for r in repos]
+
+
+def test_add_in_coding_workspace_tags_the_repo(sample, tmp_path, monkeypatch):
+    ws, repos = _coding(sample, tmp_path, "My Repo", "other")
+    monkeypatch.chdir(repos[0] / "src")
+    r = memory.add("memory.md", "- [decision] Use pytest. [[Tests]]", ws="code-ws")
+    assert "- [decision] Use pytest. #my-repo [[Tests]] (added 2026-12-22)" in (ws / "memory.md").read_text(encoding="utf-8")
+    r = memory.add("memory.md", "- [decision] Keep CI green. #my-repo", ws="code-ws")
+    assert r["saved"].count("#my-repo") == 1
+
+
+def test_add_coding_tag_falls_back_to_only_repo_then_workspace(sample, tmp_path, monkeypatch):
+    ws, repos = _coding(sample, tmp_path, "solo")
+    monkeypatch.chdir(tmp_path)
+    assert "#solo" in memory.add("memory.md", "- [fact] One repo.", ws="code-ws")["saved"]
+    memory.link_repo(str(tmp_path / "code" / "solo"), ws="code-ws", remove=True)
+    assert "#code-ws" in memory.add("memory.md", "- [fact] No repo.", ws="code-ws")["saved"]
+
+
+def test_add_outside_coding_gets_no_repo_tag(alpha):
+    assert "#" not in memory.add("memory.md", "- [fact] Plain fact.", ws="alpha")["saved"]
+
+
+# ---------------------------------------------------------------- memory lines: settling
+
+OLD = "- [decision] Review meeting moved to 21 Jan. #schedule [[Initiative one]] (src: user, 2026-10-02)"
+NEW = "- [decision] Review meeting moved to 28 Jan. #schedule [[Initiative one]] (src: user, 2026-12-22)"
+
+
+def _two(alpha, old=OLD, new=NEW, old_file="memory.md"):
+    p = alpha / old_file
+    if old_file != "memory.md":
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text("---\ntitle: Topic\ntype: subject\n---\n# Topic\n\n" + old + "\n", encoding="utf-8")
+    else:
+        with open(p, "a", encoding="utf-8") as f:
+            f.write(old + "\n")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(new + "\n")
+
+
+def _hist(alpha):
+    return (alpha / "Archive" / "history.md").read_text(encoding="utf-8")
+
+
+def test_settle_replaced_moves_old_to_history_with_range(alpha):
+    _two(alpha)
+    r = memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    assert r["ok"] and r["status"] == "settled"
+    text = _mem(alpha)
+    assert OLD not in text and NEW in text
+    assert ("- 2026-10-02 to 2026-12-22 | memory.md | " + OLD[2:] + " | superseded_by user") in _hist(alpha)
+
+
+def test_settle_rejected_removes_new_keeps_old_exactly(alpha):
+    _two(alpha)
+    memory.settle("memory.md", OLD, NEW, how="rejected", ws="alpha")
+    text = _mem(alpha)
+    assert OLD in text and NEW not in text
+    assert ("| memory.md | " + NEW[2:] + " | rejected_for user") in _hist(alpha)
+
+
+def test_settle_same_merges_counts_and_keeps_new_position(alpha):
+    old = "- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)"
+    new = "- [fact] Zeta runs every night. [[Topic]] (src: user, 2026-12-22)"
+    _two(alpha, old, new, old_file="Topic/notes.md")
+    r = memory.settle("Topic/notes.md", old, new, how="same", ws="alpha")
+    assert "Zeta" not in (alpha / "Topic" / "notes.md").read_text(encoding="utf-8")
+    assert r["saved"] == "- [fact] Zeta runs every night. [[Topic]] (src: user, 2026-12-22) (frequency 2, since 2026-03-01)"
+    assert _mem(alpha).rstrip().endswith(r["saved"])
+    assert "| Topic/notes.md | " + old[2:] + " | merged_into memory.md" in _hist(alpha)
+
+
+def test_settle_both_recorded_and_not_raised_again(alpha):
+    _two(alpha)
+    memory.settle("memory.md", OLD, NEW, how="both", ws="alpha")
+    assert OLD in _mem(alpha) and NEW in _mem(alpha)
+    rev = (alpha / ".atlas" / "reviewed.md").read_text(encoding="utf-8")
+    assert rev.startswith("- 2026-12-22 ") and len(rev.split()) == 4
+    target = config.resolve_target(config.get_root(), "alpha")
+    assert memory.is_reviewed(target, files.parse_line(OLD), files.parse_line(NEW))
+    assert memory.is_reviewed(target, files.parse_line(NEW), files.parse_line(OLD))
+
+
+def test_settle_keeps_important_from_old(alpha):
+    old = OLD.replace("#schedule", "#schedule #important")
+    _two(alpha, old=old)
+    r = memory.settle("memory.md", old, NEW, how="replaced", ws="alpha")
+    assert "#important" in r["saved"] and "#important" in _mem(alpha)
+    assert "settle_changed_to" in _hist(alpha)
+
+
+def test_settle_refuses_when_line_changed(alpha):
+    _two(alpha)
+    before = _mem(alpha)
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD.replace("21 Jan", "22 Jan"), NEW, how="replaced", ws="alpha")
+    assert e.value.code == "line_not_found" and "fetch" in e.value.message
+    assert _mem(alpha) == before
+
+
+def test_settle_refuses_duplicate_line(alpha):
+    _two(alpha)
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(OLD + "\n")
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    assert e.value.code == "line_not_unique"
+
+
+def test_settle_team_needs_confirmed(team):
+    old = "- [decision] Team zebra rollout approved."
+    new = "- [decision] Team zebra rollout paused. (src: user, 2026-12-22)"
+    with open(team / "memory.md", "a", encoding="utf-8") as f:
+        f.write(new + "\n")
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", old, new, how="replaced", ws="team-one")
+    assert e.value.code == "needs_confirmation"
+    memory.settle("memory.md", old, new, how="both", ws="team-one")
+    memory.settle("memory.md", old, new, how="replaced", ws="team-one", confirmed=True)
+    assert old not in (team / "memory.md").read_text(encoding="utf-8")
+
+
+def test_settle_keeps_crlf(alpha):
+    p = alpha / "memory.md"
+    p.write_bytes(p.read_bytes().replace(b"\n", b"\r\n") + (OLD + "\r\n" + NEW + "\r\n").encode())
+    memory.settle("memory.md", OLD, NEW, how="replaced", ws="alpha")
+    raw = p.read_bytes()
+    assert b"\r\n" in raw and b"\n" not in raw.replace(b"\r\n", b"")
+
+
+def test_settle_blocks_secret_in_with(alpha):
+    _two(alpha)
+    with pytest.raises(AtlasError) as e:
+        memory.settle("memory.md", OLD, f"- [fact] token={PW}", how="replaced", ws="alpha")
+    assert e.value.code == "secret_detected"
+
+
+def test_update_fills_dates_and_restores_dropped_frequency(alpha):
+    line = "- [fact] Kept fact. (src: user, 2026-12-01) (frequency 3, since 2026-10-01)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(line + "\n")
+    text = _mem(alpha).replace(" (frequency 3, since 2026-10-01)", "") + "- [banana] Brand new line.\n"
+    r = memory.update("memory.md", text, ws="alpha")
+    out = _mem(alpha)
+    assert line in out and "- [banana] Brand new line. (added 2026-12-22)" in out
+    assert r["warnings"] and "similar" in r
+
+
+def test_cli_update_settle_json(alpha, capsys):
+    _two(alpha)
+    assert cli.main(["update", "memory.md", "--settle", OLD, "--with", NEW, "--as", "replaced",
+                     "--ws", "alpha", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert out["status"] == "settled" and OLD not in _mem(alpha)
+
+
+def test_mcp_atlas_update_has_settle_options():
+    from atlas_cli import mcp_server
+    tool = next(t for t in mcp_server.build_tools() if t["name"] == "atlas_update")
+    assert {"settle", "with_line", "settle_as", "confirmed"} <= set(tool["inputSchema"]["properties"])
+
+
+# ---------------------------------------------------------------- map at session start
+
+def _doc(alpha, rel, typ, desc, extra=""):
+    p = alpha / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    d = f"description: {desc}\n" if desc else ""
+    p.write_text(f"---\ntitle: {p.stem}\ntype: {typ}\n{d}{extra}---\n# {p.stem}\n", encoding="utf-8")
+    return p
+
+
+def test_map_lists_reference_files_with_description(alpha):
+    _doc(alpha, "Standards/coding.md", "reference", "How we write code. Read before writing code.")
+    _doc(alpha, "Standards/plain.md", "reference", None)
+    m = memory.load("alpha")["map"]
+    assert {"path": "Standards/coding.md", "type": "reference",
+            "description": "How we write code. Read before writing code."} in m["reference"]
+    assert not any(r["path"] == "Standards/plain.md" for r in m["reference"])
+    assert "Standards/coding.md" in m["text"] and "Read before writing code." in m["text"]
+
+
+def test_map_groups_by_type(alpha):
+    _doc(alpha, "Ops/deploy.md", "policy", "How we deploy.")
+    _doc(alpha, "Standards/coding.md", "reference", "How we code.")
+    text = memory.load("alpha")["map"]["text"]
+    assert "Policy" in text and "Reference" in text
+    assert text.index("Ops/deploy.md") > text.index("Policy") and text.index("Standards/coding.md") > text.index("Reference")
+
+
+def test_map_subjects_with_counts_and_range(alpha):
+    p = alpha / "Big topic" / "notes.md"
+    p.parent.mkdir()
+    p.write_text("---\ntitle: Big topic\ntype: subject\n---\n# Big topic\n\n- [fact] One. (src: user, 2026-03-02)\n"
+                 "- [fact] Two. (src: user, 2026-12-01)\n", encoding="utf-8")
+    y = alpha / "Big topic" / "notes-2025.md"
+    y.write_text("---\ntitle: Big topic 2025\ntype: subject\n---\n# Big topic 2025\n\n- [fact] Old. (src: user, 2025-05-01)\n",
+                 encoding="utf-8")
+    m = memory.load("alpha")["map"]
+    assert {"name": "Big topic", "files": 2, "lines": 3, "first": "2025-05-01", "last": "2026-12-01"} in m["subjects"]
+    assert "Big topic/   3 lines, 2025-05-01 to 2026-12-01" in m["text"]
+
+
+def test_map_top_tags_and_important(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] A. #release #important\n- [fact] B. #release\n- [fact] C. #docs\n")
+    m = memory.load("alpha")["map"]
+    tags = {t["tag"]: t["count"] for t in m["tags"]}
+    assert tags["release"] == 2 and "important" not in tags and len(m["tags"]) <= 10
+    assert m["important"] == 1 and "Important: 1 line" in m["text"]
+
+
+def test_map_self_lists_workspaces_with_purpose_not_contents(sample):
+    alpha = sample / "workspaces" / "alpha"
+    (alpha / "AGENTS.md").write_text("# Rules\n\n- Purpose: client work for alpha.\n", encoding="utf-8")
+    _doc(alpha, "Standards/coding.md", "reference", "Alpha only.")
+    m = memory.load("self")["map"]
+    assert {"name": "alpha", "type": "personal", "purpose": "client work for alpha."} in m["workspaces"]
+    assert "Alpha only." not in m["text"]
+    (alpha / "AGENTS.md").write_text("---\ntitle: Rules\ndescription: Alpha from front matter.\n---\n# Rules\n",
+                                     encoding="utf-8")
+    assert any(w["purpose"] == "Alpha from front matter." for w in memory.load("self")["map"]["workspaces"])
+
+
+def test_map_workspace_never_shows_other_workspaces(alpha, team):
+    _doc(team, "Policy/team-only.md", "policy", "Team secret process.")
+    m = memory.load("alpha")["map"]
+    assert m["workspaces"] == [] and "team-one" not in m["text"] and "Team secret process." not in m["text"]
+    _doc(alpha, "Standards/coding.md", "reference", "Alpha only.")
+    assert "Alpha only." not in memory.load("team-one")["map"]["text"]
+
+
+def test_map_hides_sensitive_archive_and_toolkit(alpha):
+    _doc(alpha, "Private/plan.md", "reference", "Hidden plan.", extra="sensitive: true\n")
+    _doc(alpha, "Archive/versions/old.md", "reference", "Old version.")
+    _doc(alpha, "AI-Toolkit/skills/x.md", "reference", "Toolkit copy.")
+    text = memory.load("alpha")["map"]["text"]
+    assert "Hidden plan." not in text and "Old version." not in text and "Toolkit copy." not in text
+
+
+def test_map_capped_at_40_lines(alpha):
+    for i in range(60):
+        _doc(alpha, f"Ref/doc{i:02d}.md", "reference", f"Doc {i}.")
+    text = memory.load("alpha")["map"]["text"]
+    assert len(text.split("\n")) <= 40 and "more" in text
+
+
+def test_map_rebuilt_after_db_deleted(alpha):
+    _doc(alpha, "Standards/coding.md", "reference", "Read before writing code.")
+    memory.load("alpha")
+    (config.local_dir() / "atlas.db").unlink()
+    assert "Read before writing code." in memory.load("alpha")["map"]["text"]
+
+
+def test_fetch_message_has_map_section(alpha):
+    msg = memory.load("alpha")["message"]
+    assert "=== Map ===" in msg and msg.index("=== Map ===") < msg.index("=== memory.md ===")
+
+
+def test_memory_files_only_atlas_subject_names(alpha):
+    for rel in ("Topic/notes.md", "Topic/notes-2025.md", "Topic/atlas-notes.md", "Topic/atlas-notes-2024.md", "Topic/plan.md"):
+        p = alpha / rel
+        p.parent.mkdir(exist_ok=True)
+        p.write_text("---\ntitle: Topic\ntype: subject\n---\n# Topic\n", encoding="utf-8")
+    target = config.resolve_target(config.get_root(), "alpha")
+    names = {p.name for p in memory.memory_files(config.get_root(), target)}
+    assert {"notes.md", "notes-2025.md", "atlas-notes.md", "atlas-notes-2024.md", "memory.md"} <= names
+    assert "plan.md" not in names  # Atlas never names a subject file this way, so it is the user's
+
+
+def test_add_two_lines_first_merges_second_still_checked(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Sponsor is Bob. [[Initiative one]] (src: user, 2026-11-01)\n")
+    r = memory.add("memory.md", "- [fact] sponsor is bob [[Initiative one]] (src: user, 2026-12-20)\n"
+                                "- [fact] Sponsor is Carol. [[Initiative one]] (src: user, 2026-12-21)", ws="alpha")
+    assert len(r["lines"]) == 2 and r["lines"][0]["merged"]
+    assert any("sponsor is bob" in s["raw"].lower() for s in r["lines"][1]["similar"])
+
+
+def test_add_merge_where_old_wins_can_be_undone_exactly(alpha):
+    from atlas_cli import dream
+    old = "- [fact] Zeta runs nightly. [[Topic]] (src: mail:M1, 2026-11-01)"
+    new = "- [fact] zeta runs nightly [[Topic]] (src: inferred, 2026-12-20)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(old + "\n")
+    memory.add("memory.md", new, ws="alpha")
+    assert "settle_changed_to" in _hist(alpha)
+    dream.undo("2026-12-22", ws="alpha", line=old)
+    lines = _mem(alpha).split("\n")
+    assert old in lines and new in lines and _mem(alpha).lower().count("zeta runs nightly") == 2
+
+
+def test_settle_both_with_different_links_does_not_hide_other_pairs(alpha):
+    a = "- [fact] Office in Sydney. [[Acme]] (src: user, 2026-12-01)"
+    b = "- [fact] Office in Sydney. [[Initech]] (src: user, 2026-12-02)"
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write(a + "\n" + b + "\n")
+    memory.settle("memory.md", a, b, how="both", ws="alpha")
+    target = config.resolve_target(config.get_root(), "alpha")
+    c = files.parse_line("- [fact] Office in Sydney. [[Globex]] (src: user, 2026-12-03)")
+    assert memory.is_reviewed(target, files.parse_line(a), files.parse_line(b))
+    assert not memory.is_reviewed(target, c, files.parse_line(a))
+    assert memory.is_reviewed(target, files.parse_line(a.replace("[[Acme]]", "[[acme-file|Acme]]")), files.parse_line(b))
+
+
+# ---------------------------------------------------------------- people and events
+
+def _set_atlas(root, **kw):
+    data = config.read_atlas(root)
+    data.update(kw)
+    config.write_atlas(root, data)
+
+
+def test_places_default_and_override(sample):
+    root = config.get_root()
+    t = config.resolve_target(root, "alpha")
+    assert config.places(root, t) == {"person": "People", "event": "Events", "topic": "Topics"}
+    _set_atlas(root, places={"person": "03 Resources/People"})  # event keeps its default
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Events", "topic": "Topics"}
+    data = config.read_atlas(root)
+    for w in data["workspaces"]:
+        if w["name"] == "alpha":
+            w["places"] = {"event": "Meetings"}
+    config.write_atlas(root, data)
+    assert config.places(root, t) == {"person": "03 Resources/People", "event": "Meetings", "topic": "Topics"}
+
+
+def test_places_team_reads_workspace_json(sample, team):
+    import json
+    cfg = json.loads((team / "workspace.json").read_text(encoding="utf-8"))
+    cfg["places"] = {"person": "Team/People"}
+    (team / "workspace.json").write_text(json.dumps(cfg), encoding="utf-8")
+    t = config.resolve_target(config.get_root(), "team-one")
+    assert config.places(config.get_root(), t)["person"] == "Team/People"
+
+
+def test_create_person_goes_to_people_folder(alpha):
+    r = memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    p = alpha / "People" / "Ana Lee.md"
+    assert p.exists() and r["path"] == str(p)
+    assert "title: Ana Lee" in read(p) and "type: person" in read(p)
+
+
+def test_create_person_uses_configured_folder_and_full_path_wins(alpha):
+    _set_atlas(config.get_root(), places={"person": "Contacts"})
+    memory.create_file("raj-patel.md", ws="alpha", template="person")
+    assert (alpha / "Contacts" / "raj-patel.md").exists()
+    memory.create_file("Team/kim.md", ws="alpha", template="person")
+    assert (alpha / "Team" / "kim.md").exists()
+
+
+def test_create_event_template_dated_name_title_and_date(alpha):
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    text = read(alpha / "Events" / "2026-12-20-acme-offsite.md")
+    assert "title: Acme offsite" in text and "type: event" in text and "date: 2026-12-20" in text
+    for h in ("## What happened", "## Decisions", "## Follow-ups", "## People"):
+        assert h in text
+
+
+def test_create_event_without_date_gets_today(alpha):
+    memory.create_file("board-review.md", ws="alpha", template="event")
+    text = read(alpha / "Events" / "2026-12-22-board-review.md")
+    assert "title: Board review" in text and "date: 2026-12-22" in text
+
+
+def test_event_is_a_template_choice():
+    assert "event" in memory.NOTE_TYPES
+
+
+def test_link_hints_on_add_for_people_and_events(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.update("People/Ana Lee.md", read(alpha / "People" / "Ana Lee.md").replace("aliases: []", "aliases: [Ana]"), ws="alpha")
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    r = memory.add("memory.md", "- [decision] Ana agreed at the Acme offsite to two sessions. [[Initiative one]]", ws="alpha")
+    names = {h["page"] for h in r["link_hints"]}
+    assert names == {"Ana Lee", "Acme offsite"}
+    assert any(h["link"] == "[[Ana Lee]]" and h["name"] == "Ana" for h in r["link_hints"])
+    assert "[[Ana Lee]]" in r["message"] or "link" in r["message"].lower()
+
+
+def test_link_hints_skip_linked_names_short_names_and_case(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Al.md", ws="alpha", template="person")
+    memory.create_file("Mark.md", ws="alpha", template="person")
+    r = memory.add("memory.md", "- [fact] [[Ana Lee]] will mark the plan, Al too. [[Initiative one]]", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_never_cross_levels(sample, alpha):
+    memory.create_file("Ana Lee.md", ws="self", template="person")
+    r = memory.add("memory.md", "- [fact] Ana Lee owns billing. [[Initiative one]]", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_skip_the_page_itself(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    r = memory.add("People/Ana Lee.md", "- [fact] Ana Lee runs finance.", ws="alpha")
+    assert r["link_hints"] == []
+
+
+def test_link_hints_on_update_new_lines_only_and_on_create(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    old = read(alpha / "memory.md") + "- [fact] Ana Lee joined. [[Initiative one]] (src: user, 2026-12-01)\n"
+    (alpha / "memory.md").write_text(old, encoding="utf-8")
+    assert memory.update("memory.md", old + "- [fact] Budget set. [[Initiative one]]\n", ws="alpha")["link_hints"] == []
+    r = memory.update("memory.md", old + "- [fact] Ana Lee approved. [[Initiative one]]\n", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Ana Lee"]
+    r = memory.create_file("Notes/sync.md", "Met Ana Lee about scope.", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Ana Lee"]
+
+
+def test_map_shows_people_and_events_counts_not_lists(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Raj Patel.md", ws="alpha", template="person")
+    memory.create_file("2026-12-20-acme-offsite.md", ws="alpha", template="event")
+    memory.create_file("2026-11-02-kickoff.md", ws="alpha", template="event")
+    m = memory.load("alpha")["map"]
+    assert m["people"] == {"folder": "People", "count": 2}
+    assert m["events"]["count"] == 2 and m["events"]["latest"] == {"title": "Acme offsite", "date": "2026-12-20"}
+    assert "People: 2 pages in People/" in m["text"] and "Events: 2 in Events/, latest 2026-12-20 Acme offsite" in m["text"]
+    assert "Ana Lee" not in m["text"]
+
+
+def test_status_reports_places(sample):
+    r = memory.status()
+    assert r["places"] == {"person": "People", "event": "Events", "topic": "Topics"}
+    assert "People, events and topics: People/, Events/, Topics/" in r["message"]
+    assert all("places" not in w for w in r["workspaces"])
+    data = config.read_atlas(config.get_root())
+    data["workspaces"][0]["places"] = {"event": "Meetings"}
+    config.write_atlas(config.get_root(), data)
+    assert memory.status()["workspaces"][0]["places"] == {"person": "People", "event": "Meetings", "topic": "Topics"}
+
+
+def test_create_topic_page_and_hints_and_map(alpha):
+    assert "topic" in memory.NOTE_TYPES
+    memory.create_file("Pricing.md", ws="alpha", template="topic")
+    text = read(alpha / "Topics" / "Pricing.md")
+    assert "title: Pricing" in text and "type: topic" in text and "## Summary" in text
+    r = memory.add("memory.md", "- [fact] Pricing review moves to March. [[Initiative one]]", ws="alpha")
+    assert [h["page"] for h in r["link_hints"]] == ["Pricing"]
+    m = memory.load("alpha")["map"]
+    assert m["topics"] == {"folder": "Topics", "count": 1} and "Topics: 1 in Topics/" in m["text"]
+
+
+def test_page_suggestions_missing_orphan_stale(alpha):
+    import os, time
+    rows = "".join(f"- [fact] Item {i} with [[Raj Patel]]. (src: user, 2026-12-{i + 1:02d})\n" for i in range(5))
+    rows += "- [fact] Only twice [[Kim]]. (src: user, 2026-12-01)\n- [fact] Again [[Kim]]. (src: user, 2026-12-02)\n"
+    rows += "- [fact] Ana Lee update [[Ana Lee]]. (src: user, 2026-12-10)\n"
+    (alpha / "memory.md").write_text(read(alpha / "memory.md") + rows, encoding="utf-8")
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Nobody.md", ws="alpha", template="topic")
+    old = time.time() - 200 * 86400
+    os.utime(alpha / "People" / "Ana Lee.md", (old, old))
+    s = memory.page_suggestions(ws="alpha")
+    assert {x["name"]: x["links"] for x in s["missing"]} == {"Raj Patel": 5}
+    assert [x["path"] for x in s["orphans"]] == ["Topics/Nobody.md"]
+    assert [x["path"] for x in s["stale"]] == ["People/Ana Lee.md"] and s["stale"][0]["newer_lines"] == 1
+
+
+def test_add_preview_suggests_without_writing(alpha):
+    memory.create_file("Ana Lee.md", ws="alpha", template="person")
+    memory.create_file("Pricing.md", ws="alpha", template="topic")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Workshop venue is Hall B. #venue [[Initiative one]] (src: user, 2026-11-01)\n")
+    before, hist = read(alpha / "memory.md"), read(alpha / "Archive" / "history.md")
+    r = memory.add("memory.md", "- [fact] Ana Lee wants the workshop venue moved. [[Initiative one]]", ws="alpha", preview=True)
+    assert r["status"] == "preview" and read(alpha / "memory.md") == before
+    assert read(alpha / "Archive" / "history.md") == hist
+    assert r["saved"].endswith("(added 2026-12-22)") and r["merged"] is False
+    assert {h["page"] for h in r["link_hints"]} == {"Ana Lee"}
+    assert "venue" in r["tag_hints"]
+    assert "Confirm" in r["message"] or "confirm" in r["message"]
+
+
+def test_add_preview_reports_a_merge_and_blocks_secrets(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-11-01)\n")
+    r = memory.add("memory.md", "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-20)", ws="alpha", preview=True)
+    assert r["merged"] is True and "frequency 2" in r["saved"]
+    with pytest.raises(memory.AtlasError):
+        memory.add("memory.md", "- [fact] key AKIAIOSFODNN7EXAMPLE [[Topic]]", ws="alpha", preview=True)
+
+
+def test_add_preview_cli_flag(alpha, capsys):
+    from atlas_cli import cli
+    before = read(alpha / "memory.md")
+    cli.main(["add", "memory.md", "--ws", "alpha", "--preview", "--json", "--text", "- [fact] New plan. [[Initiative one]]"])
+    assert '"preview"' in capsys.readouterr().out and read(alpha / "memory.md") == before
+
+
+def test_settle_with_an_empty_old_line_says_so(alpha):
+    with pytest.raises(memory.AtlasError) as e:
+        memory.settle("memory.md", "  ", "- [fact] New. [[Topic]]", how="replaced", ws="alpha")
+    assert e.value.code == "no_line" and "old line" in str(e.value.message)

@@ -379,3 +379,83 @@ def test_tag_filter_finds_lines_of_files_tagged_in_front_matter(root):
     assert any("elasticity" in h["text"] for h in hits)
     assert any("renewal" in h["text"] for h in memory.search("", ws="alpha", tag="daily")["hits"])
     assert not memory.search("", ws="alpha", tag="d")["hits"]   # a single tag is not split into letters
+
+
+# ---------------------------------------------------------------- memory lines: order, dates, frequency
+
+def _alpha_lines(sample, *rows):
+    p = sample / "workspaces" / "alpha" / "memory.md"
+    with open(p, "a", encoding="utf-8") as f:
+        f.write("".join(r + "\n" for r in rows))
+
+
+def test_old_schema_db_is_rebuilt(sample):
+    db = config.local_dir() / "atlas.db"
+    db.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(db)
+    conn.executescript("CREATE TABLE lines (id INTEGER PRIMARY KEY, file TEXT, workspace TEXT, category TEXT, text TEXT,"
+                       " date TEXT, src TEXT, state TEXT, sensitive INTEGER, line_no INTEGER, raw TEXT);"
+                       "CREATE TABLE files (path TEXT PRIMARY KEY, workspace TEXT, title TEXT, type TEXT, aliases TEXT,"
+                       " modified INTEGER, size INTEGER, hash TEXT, archived INTEGER, sensitive INTEGER);")
+    conn.close()
+    hits = memory.search("sponsor", ws="alpha")["hits"]
+    assert hits and hits[0]["frequency"] == 1
+
+
+def test_search_newest_first_undated_last(sample):
+    _alpha_lines(sample, "- [fact] Zorblat one. (src: user, 2026-10-01)", "- [fact] Zorblat two.",
+                 "- [fact] Zorblat three. (src: user, 2026-12-01)")
+    texts = [h["text"] for h in memory.search("zorblat", ws="alpha")["hits"]]
+    assert texts == ["Zorblat three.", "Zorblat one.", "Zorblat two."]
+
+
+def test_search_limit_applies_after_sorting(sample):
+    _alpha_lines(sample, "- [fact] Zorblat old. (src: user, 2026-01-01)", "- [fact] Zorblat new. (src: user, 2026-12-01)")
+    assert [h["text"] for h in memory.search("zorblat", ws="alpha", limit=1)["hits"]] == ["Zorblat new."]
+
+
+def test_search_since_before_leave_out_undated(sample):
+    _alpha_lines(sample, "- [fact] Zorblat one. (src: user, 2026-10-01)", "- [fact] Zorblat two.",
+                 "- [fact] Zorblat three. (src: user, 2026-12-01)")
+    assert [h["text"] for h in memory.search("zorblat", ws="alpha", since="2026-11-01")["hits"]] == ["Zorblat three."]
+    assert [h["text"] for h in memory.search("zorblat", ws="alpha", before="2026-11-01")["hits"]] == ["Zorblat one."]
+    assert [h["text"] for h in memory.search("zorblat", ws="alpha", since="2026-12-01")["hits"]] == ["Zorblat three."]
+    assert memory.search("zorblat", ws="alpha", before="2026-10-01")["hits"] == []
+
+
+def test_category_ignores_case(sample):
+    assert memory.search("", ws="alpha", category="DECISION")["hits"]
+
+
+def test_hits_have_frequency_since_strength(sample):
+    _alpha_lines(sample, "- [fact] Zorblat x. (src: user, 2026-12-01) (frequency 3, since 2026-10-01)")
+    h = memory.search("zorblat", ws="alpha")["hits"][0]
+    assert (h["frequency"], h["since"], h["strength"], h["date"]) == (3, "2026-10-01", "strong", "2026-12-01")
+
+
+def test_two_part_source_date_is_indexed(sample):
+    _alpha_lines(sample, "- [preference] Zorblat style (src: user, claude-code, 2026-12-23)")
+    h = memory.search("zorblat", ws="alpha")["hits"][0]
+    assert (h["src"], h["date"]) == ("user", "2026-12-23")
+
+
+def test_file_description_is_indexed(sample):
+    p = sample / "workspaces" / "alpha" / "Standards" / "coding.md"
+    p.parent.mkdir(parents=True)
+    p.write_text("---\ntitle: Coding standards\ntype: reference\ndescription: Read before writing code.\n---\n# Coding\n",
+                 encoding="utf-8")
+    memory.search("coding", ws="alpha")
+    conn = index.connect()
+    try:
+        row = conn.execute("select description from files where path=?", (str(p),)).fetchone()
+    finally:
+        conn.close()
+    assert row["description"] == "Read before writing code."
+
+
+def test_cli_search_since_and_before(sample, capsys):
+    _alpha_lines(sample, "- [fact] Zorblat one. (src: user, 2026-10-01)", "- [fact] Zorblat three. (src: user, 2026-12-01)")
+    assert cli.main(["search", "zorblat", "--ws", "alpha", "--since", "2026-11-01", "--json"]) == 0
+    out = json.loads(capsys.readouterr().out)
+    assert [h["text"] for h in out["hits"]] == ["Zorblat three."]
+    assert cli.main(["search", "zorblat", "--before", "bad", "--json"]) != 0

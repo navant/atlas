@@ -108,7 +108,7 @@ After setup and one workspace:
 ```
 My Memory\
 +-- atlas.json                 the one settings file
-+-- templates\                 memory.md, project.md, area.md, person.md
++-- templates\                 memory.md, project.md, area.md, person.md, event.md, topic.md
 +-- self\
 |   +-- AGENTS.md  CLAUDE.md  me.md  memory.md
 |   +-- Archive\history.md
@@ -134,6 +134,7 @@ My Memory\
 {
   "folders": ["Projects", "Outputs"],
   "limits": {"memory.md": 150, "brief.md": 30, "me.md": 80},
+  "places": {"person": "People", "event": "Events", "topic": "Topics"},
   "self": {"sensitive_words": []},
   "workspaces": [
     {"name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "claude-code",
@@ -144,13 +145,14 @@ My Memory\
 
 - `folders`: where things go, in your own names. Your AI follows it when it saves: project notes in the first, outputs ("save this") in the one named like Outputs. Nothing is created up front. `atlas create alpha --folders "Clients,Outputs"` makes folders right away if you want them. Dreaming removes empty folders Atlas made (`atlas admin undo <date>` brings them back).
 - `limits`: the most lines a file may hold before dreaming moves the overflow out. These are also the only files dreaming changes.
+- `places`: where person, event and topic pages go (see People, events and topics below). A workspace entry can carry its own `places`; a team workspace sets it in its `workspace.json`. Each key you leave out keeps its default.
 - `dream_scope`: leave it out to keep dreaming to the files in `limits`. Set `"all"` to let it tidy every Markdown note.
 - `sensitive_words`: lines that mention these words get the `[sensitive]` tag automatically.
 - `reads_self`: set to `[]` to stop a workspace's AI from seeing your `me.md`.
 
 ### Templates
 
-`templates\` holds one starting file per note type: `memory.md`, `project.md`, `area.md` and `person.md`. Edit them to change what a new note contains. `{{title}}` becomes the file's name and `{{name}}` the workspace's name. The templates folder is never searched.
+`templates\` holds one starting file per note type: `memory.md`, `project.md`, `area.md`, `person.md` and `event.md`. Edit them to change what a new note contains. `{{title}}` becomes the file's name and `{{name}}` the workspace's name. The templates folder is never searched.
 
 ## 6. Everyday use through your AI
 
@@ -241,6 +243,7 @@ atlas delete Projects/old-idea.md --ws alpha
 atlas search "launch" --ws alpha
 atlas search "launch" --past              also old versions, deleted files and the archive
 atlas search --tag budget --category decision
+atlas search "launch" --since 2026-11-01   only lines dated on or after that day
 atlas search --history                    recent updates, deletes and archives
 atlas search --backlinks "Website"        everything that links to Website
 ```
@@ -258,19 +261,32 @@ Content for `create`, `add` and `update` comes from `--text`, or from standard i
 Any Markdown works. A memory line in this shape is the most useful, because search can filter on each part:
 
 ```
-- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18)
+- [decision] Deliver two sessions, not four. #budget [[Initiative one]] (src: mail:M004, 2026-12-18) (frequency 2, since 2026-11-02)
 ```
 
 | Part | Example | Why |
 |---|---|---|
-| Category | `[decision]` `[fact]` `[risk]` `[preference]` `[status]` `[goal]` `[next]` | Filter by kind |
-| Tag | `#budget` | Group across files |
+| Type | `[decision]` `[fact]` `[preference]` `[risk]` `[status]` `[goal]` `[next]` `[output]` | Filter by kind |
+| Tag | `#budget`, and `#important` when you say so | Group across files. Important lines never move out of `memory.md` |
 | Link | `[[Initiative one]]` | Connect to a file or a thing. No page is needed. |
-| Source | `(src: mail:M004, 2026-12-18)` | Where it came from and when |
+| Source | `(src: mail:M004, 2026-12-18)` | Who said it and when |
+| Frequency | `(frequency 2, since 2026-11-02)` | Added by Atlas when the same memory comes back from a real source on a later day |
 
-Sources: `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`, or `user` when you said it yourself.
+Sources: `mail:<id>`, `chat:<channel>/<ts>`, `meeting:<id>`, `file:<id>`, `ticket:<key>`, `cal:<id>`, `user` when you said it yourself, or `inferred` when the AI guessed. A memory line with no date gets `(added <date>)`. In a coding workspace Atlas also tags each line with its repo.
+
+**One line per memory.** When a new line is the same memory in other words (only capitals, punctuation, a plural or "the" differ), Atlas combines the two and counts it. When it is only close, for example "Review on 14 Jan" against "Review on 21 Jan", the AI gets the old line back as `similar` and settles the pair:
+
+```
+atlas update memory.md --settle "<old line>" --with "<new line>" --as replaced
+```
+
+`same` combines them, `replaced` keeps the new one, `rejected` keeps the old one, `both` keeps both and stops asking. The removed line goes to `Archive\history.md`, and `atlas admin undo <date> --line "<old line>"` brings it back.
+
+**Reference files.** Give a file such as coding standards or a deployment policy a `description:` in its front matter (what it is and when to read it). `atlas fetch` ends with a short map that lists these files, the subject files with their dates, and the top tags, so the AI knows where to look.
 
 Links resolve by a file's `title` or `aliases`, then by its file name when that is unique, never by its folder path, so moving or archiving a file never breaks a link.
+
+**People, events and topics.** Ask your AI to "make a page for Ana Lee" or "write up the Acme offsite" and it creates one: `atlas create "Ana Lee.md" --template person`, or `atlas create 2026-12-20-acme-offsite.md --template event` for something that already happened (what happened, decisions, follow-ups, people; your calendar stays the truth for what is planned). A bare name goes to `People/` or `Events/`, or the folders you set in `atlas.json` under `places`. Put other spellings in the page's `aliases`. From then on, when you ask your AI to remember something that names Ana or the offsite, it first shows the line with the suggested links and tags ("Suggested: [[Ana Lee]], [[Acme offsite]], #pricing. Add these?") and saves after you say yes, so the page collects everything about her. With nothing to suggest, it saves straight away. Topics work the same way: "make a topic page for pricing" gives `Topics/Pricing.md` with a summary, key facts and open questions. `atlas fetch` shows how many pages of each kind there are, and dreaming suggests pages worth making (a name linked 5 times with no page) or refreshing.
 
 Write a line only for a decision, a fact that will matter in a month, a preference, or when you say "remember this". For dates and status older than 7 days, or roles and people older than 90 days, the AI checks the live source (mail, calendar) before answering.
 
@@ -336,16 +352,17 @@ atlas admin dream --ws alpha   one workspace
 atlas admin dream --dry-run    report what would change, change nothing
 ```
 
-Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`). Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
+Dreaming only changes Atlas's memory files (`memory.md`, `me.md`, `brief.md`) and the subject files it made for overflow. Your other notes are read for links but never edited. To let it tidy every note too, add `"dream_scope": "all"` to `atlas.json`.
 
 | Step | What it does |
 |---|---|
 | Lock | Stops two runs at once. A lock older than 3 hours is ignored. |
 | Index | Brings `atlas.db` up to date |
 | Scan | Reports any secrets found. Never changes or prints them. |
-| Clean | Removes exact duplicate lines and merges sync conflict copies (`memory (1).md`) |
+| Clean | Combines repeated lines across memory, subject and year files (the better source and the later date win, the count goes up) and merges sync conflict copies (`memory (1).md`) |
 | Links and tags | Adds missing front matter, points links at the right file name, merges tag spellings (`#Budget`, `#budgets` to `#budget`), removes links that cross levels |
-| Overflow | When `memory.md` passes its limit, moves the biggest subject to its own file and leaves a pointer line |
+| Overflow | When `memory.md` passes its limit, moves the biggest subject (not `#important` lines) to `<Subject>/notes.md` and keeps one pointer line per subject. When `notes.md` passes the same limit, its oldest lines move to `notes-<year>.md` by each line's date |
+| Review | Lists similar pairs, undated lines, status, next and goal lines older than 30 days (facts and risks after 90), and page suggestions: names linked 5 times with no page, pages nothing links to, pages not edited for 90 days while new lines mention them. Report only: an AI running dreaming settles the pairs and makes or refreshes pages |
 | Log | Writes a log to your local app data folder |
 
 Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a run did something you do not like:
@@ -354,7 +371,7 @@ Every line dreaming removes or rewrites goes to `Archive\history.md` first. If a
 atlas admin undo 2026-12-23
 ```
 
-That puts back everything dreaming changed on that date.
+That puts back everything dreaming changed on that date, including merges and overflow moves. Lines you or your AI settled stay settled.
 
 ## 12. Connectors: never read the same email twice
 
@@ -413,7 +430,7 @@ If you did not install the `atlas` command, use `"command": "python3"` (`python`
 | `atlas create <path/>` | Create a folder |
 | `atlas create <path.md> [--template project\|area\|person\|memory] [--text ...]` | Create a file |
 | `atlas fetch [<path>]` | Read a file, or the session-start bundle |
-| `atlas add <path> --text ...` | Append to a file |
+| `atlas add <path> --text ... [--preview]` | Append to a file. `--preview` shows the line as it would be saved with suggested links and tags, and writes nothing |
 | `atlas update <path> --text ...` | Replace a file, keeping the old version |
 | `atlas delete <path>` | Move a file to the archive |
 | `atlas search [<text>] [--past] [--sensitive] [--tag t] [--category c]` | Search |

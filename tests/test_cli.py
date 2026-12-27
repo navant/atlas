@@ -351,7 +351,7 @@ def test_every_command_works_with_no_self(tmp_path):
     assert not (mem / "self").exists()
 
     # Reads: sqlite index and search see every workspace; fetch and the hook skip Self.
-    assert [h["text"] for h in _run(home, "search", "SQLite")["hits"]] == ["Use SQLite [[Web]]"]
+    assert [h["text"] for h in _run(home, "search", "SQLite")["hits"]] == ["Use SQLite #repo [[Web]]"]  # coding lines carry the repo tag
     assert len(_run(home, "search", "WAL", "--ws", "web")["hits"]) == 1
     f = _run(home, "fetch")
     assert f["self"] is False and "--ws" in f["next"]

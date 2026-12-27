@@ -5,7 +5,10 @@ Each public function returns a dict with `ok` and `message`. The CLI and MCP ser
 from __future__ import annotations
 
 from pathlib import Path
+import datetime
+import hashlib
 import json
+import os
 import re
 import shutil
 
@@ -20,15 +23,17 @@ NAME_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 RESERVED_NAMES = {"self", "me"}
 WS_FIXED = ["AGENTS.md", "memory.md", "Archive/history.md", ".atlas"]
 SELF_FIXED = ["AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
-NOTE_TYPES = ("memory", "project", "area", "person")
+NOTE_TYPES = ("memory", "project", "area", "person", "event", "topic")
+PAGE_TYPES = ("person", "event", "topic")  # pages that get their own folder (atlas.json "places") and link hints
 
 
 def _template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
 
 
-def _render(text: str, name: str, title: str) -> str:
-    return text.replace("{{name}}", name).replace("{{title}}", title)
+def _render(text: str, name: str, title: str, date: str | None = None) -> str:
+    return (text.replace("{{name}}", name).replace("{{title}}", title)
+            .replace("{{date}}", date or files.today()))
 
 
 def _history_text(name: str) -> str:
@@ -315,6 +320,8 @@ def status() -> dict:
                         "memory_lines": _memory_lines(ws.path), "missing": _missing(ws.path, WS_FIXED)})
         if ws.type == "personal" and ws.settings.get("team"):
             wss[-1]["team"] = ws.settings["team"]
+        if isinstance(ws.settings.get("places"), dict):
+            wss[-1]["places"] = config.places(root, config.Target(ws.name, ws.type, ws.path))
         if config.is_coding(ws):
             wss[-1]["kind"] = "coding"
             wss[-1]["repos"] = list(ws.settings.get("repos") or [])
@@ -330,12 +337,14 @@ def status() -> dict:
                 for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
                 if (d / "Skills").is_dir()]
     out += problems
+    where = config.places(root, config.resolve_target(root, "self") if has_self else config.Target("root", "personal", root))
+    out.append(f"People, events and topics: {where['person']}/, {where['event']}/, {where['topic']}/ (atlas.json \"places\").")
     last, hooks = _last_dream(), _hook_files()
     age = _days_since(last)
     out.append(f"Last tidy-up here: {last or 'never'}. Session-start hook: {', '.join(hooks) or 'none'}.")
     upkeep = {"last_dream": last, "dream_days": age, "dream_due": age is None or age > 7, "hook_files": hooks}
     r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems, "upkeep": upkeep,
-         "folders": config.read_atlas(root).get("folders") or [],
+         "folders": config.read_atlas(root).get("folders") or [], "places": where,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
     fix = problems[0].split("Run: ", 1)[1] if problems and "Run: " in problems[0] else None
@@ -481,6 +490,118 @@ def _without_sensitive(text: str) -> str:
     return "\n".join(l for l in text.split("\n") if "[sensitive]" not in l)
 
 
+# ---------------------------------------------------------------- map at session start
+
+MAP_LINES = 40
+_NOT_IN_MAP = {"agents.md", "claude.md", "memory.md", "me.md", "brief.md", "history.md"}
+
+
+def _purpose(folder: Path) -> str | None:
+    """A workspace's purpose: description in its AGENTS.md front matter, else a "- Purpose:" line."""
+    p = folder / "AGENTS.md"
+    if not p.exists():
+        return None
+    text = files.read_text(p, errors="replace")[0]
+    meta, _ = files.split_front_matter(text)
+    if str(meta.get("description") or "").strip():
+        return str(meta["description"]).strip()
+    m = re.search(r"^- Purpose:\s*(.+)$", text, flags=re.MULTILINE)
+    return m.group(1).strip() if m else None
+
+
+def map_for(conn, root: Path, target: config.Target) -> dict:
+    """Where things are in this level, built from the index: reference files, subjects, tags, workspaces."""
+    level = "self" if target.type == "self" else f"team:{target.name}" if target.type == "team" else target.name
+    base = target.dir.resolve()
+
+    def rel(path: str) -> str | None:
+        try:
+            r = Path(path).resolve().relative_to(base)
+        except ValueError:
+            return None
+        return None if r.parts[0] in ("Archive", "AI-Toolkit", "Skills", ".atlas") else r.as_posix()
+
+    reference = []
+    for row in conn.execute("select path, type, description from files where workspace=? and archived=0 and "
+                            "sensitive=0 and description is not null and description != '' order by path", (level,)):
+        rp = rel(row["path"])
+        if rp and Path(rp).name.lower() not in _NOT_IN_MAP and row["type"] not in ("skill", "subject") + PAGE_TYPES:
+            reference.append({"path": rp, "type": row["type"] or "note", "description": row["description"]})
+    subjects: dict[str, dict] = {}
+    for row in conn.execute("select f.path, f.title, count(l.id) n, min(l.date) a, max(l.date) b from files f "
+                            "left join lines l on l.file=f.path and l.state='current' and l.sensitive=0 "
+                            "and coalesce(l.category,'')!='pointer' and l.raw like '- %' and l.raw not like '- part\\_of %' escape '\\' "
+                            "where f.workspace=? and f.type='subject' and f.archived=0 group by f.path", (level,)):
+        rp = rel(row["path"])
+        if not rp:
+            continue
+        folder = str(Path(rp).parent.as_posix())
+        s_ = subjects.setdefault(folder, {"name": None, "files": 0, "lines": 0, "first": None, "last": None})
+        if Path(rp).name in ("notes.md", "atlas-notes.md") or not s_["name"]:
+            s_["name"] = row["title"] if Path(rp).name in ("notes.md", "atlas-notes.md") else (s_["name"] or folder)
+        s_["files"] += 1
+        s_["lines"] += row["n"]
+        s_["first"] = min(x for x in (s_["first"], row["a"]) if x) if (s_["first"] or row["a"]) else None
+        s_["last"] = max(x for x in (s_["last"], row["b"]) if x) if (s_["last"] or row["b"]) else None
+    tag_rows = conn.execute("select lower(t.tag) tag, count(*) n from tags t join lines l on l.id=t.line_id "
+                            "where l.workspace=? and l.state='current' and l.sensitive=0 group by lower(t.tag) "
+                            "order by n desc, tag", (level,)).fetchall()
+    important = next((r_["n"] for r_ in tag_rows if r_["tag"] == "important"), 0)
+    tags = [{"tag": r_["tag"], "count": r_["n"]} for r_ in tag_rows if r_["tag"] != "important"][:10]
+    workspaces = ([{"name": w.name, "type": w.type, "purpose": _purpose(w.path)} for w in config.load_workspaces(root)]
+                  if target.type == "self" else [])
+    reads_me = target.type != "self" and config.has_self(root) and _reads_me(target)
+    where = config.places(root, target)
+    pages = {t: [] for t in PAGE_TYPES}
+    for row in conn.execute("select path, title, type from files where workspace=? and archived=0 and sensitive=0 "
+                            "and type in (?,?,?) order by path", (level,) + PAGE_TYPES):
+        if rel(row["path"]):
+            pages[row["type"]].append(row)
+    people = {"folder": where["person"], "count": len(pages["person"])}
+    dated = sorted(((m.group(1), r_["title"]) for r_ in pages["event"]
+                    for m in [_DATED.match(Path(r_["path"]).name)] if m), reverse=True)
+    events = {"folder": where["event"], "count": len(pages["event"]),
+              "latest": {"title": dated[0][1], "date": dated[0][0]} if dated else None}
+    topics = {"folder": where["topic"], "count": len(pages["topic"])}
+
+    out = [f"Level: {target.name}." + (" Can also read: self/me.md" if reads_me else "")]
+    if people["count"] or events["count"] or topics["count"]:  # counts only; names come from link hints
+        part = [f"People: {people['count']} page{'s' if people['count'] != 1 else ''} in {people['folder']}/"]
+        if topics["count"]:
+            part.append(f"Topics: {topics['count']} in {topics['folder']}/")
+        if events["count"]:
+            part.append(f"Events: {events['count']} in {events['folder']}/"
+                        + (f", latest {events['latest']['date']} {events['latest']['title']}" if events["latest"] else ""))
+        out.append(". ".join(part) + ".")
+    by_type: dict[str, list[dict]] = {}
+    for x in reference:
+        by_type.setdefault(x["type"], []).append(x)
+    for typ in sorted(by_type):
+        out.append(f"{typ.capitalize()} (open when the task matches):")
+        width = max(len(x["path"]) for x in by_type[typ]) + 3
+        out += [f"  {x['path'].ljust(width)}{x['description']}" for x in by_type[typ]]
+    subj = [dict(v, folder=k) for k, v in sorted(subjects.items())]
+    if subj:
+        out.append("Subjects:")
+        for v in subj:
+            span = f", {v['first']} to {v['last']}" if v["first"] else ""
+            out.append(f"  {v['folder']}/   {v['lines']} lines{span}")
+    if tags:
+        out.append("Top tags: " + ", ".join(f"#{t['tag']} {t['count']}" for t in tags))
+    if important:
+        out.append(f"Important: {important} line{'s' if important != 1 else ''} (atlas search --tag important)")
+    if workspaces:
+        out.append("Workspaces (fetch one with --ws <name>):")
+        out += [f"  {w['name']}   {w['purpose'] or w['type']}" for w in workspaces]
+    if len(out) > MAP_LINES:
+        extra = len(out) - (MAP_LINES - 1)
+        out = out[:MAP_LINES - 1] + [f"... {extra} more lines. Search by tag or type: atlas search --tag <tag>"]
+    return {"level": target.name, "reads_me": reads_me, "reference": reference,
+            "subjects": [{k: v[k] for k in ("name", "files", "lines", "first", "last")} for v in subj],
+            "tags": tags, "important": important, "workspaces": workspaces, "people": people, "events": events, "topics": topics,
+            "text": "\n".join(out)}
+
+
 def load(ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
@@ -521,6 +642,13 @@ def load(ws: str | None = None) -> dict:
         parts.append("=== Coding workspace ===\n" + coding["text"])
     if me:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
+    conn = index.connect()
+    try:
+        index.ensure_fresh(conn, root)
+        site = map_for(conn, root, target)
+    finally:
+        conn.close()
+    parts.append("=== Map ===\n" + site["text"])
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
     counts = _toolkit_counts(*([self_d] if has_self else []), *([target.dir] if target.type != "self" else []))
@@ -531,7 +659,7 @@ def load(ws: str | None = None) -> dict:
     parts.append("=== How to use Atlas ===\n" + mcp_server.guide())
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
-    return {"ok": True, "target": target.name, "team": team, "coding": coding, "agents": agents, "me": me,
+    return {"ok": True, "target": target.name, "team": team, "coding": coding, "agents": agents, "me": me, "map": site,
             "memory": memory, "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
 
 
@@ -696,14 +824,18 @@ def _rel(root: Path, p: str) -> str:
 
 
 def search(text: str, *, ws: str | None = None, past: bool = False, sensitive: bool = False,
-           tag: str | None = None, category: str | None = None, limit: int = 50) -> dict:
+           tag: str | None = None, category: str | None = None, limit: int = 50,
+           since: str | None = None, before: str | None = None) -> dict:
+    for name, d in (("since", since), ("before", before)):
+        if d and not re.match(r"^\d{4}-\d{2}-\d{2}$", d):
+            raise AtlasError("bad_date", f"--{name} '{d}' is not a date. Use YYYY-MM-DD.")
     root = config.get_root()
     levels = _search_levels(root, ws)
     conn = index.connect()
     try:
         index.ensure_fresh(conn, root)
         raw_hits = index.query(conn, text, levels=levels, past=past, sensitive=sensitive,
-                            tag=tag, category=category, limit=limit)
+                            tag=tag, category=category, limit=limit, since=since, before=before)
     finally:
         conn.close()
     hits = []
@@ -841,9 +973,22 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
                 share: bool = False) -> dict:
     """Make a new Markdown file: from a note template, or a plain front matter header, plus any text."""
     root, target = _target(ws)
+    date = None
+    if template in PAGE_TYPES:
+        clean = (path or "").replace("\\", "/")
+        if template == "event":
+            m = _DATED.match(Path(clean).name)
+            date = m.group(1) if m else files.today()
+            if not m:  # event pages are named by date, so they sort and stay unique
+                clean = str(Path(clean).with_name(f"{date}-{Path(clean).name}").as_posix())
+        if "/" not in clean:  # a bare name goes to the configured folder; a path is used as given
+            clean = f"{config.places(root, target)[template]}/{clean}"
+        path = clean
     p, rel = _resolve(target, path, writing=True)
     title = _title(p)
-    start = (_render(note_template(root, template), target.name, title) if template else
+    if date:
+        title = _title(Path(p.name[len(date) + 1:] or p.name))
+    start = (_render(note_template(root, template), target.name, title, date) if template else
              f"---\ntitle: {title}\ntype: note\ntags: []\naliases: []\n---\n# {title}\n")
     if p.exists():
         raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use add to append or update to replace it.")
@@ -851,21 +996,526 @@ def create_file(path: str, text: str | None = None, *, ws: str | None = None, te
     extra = _team_guard(root, target, extra, share) if extra else extra
     body = _ready(start + ("\n" if not start.endswith("\n") else "") + (("\n" + extra) if extra else ""), target)
     files.write_text(p, body)
+    r = {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
+    if extra and _is_memory_file(root, target, p):
+        files.write_text(p, _date_new_lines(body, start))
+        checked = _check_new_lines(root, target, files.read_text(p)[0], start)
+        r.update(lines=checked, warnings=[w for c in checked for w in c["warnings"]],
+                 similar=[s for c in checked for s in c["similar"]])
     _reindex(root, p)
-    return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
+    return _with_link_hints(r, root, target, extra, p)
 
 
-def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
-    """Append to an existing file. Use create_file to make a new one."""
+# ---------------------------------------------------------------- memory lines (dates, repeats, similar lines)
+
+DEFAULT_LIMITS = {"memory.md": 150, "brief.md": 30, "me.md": 80}
+
+
+def _is_subject(p: Path) -> bool:
+    try:
+        with open(p, encoding="utf-8", errors="replace") as f:
+            head = f.read(2048)
+    except OSError:
+        return False
+    meta, _ = files.split_front_matter(head + ("\n---\n" if head.count("---") < 2 else ""))
+    return str(meta.get("type") or "") == "subject"
+
+
+_SUBJECT_NAME = re.compile(r"^(?:atlas-)?notes(?:-\d{4})?\.md$")
+
+
+def memory_files(root: Path, target: config.Target) -> list[Path]:
+    """Files whose lines get dates, counts and conflict checks: the limits files at the top of the
+    level, plus the subject files Atlas made for overflow (front matter type: subject)."""
+    limits = config.read_atlas(root).get("limits") or DEFAULT_LIMITS
+    base = target.dir
+    out = [base / n for n in limits if (base / n).is_file()]
+    for dirpath, dirnames, filenames in os.walk(base):
+        if Path(dirpath) == base:  # Atlas upkeep and copies of other tools' setup are never memory
+            dirnames[:] = [d for d in dirnames if d not in ("Archive", "AI-Toolkit")]
+        dirnames[:] = sorted(d for d in dirnames if d not in scan._SKIP_DIRS)
+        for fn in sorted(filenames):
+            # only names Atlas gives to subject files, so other notes are never opened
+            if _SUBJECT_NAME.match(fn) and not (Path(dirpath) == base and fn in limits):
+                q = Path(dirpath) / fn
+                if _is_subject(q):
+                    out.append(q)
+    return out
+
+
+def _is_memory_file(root: Path, target: config.Target, p: Path) -> bool:
+    return p.resolve() in {m.resolve() for m in memory_files(root, target)}
+
+
+def _dated(raw: str) -> str:
+    ln = files.parse_line(raw)
+    if not ln or ln.date or ln.category == "pointer":
+        return raw
+    ln.added, ln.date, ln.date_kind = files.today(), files.today(), "added"
+    return files.format_parsed(ln)
+
+
+def _date_new_lines(text: str, old: str = "") -> str:
+    before = set(old.split("\n"))
+    return "\n".join(_dated(x) if x not in before else x for x in text.split("\n"))
+
+
+def repo_tag(root: Path, target: config.Target) -> str | None:
+    """The tag every new memory line gets in a coding workspace: the linked repo holding the current
+    folder (deepest wins), else the only linked repo, else the workspace name."""
+    ws = _workspace(root, target.name) if target.type != "self" else None
+    if not ws or not config.is_coding(ws):
+        return None
+    repos = [Path(r) for r in ws.settings.get("repos") or []]
+    name = ws.name
+    try:
+        here = Path.cwd().resolve()
+        inside = [r for r in repos if here == r.resolve() or r.resolve() in here.parents]
+    except OSError:
+        inside = []
+    if inside:
+        name = max(inside, key=lambda r: len(r.resolve().parts)).name
+    elif len(repos) == 1:
+        name = repos[0].name
+    return re.sub(r"-+", "-", re.sub(r"[^\w-]+", "-", name.lower())).strip("-") or None
+
+
+def _with_tag(raw: str, tag: str) -> str:
+    ln = files.parse_line(raw)
+    if not ln or ln.category == "pointer" or tag in [t.lower() for t in ln.tags]:
+        return raw
+    i = raw.find("[[")
+    tail_at = min([m.start() for m in re.finditer(r"\s\((?:src|added|learned|frequency) ", raw)] or [len(raw)])
+    at = i if 0 <= i < tail_at else tail_at
+    return raw[:at].rstrip() + f" #{tag}" + (" " + raw[at:].lstrip() if raw[at:].strip() else "")
+
+
+def _type_warning(ln: files.Line) -> str | None:
+    cat = (ln.category or "").lower()
+    if cat in files.TYPES or cat == "pointer":
+        return None
+    if cat == "rule":
+        return "Rules go in AGENTS.md, not memory. Saved as written."
+    return (f"'{ln.category}' is not a memory type. Use one of: {', '.join(files.TYPES)}. Saved as written."
+            if cat else f"No type. Start the line with one of: {', '.join(files.TYPES)}. Saved as written.")
+
+
+_RELATION = re.compile(r"^[a-z][a-z_]*\s+\[\[[^\]]+\]\]$")
+
+
+def memory_bullets(lines: list[str]) -> list[tuple[int, files.Line]]:
+    """The memory lines of a file: bullets after the front matter, leaving out pointers, [sensitive]
+    lines and typed relations such as "- part_of [[X]]". Used by add, settle and dreaming alike."""
+    out = []
+    for i in range(files.fm_end(lines), len(lines)):
+        ln = files.parse_line(lines[i])
+        if (ln and not ln.sensitive and ln.category != "pointer"
+                and not (ln.category is None and _RELATION.match(ln.text))):
+            out.append((i, ln))
+    return out
+
+
+def _candidates(root: Path, target: config.Target) -> list[tuple[Path, int, files.Line]]:
+    """Every current memory line in the level's memory files: (file, 0-based index, line)."""
+    out = []
+    for p in memory_files(root, target):
+        lines = files.read_text(p, errors="replace")[0].split("\n")
+        out += [(p, i, ln) for i, ln in memory_bullets(lines)]
+    return out
+
+
+def _edit(path: Path, changes: dict[int, str | None]) -> None:
+    """Change lines by 0-based index (None removes it), keeping the file's newline style."""
+    lines, nl = files._load_lines(path)
+    for i in sorted(changes, reverse=True):
+        if changes[i] is None:
+            del lines[i]
+        else:
+            lines[i] = changes[i]
+    files._save_lines(path, lines, nl)
+
+
+def _rel_to(target: config.Target, p: Path) -> str:
+    return p.resolve().relative_to(target.dir.resolve()).as_posix()
+
+
+def similar_lines(root: Path, target: config.Target, ln: files.Line, exclude: tuple[Path, int] | None = None,
+                  cands: list | None = None) -> list[dict]:
+    """Up to 5 current memory lines close enough for an AI to judge, best first."""
+    scored = []
+    for p, i, c in (cands if cands is not None else _candidates(root, target)):
+        if exclude and p.resolve() == exclude[0].resolve() and i == exclude[1]:
+            continue
+        sc = files.similarity(ln, c)
+        if sc >= 0.5:
+            scored.append((sc, c.date or "", p, i, c))
+    scored.sort(key=lambda t: (-t[0], t[1]), reverse=False)
+    return [{"file": _rel_to(target, p), "line_no": i + 1, "raw": c.raw, "date": c.date, "frequency": c.frequency}
+            for _, _, p, i, c in scored[:5]]
+
+
+_DATED = re.compile(r"^(\d{4}-\d{2}-\d{2})-")
+_LINKED = re.compile(r"\[\[[^\]]*\]\]")
+
+
+def _level(target: config.Target) -> str:
+    return "self" if target.type == "self" else f"team:{target.name}" if target.type == "team" else target.name
+
+
+def link_hints(root: Path, target: config.Target, text: str, skip: Path | None = None) -> list[dict]:
+    """Person and event pages of this level whose title or alias appears in text without a [[link]].
+    Whole words, exact case, names of 3 letters or more. The AI adds the link; Atlas never rewrites text."""
+    plain = _LINKED.sub(" ", text or "")
+    if not plain.strip():
+        return []
+    conn = index.connect()
+    try:
+        rows = conn.execute("select path, title, type, aliases from files where workspace=? and archived=0 "
+                            "and sensitive=0 and type in (?,?,?) order by path", (_level(target),) + PAGE_TYPES).fetchall()
+    finally:
+        conn.close()
+    base, out = target.dir.resolve(), []
+    for row in rows:
+        p = Path(row["path"])
+        if skip is not None and p.resolve() == Path(skip).resolve():
+            continue
+        title = row["title"] or p.stem
+        for name in [title] + list(json.loads(row["aliases"] or "[]")):
+            name = str(name).strip()
+            if len(name) >= 3 and re.search(r"(?<!\w)" + re.escape(name) + r"(?!\w)", plain):
+                try:
+                    rp = p.resolve().relative_to(base).as_posix()
+                except ValueError:
+                    rp = row["path"]
+                out.append({"name": name, "page": title, "type": row["type"], "path": rp, "link": f"[[{title}]]"})
+                break
+    return out
+
+
+PAGE_SUGGEST_LINKS = 5   # a name linked this often with no page is worth a page
+PAGE_STALE_DAYS = 90
+
+
+def page_suggestions(ws: str | None = None, *, conn=None) -> dict:
+    """Report only, for the AI pass after dreaming: names linked often with no page (missing), person, event
+    and topic pages nothing links to (orphans), and pages untouched for 90 days while newer lines link to them."""
+    root, target = _target(ws)
+    own = conn is None
+    if own:
+        conn = index.connect()
+        index.ensure_fresh(conn, root)
+    level, base = _level(target), target.dir.resolve()
+
+    def rel(path: str) -> str:
+        try:
+            return Path(path).resolve().relative_to(base).as_posix()
+        except ValueError:
+            return path
+    try:
+        missing = [{"name": r_["name"], "links": r_["n"]} for r_ in conn.execute(
+            "select min(target_name) name, count(*) n from links where workspace=? and target_file is null "
+            "and lower(target_name) not in ('me', '...') group by lower(target_name) having count(*) >= ? "
+            "order by n desc, name", (level, PAGE_SUGGEST_LINKS))]
+        today = datetime.date.fromisoformat(files.today())
+        orphans, stale = [], []
+        for f in conn.execute("select path, title, type, modified from files where workspace=? and archived=0 "
+                              "and sensitive=0 and type in (?,?,?) order by path", (level,) + PAGE_TYPES).fetchall():
+            linked = conn.execute("select l.from_file, ln.date from links l left join lines ln on ln.file=l.from_file "
+                                  "and ln.line_no=l.from_line where l.target_file=? and l.from_file!=?",
+                                  (f["path"], f["path"])).fetchall()
+            item = {"path": rel(f["path"]), "title": f["title"], "type": f["type"]}
+            if not linked:
+                orphans.append(item)
+                continue
+            mdate = datetime.date.fromtimestamp((f["modified"] or 0) / 1e9)
+            newer = [x for x in linked if x["date"] and x["date"] > mdate.isoformat()]
+            if (today - mdate).days > PAGE_STALE_DAYS and newer:
+                stale.append(dict(item, last_edit=mdate.isoformat(), newer_lines=len(newer)))
+    finally:
+        if own:
+            conn.close()
+    return {"missing": missing, "orphans": orphans, "stale": stale}
+
+
+def _with_link_hints(r: dict, root: Path, target: config.Target, text: str, skip: Path | None) -> dict:
+    hints = link_hints(root, target, text, skip)
+    r["link_hints"] = hints
+    if hints:
+        r["message"] += " Names with pages, add the links: " + ", ".join(
+            f"{h['name']} -> {h['link']}" for h in hints) + "."
+    return r
+
+
+def tag_hints(root: Path, target: config.Target, ln: files.Line, cands: list | None = None) -> list[str]:
+    """Tags already in use that fit the line, when it has no topic tag or uses a new one."""
+    cands = cands if cands is not None else _candidates(root, target)
+    used: dict[str, int] = {}
+    for _, _, c in cands:
+        for t in c.tags:
+            used[t.lower()] = used.get(t.lower(), 0) + 1
+    mine = [t.lower() for t in ln.tags if t.lower() != "important"]
+    if mine and all(t in used for t in mine):
+        return []
+    near: dict[str, float] = {}
+    for _, _, c in cands:
+        sc = files.similarity(ln, c)
+        if sc > 0:
+            for t in c.tags:
+                if t.lower() != "important":
+                    near[t.lower()] = near.get(t.lower(), 0) + sc
+    pick = sorted(near, key=lambda t: (-near[t], -used[t], t))
+    pick += sorted((t for t in used if t not in near and t != "important"), key=lambda t: (-used[t], t))
+    return [t for t in pick if t not in mine][:5]
+
+
+def _after_add(root: Path, target: config.Target, p: Path, count: int) -> list[dict]:
+    """Check the last `count` lines just written to memory file p: combine a safe repeat, else
+    return similar lines, type warnings and tag hints."""
+    strict = target.type == "team"
+    out = []
+    lines, _ = files._load_lines(p)
+    i = len(lines) - count
+    while True:
+        lines, _ = files._load_lines(p)
+        if i >= len(lines):
+            break
+        ln = files.parse_line(lines[i])
+        i += 1
+        if not ln or ln.category == "pointer":
+            continue
+        here = i - 1
+        res = {"saved": ln.raw, "merged": False, "similar": [], "warnings": [], "tag_hints": []}
+        w = _type_warning(ln)
+        if w:
+            res["warnings"].append(w)
+        if ln.sensitive:
+            out.append(res)
+            continue
+        cands = [c for c in _candidates(root, target) if not (c[0].resolve() == p.resolve() and c[1] == here)]
+        key = files.safe_key(ln, strict=strict)
+        twin = next((c for c in cands if files.safe_key(c[2], strict=strict) == key), None)
+        if twin:
+            op, oi, old = twin
+            merged = files.merge_lines(old, ln)
+            if op.resolve() == p.resolve():
+                _edit(p, {here: merged.raw, oi: None})
+            else:
+                _edit(p, {here: merged.raw})
+                _edit(op, {oi: None})
+            hist = _history_file(target)
+            files.history_append(hist, started=old.since or old.date, ended=files.today(),
+                                 file=_rel_to(target, op), text=old.raw[2:], reason=f"merged_into {_rel_to(target, p)}")
+            if merged.raw != ln.raw:  # so undo --line puts back the line exactly as it was written
+                files.history_append(hist, started=None, ended=files.today(), file=_rel_to(target, p),
+                                     text=ln.raw[2:], reason=f"settle_changed_to {merged.raw[2:]}")
+            res.update(saved=merged.raw, merged=True)
+            if op.resolve() == p.resolve() and oi < here:
+                i -= 1  # a line above moved out, so the next new line is one up
+        else:
+            res["similar"] = similar_lines(root, target, ln, cands=cands)
+            res["tag_hints"] = tag_hints(root, target, ln, cands=cands)
+        out.append(res)
+    return out
+
+
+_FREQ_MARK = re.compile(r"\s*\(frequency \d+, since \d{4}-\d{2}-\d{2}\)")
+
+
+def _restore_counts(text: str, old: str) -> str:
+    """A whole-file write that drops "(frequency N, since date)" from an otherwise unchanged line keeps it."""
+    before = set(old.split("\n"))
+    counted = {_FREQ_MARK.sub("", x): x for x in before if _FREQ_MARK.search(x)}
+    return "\n".join(counted.get(x, x) if x not in before else x for x in text.split("\n"))
+
+
+def _check_new_lines(root: Path, target: config.Target, text: str, old: str) -> list[dict]:
+    """Warnings and similar lines for each bullet line that was not in the old text."""
+    before = set(old.split("\n"))
+    cands = _candidates(root, target)
+    out = []
+    for x in text.split("\n"):
+        ln = files.parse_line(x) if x not in before else None
+        if not ln or ln.category == "pointer":
+            continue
+        w = _type_warning(ln)
+        sim = [] if ln.sensitive else [s for s in similar_lines(root, target, ln, cands=cands) if s["raw"] != ln.raw]
+        out.append({"saved": ln.raw, "warnings": [w] if w else [], "similar": sim})
+    return out
+
+
+def _review_key(ln: files.Line) -> str:
+    """Type, link titles and words. A link counts by its shown title, so dreaming rewriting
+    [[Acme]] to [[acme-file|Acme]] does not reopen the pair, while [[Globex]] is still a new pair."""
+    k = files.safe_key(ln)
+    titles = sorted(((m.group(2) or m.group(1)).strip().lower()
+                     for m in re.finditer(r"\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]", ln.text)))
+    return hashlib.sha1(repr((k[0], tuple(titles), k[2])).encode("utf-8")).hexdigest()[:12]
+
+
+def _reviewed_file(target: config.Target) -> Path:
+    return target.dir / ".atlas" / "reviewed.md"
+
+
+def is_reviewed(target: config.Target, a: files.Line, b: files.Line) -> bool:
+    """True when the user or an AI already settled this pair as both true."""
+    p = _reviewed_file(target)
+    if not p.exists():
+        return False
+    pair = " ".join(sorted((_review_key(a), _review_key(b))))
+    return any(x.strip().endswith(pair) for x in p.read_text(encoding="utf-8", errors="replace").split("\n"))
+
+
+SETTLE_HOW = ("same", "replaced", "rejected", "both")
+
+
+def _find_once(target: config.Target, paths: list[Path], raw: str, what: str) -> tuple[Path, int]:
+    hits = []
+    for q in paths:
+        if not q.exists():
+            continue
+        lines, _ = files._load_lines(q)
+        hits += [(q, i) for i, x in enumerate(lines) if x == raw]
+    if not hits:
+        raise AtlasError("line_not_found", f"The {what} line was not found as written. It may have changed: "
+                                           "fetch the file again and pass the exact line.")
+    if len(hits) > 1:
+        raise AtlasError("line_not_unique", f"The {what} line appears {len(hits)} times. Fetch the files and remove "
+                                            "the extra copy first, or settle with a line that appears once.")
+    return hits[0]
+
+
+def settle(path: str, old: str, new: str, *, how: str, ws: str | None = None, confirmed: bool = False) -> dict:
+    """Settle two similar memory lines: same (combine), replaced (new wins), rejected (old wins) or both (keep)."""
+    if how not in SETTLE_HOW:
+        raise AtlasError("bad_arguments", f"--as must be one of: {', '.join(SETTLE_HOW)}.")
+    root, target = _target(ws)
+    old, new = old.rstrip("\r\n"), new.rstrip("\r\n")
+    if not old.strip() or not new.strip():
+        raise AtlasError("no_line", "Settle needs the exact old line (--settle) and the new line (--with), as shown in similar.")
+    scan.check_write(new, target.dir)
+    if target.type == "team" and how != "both" and not confirmed:
+        raise AtlasError("needs_confirmation", f"'{target.name}' is a team workspace and someone else may have written "
+                                               "these lines. Ask the user, then pass --confirmed.")
+    p, rel = _resolve(target, path, writing=True)
+    op, oi = _find_once(target, [p], old, "old")
+    mems = memory_files(root, target)
+    np_, ni = _find_once(target, mems if any(m.resolve() == p.resolve() for m in mems) else mems + [p], new, "new")
+    if op.resolve() == np_.resolve() and oi == ni:
+        raise AtlasError("bad_arguments", "The old and new lines are the same line.")
+    o, n = files.parse_line(old), files.parse_line(new)
+    if not o or not n:
+        raise AtlasError("bad_arguments", "Both lines must be memory lines starting with '- '.")
+    hist, today = _history_file(target), files.today()
+    orel, nrel = _rel_to(target, op), _rel_to(target, np_)
+
+    def change(q: Path, edits: dict[int, str | None]) -> None:
+        if edits:
+            _edit(q, edits)
+
+    if how == "both":
+        f = _reviewed_file(target)
+        f.parent.mkdir(parents=True, exist_ok=True)
+        with open(f, "a", encoding="utf-8", newline="") as fh:
+            fh.write(f"- {today} {' '.join(sorted((_review_key(o), _review_key(n))))}\n")
+        saved = None
+    elif how == "rejected":
+        change(np_, {ni: None})
+        files.history_append(hist, started=n.since or n.date, ended=today, file=nrel, text=new[2:],
+                             reason=f"rejected_for {o.src or 'unknown'}")
+        saved = old
+    else:
+        if how == "same":
+            survivor = files.merge_lines(o, n)
+            reason = f"merged_into {nrel}"
+        else:
+            survivor = files.Line(**{**n.__dict__})
+            if o.important and not n.important:
+                survivor.important = True
+                survivor.tags = survivor.tags + ["important"]
+            survivor.raw = files.format_parsed(survivor)
+            reason = f"superseded_by {n.src or 'unknown'}"
+        saved = survivor.raw
+        if op.resolve() == np_.resolve():
+            change(np_, {ni: saved, oi: None})
+        else:
+            change(np_, {ni: saved})
+            change(op, {oi: None})
+        files.history_append(hist, started=o.since or o.date, ended=today, file=orel, text=old[2:], reason=reason)
+        if saved != new:
+            files.history_append(hist, started=None, ended=today, file=nrel, text=new[2:],
+                                 reason=f"settle_changed_to {saved[2:]}")
+    _reindex(root, None)
+    msg = {"same": "Combined into one line.", "replaced": "The new line replaces the old one (kept in history).",
+           "rejected": "The old line stays; the new one is in history.",
+           "both": "Both lines stay and the pair will not be raised again."}[how]
+    return {"ok": True, "status": "settled", "how": how, "saved": saved, "message": msg}
+
+
+def _preview(root: Path, target: config.Target, p: Path, rel: Path, new: str, mem: bool) -> dict:
+    """What add would do, without writing: each line as it would be saved, merges, similar lines,
+    tag hints and link hints. The AI shows these to the user and writes after a yes."""
+    strict = target.type == "team"
+    cands = _candidates(root, target) if mem else []
+    lines = []
+    for x in new.rstrip("\n").split("\n"):
+        ln = files.parse_line(x)
+        res = {"saved": x, "merged": False, "similar": [], "warnings": [], "tag_hints": []}
+        if ln and mem and ln.category != "pointer":
+            w = _type_warning(ln)
+            if w:
+                res["warnings"].append(w)
+            if not ln.sensitive:
+                key = files.safe_key(ln, strict=strict)
+                twin = next((c for c in cands if files.safe_key(c[2], strict=strict) == key), None)
+                if twin:
+                    res.update(saved=files.merge_lines(twin[2], ln).raw, merged=True)
+                else:
+                    res["similar"] = similar_lines(root, target, ln, cands=cands)
+                    res["tag_hints"] = tag_hints(root, target, ln, cands=cands)
+        lines.append(res)
+    r = {"ok": True, "status": "preview", "path": str(p), "lines": lines,
+         "message": f"Preview only, nothing written to {rel.as_posix()}."}
+    if len(lines) == 1:
+        r.update(lines[0])
+    r = _with_link_hints(r, root, target, new, p)
+    if r["link_hints"] or any(x["tag_hints"] for x in lines):
+        r["message"] += " Show the suggested links and tags, confirm with the user, then add without --preview."
+    return r
+
+
+def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False, preview: bool = False) -> dict:
+    """Append to an existing file. Use create_file to make a new one. preview: report, write nothing."""
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
     if not p.exists():
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
     old, nl = files.read_text(p)
     new = _ready(_team_guard(root, target, _body(text), share), target)
+    mem = _is_memory_file(root, target, p)
+    if mem:
+        tag = repo_tag(root, target)
+        if tag:
+            new = "\n".join(_with_tag(x, tag) for x in new.split("\n"))
+        new = _date_new_lines(new)
+    if preview:
+        return _preview(root, target, p, rel, new, mem)
     files.write_text(p, (old if old.endswith("\n") or not old else old + "\n") + new, nl)
-    _reindex(root, p)
     r = {"ok": True, "status": "appended", "path": str(p), "message": f"Appended to {rel.as_posix()}."}
+    if mem:
+        count = len(new.rstrip("\n").split("\n"))
+        checked = _after_add(root, target, p, count)
+        r["lines"] = checked
+        if len(checked) == 1:
+            r.update(checked[0])
+        merged = [c for c in checked if c["merged"]]
+        if merged:
+            r["status"] = "merged"
+            r["message"] = (f"Combined with a line already in memory ({len(merged)} line"
+                            f"{'s' if len(merged) > 1 else ''}). " + r["message"])
+        if any(c["similar"] for c in checked):
+            r["message"] += " Similar lines found: settle each with atlas update --settle."
+    _reindex(root, None)
+    r = _with_link_hints(r, root, target, new, p)
     link = re.search(r"\[\[([^\]|#]+)", new)
     if link:
         return files.with_next(r, f"see what else connects: atlas search --related {link.group(1).strip()}.")
@@ -879,6 +1529,9 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
         raise AtlasError("file_missing", f"No file {rel.as_posix()} in {target.name}. Use create to make it.")
     old, nl = files.read_text(p)
     body = _ready(_team_guard(root, target, _body(text), share, old), target)
+    mem = _is_memory_file(root, target, p)
+    if mem:
+        body = _date_new_lines(_restore_counts(body, old), old)
     if old == body:
         return {"ok": True, "status": "unchanged", "path": str(p), "message": f"{rel.as_posix()} is already up to date."}
     keep = _unique(target.dir.resolve() / "Archive" / "versions"
@@ -889,8 +1542,16 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
     files.history_append(_history_file(target), started=None, ended=files.today(), file=rel.as_posix(),
                          text=f"file updated, old version in Archive/versions/{keep.name}", reason="updated by user")
     _reindex(root, None)
-    return {"ok": True, "status": "updated", "path": str(p), "old_version": str(keep),
-            "message": f"Updated {rel.as_posix()}. Old version kept at Archive/versions/{keep.name}."}
+    r = {"ok": True, "status": "updated", "path": str(p), "old_version": str(keep),
+         "message": f"Updated {rel.as_posix()}. Old version kept at Archive/versions/{keep.name}."}
+    if mem:
+        checked = _check_new_lines(root, target, body, old)
+        r.update(lines=checked, warnings=[w for c in checked for w in c["warnings"]],
+                 similar=[s for c in checked for s in c["similar"]])
+        if r["similar"]:
+            r["message"] += " Similar lines found: settle each with atlas update --settle."
+    before = set(old.split("\n"))
+    return _with_link_hints(r, root, target, "\n".join(x for x in body.split("\n") if x not in before), p)
 
 
 def delete(path: str, *, ws: str | None = None) -> dict:

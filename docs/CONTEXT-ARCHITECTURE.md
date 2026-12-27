@@ -116,9 +116,9 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 ```
 <root>\                                       any synced folder
 |
-+-- atlas.json                   [FIXED]  folders, limits, every workspace and its settings
++-- atlas.json                   [FIXED]  folders, limits, places, every workspace and its settings
 +-- templates\                   [FIXED]  one note template per type, not indexed
-|   +-- memory.md  project.md  area.md  person.md
+|   +-- memory.md  project.md  area.md  person.md  event.md  topic.md
 |
 +-- self\                                     LEVEL 1: SELF
 |   +-- AGENTS.md                [FIXED]  rules for every bot, everywhere
@@ -147,7 +147,9 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   +-- Initiatives\         [NAMED]
 |   |   |   +-- initiative-one\
 |   |   |   |   +-- brief.md     [NAMED]  goal, status, next (about 20 lines)
-|   |   |   |   +-- memory.md             overflow lines for this initiative only
+|   |   |   +-- Initiative one\          made by overflow
+|   |   |   |   +-- notes.md              newest overflow lines on the subject
+|   |   |   |   +-- notes-2025.md         older lines, by each line's year
 |   |   |   |   +-- <any files>  [FREE]
 |   |   +-- Projects\ Areas\ Resources\   from atlas.json folders
 |   |   +-- Archive\             [FIXED]  history.md, versions\, deleted\
@@ -231,10 +233,13 @@ aliases: [init-one]          # other names that resolve to this file
 
 | Part | Format | Purpose |
 |---|---|---|
-| Category | `[decision]`, `[fact]`, `[risk]`, `[preference]`, `[status]`, or any word | Filter by kind ("all decisions in alpha") |
-| Tag | `#word` | Group across files and levels |
+| Type | `[decision]`, `[fact]`, `[preference]`, `[risk]`, `[status]`, `[goal]`, `[next]`, `[output]` | Filter by kind ("all decisions in alpha") |
+| Tag | `#word`, `#important` | Group across files and levels. Important lines stay in `memory.md` |
 | Link | `[[Title]]` or `[[Title#Heading]]` | Connect to another file, heading, or thing |
-| Source | `(src: <ref>, <date>)` | Where the fact came from and when |
+| Source | `(src: <ref>, <date>)` | Who said it (`user`, a connector ref, `inferred`) and when |
+| Frequency | `(frequency N, since <date>)` | Added by Atlas when a real source repeats the memory on a later day |
+
+Atlas adds `(added <date>)` to a memory line with no date. A repeat in other words is combined into one line; a line that is only similar comes back to the AI, which settles the pair with `atlas update --settle` as same, replaced, rejected or both. Session start ends with a map of the files that have a `description:` in their front matter.
 
 **3. Relations section: typed links**
 
@@ -250,6 +255,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 **4. Links without pages.** A link does not need a file to exist. `[[Person X]]` used in five files is tracked in the index as one thing with five backlinks, and no `Person X.md` is ever created. This gives a graph of people, systems and topics without a page for every thing. A page is created only if you decide a thing needs its own notes.
 
+**5. People, events and topics (optional pages).** When the user asks, a person gets a page (a reference: who, role, what they own, how to reach them) and an event gets one (history written after it happened: what happened, decisions, follow-ups, people; the calendar stays the truth for the schedule). `atlas create "Ana Lee.md" --template person` or `atlas create 2026-12-20-acme-offsite.md --template event`: a bare name goes to the folder in `atlas.json` `"places"` (defaults `People`, `Events`; a workspace entry or a team's `workspace.json` may override each key). Pages are found by `type: person` or `type: event`, not by folder. `create`, `add` and `update` return `link_hints`: pages of the same level whose title or alias appears in the new text without a link (whole words, exact case, 3 letters or more). The AI adds the `[[link]]`; Atlas never rewrites text. The session map shows only counts and the latest event. A topic gets a page the same way (`--template topic`, folder `Topics`): a short summary, key facts and open questions about one subject you choose to follow. It differs from the subject files overflow makes, which only store lines moved out of `memory.md`. Dreaming's review list also has `pages` (report only): names linked 5 times or more with no page (`missing`), person, event and topic pages nothing links to (`orphans`), and pages not edited for 90 days while newer lines link to them (`stale`). Dreaming itself stays plain scripts. An AI may run it and then act on the list (settle pairs, make or refresh pages) through `atlas update`, so old versions are kept.
+
 **5. Rules**
 
 - Links resolve by `title` or `aliases`, then by file name when it is unique, not by folder path. Moving a file or archiving it never breaks a link.
@@ -264,8 +271,8 @@ Any relation word is allowed (`part_of`, `owned_by`, `depends_on`, `supersedes`,
 
 | Event | What happens |
 |---|---|
-| A fact changes | The bot fetches the file, edits it, and runs `atlas update`. The previous copy goes to `Archive\versions\`, and `history.md` logs the change. |
-| `memory.md` passes 150 lines | Dreaming moves the largest subject's lines into that subject's folder (for example `Initiatives\initiative-one\memory.md`) and leaves one pointer line. |
+| A fact changes | The bot adds the new line and settles it against the old one (`atlas update --settle`). The old line goes to `history.md`. |
+| `memory.md` passes 150 lines | Dreaming moves the largest subject's lines, except `#important` ones, to `<Subject>\notes.md` and keeps one pointer line per subject. When `notes.md` passes the limit, its oldest lines go to `notes-<year>.md` by each line's date. |
 | An initiative finishes | `atlas archive` moves the folder whole into `Archive\`. |
 | A file is no longer needed | `atlas delete` moves it to `Archive\deleted\`. Fixed files cannot be deleted. |
 | `me.md` or `AGENTS.md` changes | Same rule: `atlas update`, previous copy kept. |
@@ -373,8 +380,8 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas create <path/>` | Creates a folder |
-| `atlas create <path.md> [--template project\|area\|person\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. |
-| `atlas add <path> --text <content>` | Appends to a file that exists. Scan runs first. |
+| `atlas create <path.md> [--template project\|area\|person\|event\|topic\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
+| `atlas add <path> --text <content> [--preview]` | Appends to a file that exists. Scan runs first. `--preview` writes nothing and returns the suggested links, tags and similar lines, so the AI confirms them with the user before saving. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
 | `atlas archive <path>` | Moves a finished folder to `Archive\` |
@@ -399,16 +406,16 @@ In code linked to a coding workspace, that workspace is the default (after `--ws
 
 `atlas admin dream` runs for Self and every workspace that machine can reach. Run it by hand or let a scheduler trigger it (see Running dreaming). Every step applies on its own. There is no review or approval step. Nothing is lost: anything removed or replaced goes to `Archive\history.md`, and `atlas admin undo <date>` brings it back.
 
-**What dreaming may change.** By default only Atlas's own memory files at the top of each level: `memory.md`, `me.md` and `brief.md` (the files listed under `limits`), plus their sync conflict copies. Every other note in the folder belongs to the user: dreaming reads it for link targets but never edits, dedupes, links or moves it. Set `"dream_scope": "all"` in `atlas.json` to let dreaming tidy every Markdown file.
+**What dreaming may change.** By default only Atlas's own memory files at the top of each level: `memory.md`, `me.md` and `brief.md` (the files listed under `limits`), the subject and year files overflow made (`type: subject`), plus their sync conflict copies. Every other note in the folder belongs to the user: dreaming reads it for link targets but never edits, dedupes, links or moves it. Set `"dream_scope": "all"` in `atlas.json` to let dreaming tidy every Markdown file.
 
 | # | Step | Result |
 |---|---|---|
 | 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
 | 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
-| 4 | **Clean** | Removes exact duplicate lines, merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file |
+| 4 | **Clean** | Merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, then combines repeated lines across memory, subject and year files: the better source and the later date win, and the count goes up |
 | 5 | **Links and tags** | Adds missing front matter, points links at the file name when it differs from the title (for Obsidian; never at a copy in `Archive`), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
-| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject moved into that subject's folder, with a pointer line left behind |
+| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md`. The result also lists similar pairs, undated lines, stale lines and page suggestions (`pages`), report only |
 | 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
 Every step is a plain script and needs no AI.
@@ -440,7 +447,7 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
 
-One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
+One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, the folders for person and event pages (`places`), Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
 
 A team workspace also keeps its own `workspace.json` in the shared folder (members, `dream_runner`, `sensitive_words`), because other members need it. A folder's own `workspace.json` wins over `atlas.json`.
 
@@ -656,7 +663,7 @@ atlas\                                the repo is the plugin
 |           +-- scan.py               secret and sensitive checks
 |           +-- dream.py              dreaming steps, undo
 |           +-- mcp_server.py         MCP over stdio, calls the same functions as the CLI
-|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person)
+|           +-- templates\            AGENTS.md, me.md, notes\ (memory, project, area, person, event, topic)
 +-- tests\                            one test file per module, plus the sample workspace from section 11
 +-- pyproject.toml                    pip install . gives the same CLI as the `atlas` command
 ```

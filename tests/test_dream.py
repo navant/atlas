@@ -82,19 +82,85 @@ def test_scan_runs_inside_dream_and_reports_without_changing(alpha):
 
 # ---------------------------------------------------------------- clean
 
-def test_duplicates_removed_archived_and_undone(alpha):
+def test_dream_merge_undo_restores_exactly(alpha):
     mem = alpha / "memory.md"
-    line = "- [fact] Duplicate fact here. (src: mail:M1, 2026-12-01)"
+    one = "- [fact] Duplicate fact here. (src: mail:M1, 2026-12-01)"
+    two = "- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02)"
     with open(mem, "a", encoding="utf-8") as f:
-        f.write(line + "\n- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02)\n")
+        f.write(one + "\n" + two + "\n")
     res = dream.dream(ws="alpha")
     assert res["units"]["alpha"]["counts"]["duplicates"] == 1
     assert read(mem).count("Duplicate fact here.") == 1
-    assert "dream clean: duplicate" in history(alpha)
-    out = dream.undo("2026-12-22", ws="alpha")
-    assert out["restored"] == 1
-    assert read(mem).count("Duplicate fact here.") == 2
-    assert "dream clean: duplicate" not in history(alpha)
+    assert "- [fact] Duplicate fact here. (src: mail:M2, 2026-12-02) (frequency 2, since 2026-12-01)" in read(mem)
+    assert "dream clean: merged into memory.md" in history(alpha) and "dream clean: changed to" in history(alpha)
+    dream.undo("2026-12-22", ws="alpha")
+    lines = read(mem).split("\n")
+    assert one in lines and two in lines and "frequency" not in read(mem)
+    assert "dream clean" not in history(alpha)
+
+
+def _year(alpha, *rows):
+    p = alpha / "Topic" / "notes-2026.md"
+    p.parent.mkdir(exist_ok=True)
+    p.write_text("---\ntitle: Topic 2026\ntype: subject\n---\n# Topic 2026\n\n" + "".join(r + "\n" for r in rows),
+                 encoding="utf-8")
+    return p
+
+
+def _append(alpha, *rows):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(r + "\n" for r in rows))
+
+
+def test_dream_merges_safe_repeats_across_memory_and_year_files(alpha):
+    year = _year(alpha, "- [fact] Zeta runs nightly. [[Topic]] (src: user, 2026-03-01)")
+    _append(alpha, "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-01)")
+    dream.dream(ws="alpha")
+    assert "Zeta runs nightly" not in read(year)
+    assert "- [fact] zeta runs nightly [[Topic]] (src: user, 2026-12-01) (frequency 2, since 2026-03-01)" in read(alpha / "memory.md")
+    assert "Topic/notes-2026.md | [fact] Zeta runs nightly." in history(alpha)
+
+
+def test_dream_merge_keeps_newer_date_and_count(alpha):
+    _append(alpha, "- [fact] Alpha beta gamma. (src: user, 2026-11-01)", "- [fact] alpha beta gamma (src: user, 2026-12-10)")
+    dream.dream(ws="alpha")
+    text = read(alpha / "memory.md")
+    assert text.lower().count("alpha beta gamma") == 1
+    assert "- [fact] alpha beta gamma (src: user, 2026-12-10) (frequency 2, since 2026-11-01)" in text
+
+
+def test_dream_never_merges_similar_lines(alpha):
+    a = "- [decision] Review set for 14 Jan. #schedule [[Initiative one]] (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule [[Initiative one]] (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    res = dream.dream(ws="alpha")
+    text = read(alpha / "memory.md")
+    assert "Review set for 14 Jan." in text and "Review set for 21 Jan." in text  # links may be rewritten for Obsidian
+    pairs = res["units"]["alpha"]["review"]["similar_pairs"]
+    assert any("set for 14 Jan" in p["a"]["raw"] + p["b"]["raw"] and "set for 21 Jan" in p["a"]["raw"] + p["b"]["raw"] for p in pairs)
+
+
+def test_dream_review_lists_undated_and_stale(alpha):
+    _append(alpha, "- [status] Old status here. (src: user, 2026-11-01)", "- [decision] Old decision here. (src: user, 2025-11-01)",
+            "- [fact] Fact with no date.", "- [fact] Older fact. (src: user, 2026-08-01)", "- [fact] Newer fact. (src: user, 2026-11-01)")
+    rev = dream.dream(ws="alpha")["units"]["alpha"]["review"]
+    stale = {x["raw"] for x in rev["stale"]}
+    assert "- [status] Old status here. (src: user, 2026-11-01)" in stale
+    assert "- [fact] Older fact. (src: user, 2026-08-01)" in stale
+    assert not any("Old decision" in x or "Newer fact" in x for x in stale)
+    assert any(x["raw"] == "- [fact] Fact with no date." for x in rev["undated"])
+    assert all("line_no" in x and "file" in x for x in rev["undated"])
+
+
+def test_dream_review_skips_reviewed_pairs(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule [[Initiative one]] (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule [[Initiative one]] (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="both", ws="alpha")
+    for _ in range(2):  # the second run sees the links dreaming rewrote
+        pairs = dream.dream(ws="alpha")["units"]["alpha"]["review"]["similar_pairs"]
+        assert not any("set for 14 Jan" in p["a"]["raw"] + p["b"]["raw"] and "set for 21 Jan" in p["a"]["raw"] + p["b"]["raw"] for p in pairs)
 
 
 def test_conflict_copy_merged_and_moved(alpha):
@@ -256,7 +322,107 @@ def test_overflow_moves_largest_subject(alpha):
     assert moved.count("Topic fact number") == 40
     mem = read(alpha / "memory.md")
     assert "Topic fact number" not in mem
-    assert "[pointer] Big topic: 40 lines moved to [[Big topic]]" in mem
+    assert "- [pointer] Big topic: 40 lines in [[notes|Big topic]] (updated 2026-12-22)" in mem
+    assert "dream overflow to Big topic/notes.md" in history(alpha)
+    before = read(alpha / "memory.md")
+    dream.dream(ws="alpha")
+    assert read(alpha / "memory.md") == before  # a second run the same day changes nothing
+
+
+FM = "---\ntitle: Alpha\ntype: memory\ntags: []\naliases: []\n---\n"
+
+
+def _fill(alpha, topic_rows, filler=130):
+    rows = "".join(r + "\n" for r in topic_rows) + "".join(f"- [fact] Filler {i}. #misc{i}\n" for i in range(filler))
+    (alpha / "memory.md").write_text(FM + rows, encoding="utf-8")
+
+
+def test_overflow_keeps_important_lines(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]] (src: user, 2026-12-{i % 28 + 1:02d})" for i in range(38)]
+          + ["- [decision] Key rule. #important [[Big topic]] (src: user, 2026-12-01)"] * 1
+          + ["- [decision] Other key. #important [[Big topic]] (src: user, 2026-12-02)"])
+    dream.dream(ws="alpha")
+    mem = read(alpha / "memory.md")
+    assert "Key rule." in mem and "Other key." in mem and "Topic fact 3." not in mem
+    assert "- [pointer] Big topic: 38 lines in [[notes|Big topic]], 2026-12-01 to 2026-12-28 (updated 2026-12-22)" in mem
+
+
+def test_overflow_only_important_left_writes_note(alpha):
+    rows = [f"- [fact] Must keep {i}. #important [[Big topic]]" for i in range(160)]
+    (alpha / "memory.md").write_text(FM + "".join(r + "\n" for r in rows), encoding="utf-8")
+    res = dream.dream(ws="alpha")
+    assert res["units"]["alpha"]["counts"]["overflow_lines_moved"] == 0
+    assert read(alpha / "memory.md").count("Must keep") == 160
+    assert any("important" in n for n in res["units"]["alpha"]["notes"])
+    assert not (alpha / "Big topic").exists()
+
+
+def test_overflow_uses_atlas_notes_when_user_owns_notes(alpha):
+    own = alpha / "Big topic" / "notes.md"
+    own.parent.mkdir()
+    own.write_bytes(b"# My own notes\n\n- my line\n")
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    dream.dream(ws="alpha")
+    assert own.read_bytes() == b"# My own notes\n\n- my line\n"
+    assert read(alpha / "Big topic" / "atlas-notes.md").count("Topic fact") == 40
+
+
+def _subject_file(alpha, name, rows, title="Big topic"):
+    p = alpha / "Big topic" / name
+    p.parent.mkdir(exist_ok=True)
+    p.write_text(f"---\ntitle: {title}\ntype: subject\ntags: []\naliases: []\n---\n# {title}\n\n"
+                 + "".join(r + "\n" for r in rows), encoding="utf-8")
+    return p
+
+
+def test_notes_over_limit_split_by_line_year(alpha):
+    rows = [f"- [fact] New fact {i}. [[Big topic]] (src: user, 2026-06-{i % 28 + 1:02d})" for i in range(150)]
+    rows += [f"- [fact] Old fact {i}. [[Big topic]] (src: user, 2025-03-{i % 28 + 1:02d})" for i in range(10)]
+    rows += ["- [fact] No date fact. [[Big topic]]"]
+    notes = _subject_file(alpha, "notes.md", rows)
+    dream.dream(ws="alpha")
+    text = read(notes)
+    year = read(alpha / "Big topic" / "notes-2025.md")
+    assert "No date fact." in text and "Old fact" not in text and year.count("Old fact") == 10
+    assert "title: Big topic 2025" in year and "type: subject" in year and "- part_of [[Big topic]]" in year
+    assert sum(1 for x in text.split("\n") if x.startswith("- ")) <= 151
+    assert "dream overflow to Big topic/notes-2025.md" in history(alpha)
+
+
+def test_subject_files_sorted_newest_first(alpha):
+    notes = _subject_file(alpha, "notes.md", ["- [fact] B. (src: user, 2026-01-01)", "- [fact] Undated.",
+                                              "- [fact] C. (src: user, 2026-12-01)", "- [fact] A. (src: user, 2025-01-01)"])
+    dream.dream(ws="alpha")
+    bullets = [x for x in read(notes).split("\n") if x.startswith("- ")]
+    assert [b.split("]")[1].split(".")[0].strip() for b in bullets] == ["C", "B", "A", "Undated"]
+
+
+def test_one_pointer_per_subject_updated(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    dream.dream(ws="alpha")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(f"- [fact] More topic {i}. [[Big topic]]\n" for i in range(40)))
+    dream.dream(ws="alpha")
+    mem = read(alpha / "memory.md")
+    assert mem.count("[pointer] Big topic") == 1
+    assert "- [pointer] Big topic: 80 lines in [[notes|Big topic]] (updated 2026-12-22)" in mem  # Obsidian form
+    assert "dream pointer: replaced by [pointer] Big topic: 80 lines" in history(alpha)
+
+
+def test_overflow_skips_sensitive_lines(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)] + ["- [fact] Secret plan. [sensitive] [[Big topic]]"])
+    dream.dream(ws="alpha")
+    assert "Secret plan." in read(alpha / "memory.md")
+    assert "Secret plan." not in read(alpha / "Big topic" / "notes.md")
+
+
+def test_search_and_similar_find_year_file_lines(alpha):
+    from atlas_cli import memory
+    _subject_file(alpha, "notes-2025.md", ["- [fact] Quokka export runs weekly. [[Big topic]] (src: user, 2025-04-01)"],
+                  title="Big topic 2025")
+    assert memory.search("quokka", ws="alpha")["hits"]
+    r = memory.add("memory.md", "- [fact] Quokka export runs daily now. [[Big topic]] (src: user, 2026-12-22)", ws="alpha")
+    assert any("notes-2025.md" in x["file"] for x in r["similar"])
 
 
 # ---------------------------------------------------------------- dry run and undo
@@ -298,3 +464,106 @@ def test_fresh_setup_needs_no_front_matter_fixes(root):
     memory.setup(root, ["alpha"])
     res = dream.dream(dry_run=True)
     assert all(u["counts"].get("front_matter_added", 0) == 0 for u in res["units"].values()), res["units"]
+
+
+# ---------------------------------------------------------------- undo: overflow, pointers, settled lines
+
+def _lines(p):
+    return sorted(x for x in read(p).split("\n") if x)
+
+
+def test_undo_reverses_overflow_and_pointer(alpha):
+    _fill(alpha, [f"- [fact] Topic fact {i}. [[Big topic]]" for i in range(40)])
+    before = _lines(alpha / "memory.md")
+    dream.dream(ws="alpha")
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("".join(f"- [fact] More topic {i}. [[Big topic]]\n" for i in range(40)))
+    before2 = before + [f"- [fact] More topic {i}. [[notes|Big topic]]" for i in range(40)]
+    dream.dream(ws="alpha")
+    dream.undo("2026-12-22", ws="alpha")
+    after = _lines(alpha / "memory.md")
+    assert "[pointer]" not in read(alpha / "memory.md")
+    assert sorted(x.replace("[[notes|Big topic]]", "[[Big topic]]") for x in after) == \
+        sorted(x.replace("[[notes|Big topic]]", "[[Big topic]]") for x in before2)
+    assert "Topic fact" not in read(alpha / "Big topic" / "notes.md")
+    assert "dream" not in history(alpha)
+
+
+def test_undo_by_date_skips_settled_lines(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    dream.undo("2026-12-22", ws="alpha")
+    assert a not in read(alpha / "memory.md") and "superseded_by user" in history(alpha)
+
+
+def test_undo_line_reverses_one_settle(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule #important (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    out = dream.undo("2026-12-22", ws="alpha", line=a)
+    lines = read(alpha / "memory.md").split("\n")
+    assert out["restored"] == 1 and a in lines and b in lines
+    assert "Review set for 14 Jan" not in history(alpha) and "settle_changed_to" not in history(alpha)
+
+
+def test_undo_line_refuses_if_survivor_changed(alpha):
+    from atlas_cli import memory
+    a = "- [decision] Review set for 14 Jan. #schedule #important (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    r = memory.settle("memory.md", a, b, how="replaced", ws="alpha")
+    mem = alpha / "memory.md"
+    mem.write_text(read(mem).replace(r["saved"], r["saved"].replace("21 Jan", "22 Jan")), encoding="utf-8")
+    before = read(mem)
+    with pytest.raises(AtlasError) as e:
+        dream.undo("2026-12-22", ws="alpha", line=a)
+    assert e.value.code == "line_not_found" and read(mem) == before
+
+
+def test_cli_admin_undo_line(alpha, capsys):
+    from atlas_cli import cli, memory
+    a = "- [decision] Review set for 14 Jan. #schedule (src: user, 2026-12-01)"
+    b = "- [decision] Review set for 21 Jan. #schedule (src: user, 2026-12-10)"
+    _append(alpha, a, b)
+    memory.settle("memory.md", a, b, how="rejected", ws="alpha")
+    assert cli.main(["admin", "undo", "2026-12-22", "--line", b, "--ws", "alpha", "--json"]) == 0
+    assert b in read(alpha / "memory.md").split("\n")
+
+
+def test_year_split_never_moves_sensitive_lines(alpha):
+    rows = [f"- [fact] New fact {i}. [[Big topic]] (src: user, 2026-06-{i % 28 + 1:02d})" for i in range(150)]
+    rows += ["- [fact] Secret pricing deal [sensitive] [[Big topic]] (src: user, 2024-01-05)"]
+    notes = _subject_file(alpha, "notes.md", rows)
+    dream.dream(ws="alpha")
+    assert "Secret pricing deal" in read(notes)
+    assert not (alpha / "Big topic" / "notes-2024.md").exists()
+    assert "Secret pricing" not in history(alpha)
+
+
+def test_relation_lines_are_not_memory(alpha):
+    for y in ("2023", "2024"):
+        p = _subject_file(alpha, f"notes-{y}.md", [f"- [fact] Fact of {y}. [[Big topic]] (src: user, {y}-02-01)"],
+                          title=f"Big topic {y}")
+        with open(p, "a", encoding="utf-8") as f:
+            f.write("\n## Relations\n- part_of [[Big topic]]\n")
+    for _ in range(2):
+        res = dream.dream(ws="alpha")
+    for y in ("2023", "2024"):
+        assert "- part_of [[Big topic]]" in read(alpha / "Big topic" / f"notes-{y}.md")
+    assert "part_of" not in history(alpha)
+    rev = res["units"]["alpha"]["review"]
+    assert not any("part_of" in x["raw"] for x in rev["undated"])
+
+
+def test_dream_review_lists_page_suggestions(alpha):
+    rows = "".join(f"- [fact] Item {i} with [[Raj Patel]]. (src: user, 2026-12-{i + 1:02d})\n" for i in range(5))
+    (alpha / "memory.md").write_text(read(alpha / "memory.md") + rows, encoding="utf-8")
+    res = dream.dream(ws="alpha")
+    pages = res["units"]["alpha"]["review"]["pages"]
+    assert [x["name"] for x in pages["missing"]] == ["Raj Patel"]
+    assert "Raj Patel" not in history(alpha)

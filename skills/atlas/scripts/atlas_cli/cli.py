@@ -37,6 +37,14 @@ def _share_opt(p) -> None:
                    help="team workspace: write lines that look personal or confidential anyway (tagged [sensitive])")
 
 
+def _update(a) -> dict:
+    if a.settle is not None or a.with_line is not None or a.settle_as is not None:
+        if a.settle is None or a.with_line is None or a.settle_as is None:
+            raise AtlasError("bad_arguments", "Settling needs all three: --settle OLD --with NEW --as same|replaced|rejected|both.")
+        return memory.settle(a.path, a.settle, a.with_line, how=a.settle_as, ws=a.ws, confirmed=a.confirmed)
+    return memory.update(a.path, _content(a), ws=a.ws, share=a.share)
+
+
 def _search(a) -> dict:
     modes = [m for m in ("tags", "history", "backlinks", "related") if getattr(a, m)]
     if len(modes) > 1:
@@ -51,7 +59,7 @@ def _search(a) -> dict:
         return memory.related(a.related, depth=a.depth, relation=a.relation, ws=a.ws,
                              past=a.past, sensitive=a.sensitive)
     return memory.search(a.text, ws=a.ws, past=a.past, sensitive=a.sensitive,
-                           tag=a.tag, category=a.category, limit=a.limit)
+                           tag=a.tag, category=a.category, limit=a.limit, since=a.since, before=a.before)
 
 
 def _create(a) -> dict:
@@ -146,14 +154,22 @@ def _register_core(sub, common) -> None:
     _text_opt(s)
     ws_opt(s)
     _share_opt(s)
-    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, share=a.share))
+    s.add_argument("--preview", action="store_true",
+                   help="write nothing: show each line as it would be saved, with suggested links, tags and similar lines")
+    s.set_defaults(run=lambda a: memory.add(a.path, _content(a), ws=a.ws, share=a.share, preview=a.preview))
 
     s = sub.add_parser("update", parents=[common], help="replace a file's content, the old version is kept")
     s.add_argument("path")
     _text_opt(s)
     ws_opt(s)
     _share_opt(s)
-    s.set_defaults(run=lambda a: memory.update(a.path, _content(a), ws=a.ws, share=a.share))
+    s.add_argument("--settle", metavar="OLD", help="settle two similar memory lines: the exact old line in this file")
+    s.add_argument("--with", dest="with_line", metavar="NEW", help="with --settle: the exact new line (any memory file)")
+    s.add_argument("--as", dest="settle_as", choices=memory.SETTLE_HOW,
+                   help="with --settle: same (combine), replaced (new wins), rejected (old wins), both (keep both)")
+    s.add_argument("--confirmed", action="store_true",
+                   help="team workspace: the user confirmed this settle (needed for same, replaced, rejected)")
+    s.set_defaults(run=_update)
 
     s = sub.add_parser("delete", parents=[common], help="remove a file, it moves to Archive")
     s.add_argument("path")
@@ -168,6 +184,8 @@ def _register_core(sub, common) -> None:
     s.add_argument("--sensitive", action="store_true", help="include lines tagged [sensitive]")
     s.add_argument("--tag")
     s.add_argument("--category")
+    s.add_argument("--since", metavar="DATE", help="only lines dated on or after this day (YYYY-MM-DD)")
+    s.add_argument("--before", metavar="DATE", help="only lines dated before this day (YYYY-MM-DD)")
     s.add_argument("--limit", type=int, default=50)
     s.add_argument("--tags", action="store_true", help="list tags in use with counts")
     s.add_argument("--history", action="store_true", help="show recent updates, deletes and archives, newest first")
@@ -317,8 +335,9 @@ def _register_dream_admin(admin, common) -> None:
 
     s = admin.add_parser("undo", parents=[common], help="restore lines dreaming moved to history on a date")
     s.add_argument("date", help="YYYY-MM-DD")
+    s.add_argument("--line", help="undo one settled line instead: the exact line that was removed")
     ws_opt(s)
-    s.set_defaults(run=lambda a: dream.undo(a.date, ws=a.ws))
+    s.set_defaults(run=lambda a: dream.undo(a.date, ws=a.ws, line=a.line))
 
     s = admin.add_parser("index", parents=[common], help="rebuild or refresh the local search index")
     s.add_argument("--force", action="store_true", help="reindex every file")
