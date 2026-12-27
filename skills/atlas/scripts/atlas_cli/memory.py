@@ -482,6 +482,97 @@ def _without_sensitive(text: str) -> str:
     return "\n".join(l for l in text.split("\n") if "[sensitive]" not in l)
 
 
+# ---------------------------------------------------------------- map at session start
+
+MAP_LINES = 40
+_NOT_IN_MAP = {"agents.md", "claude.md", "memory.md", "me.md", "brief.md", "history.md"}
+
+
+def _purpose(folder: Path) -> str | None:
+    """A workspace's purpose: description in its AGENTS.md front matter, else a "- Purpose:" line."""
+    p = folder / "AGENTS.md"
+    if not p.exists():
+        return None
+    text = files.read_text(p, errors="replace")[0]
+    meta, _ = files.split_front_matter(text)
+    if str(meta.get("description") or "").strip():
+        return str(meta["description"]).strip()
+    m = re.search(r"^- Purpose:\s*(.+)$", text, flags=re.MULTILINE)
+    return m.group(1).strip() if m else None
+
+
+def map_for(conn, root: Path, target: config.Target) -> dict:
+    """Where things are in this level, built from the index: reference files, subjects, tags, workspaces."""
+    level = "self" if target.type == "self" else f"team:{target.name}" if target.type == "team" else target.name
+    base = target.dir.resolve()
+
+    def rel(path: str) -> str | None:
+        try:
+            r = Path(path).resolve().relative_to(base)
+        except ValueError:
+            return None
+        return None if r.parts[0] in ("Archive", "AI-Toolkit", "Skills", ".atlas") else r.as_posix()
+
+    reference = []
+    for row in conn.execute("select path, type, description from files where workspace=? and archived=0 and "
+                            "sensitive=0 and description is not null and description != '' order by path", (level,)):
+        rp = rel(row["path"])
+        if rp and Path(rp).name.lower() not in _NOT_IN_MAP and row["type"] not in ("skill", "subject"):
+            reference.append({"path": rp, "type": row["type"] or "note", "description": row["description"]})
+    subjects: dict[str, dict] = {}
+    for row in conn.execute("select f.path, f.title, count(l.id) n, min(l.date) a, max(l.date) b from files f "
+                            "left join lines l on l.file=f.path and l.state='current' and l.sensitive=0 "
+                            "and coalesce(l.category,'')!='pointer' and l.raw like '- %' and l.raw not like '- part\\_of %' escape '\\' "
+                            "where f.workspace=? and f.type='subject' and f.archived=0 group by f.path", (level,)):
+        rp = rel(row["path"])
+        if not rp:
+            continue
+        folder = str(Path(rp).parent.as_posix())
+        s_ = subjects.setdefault(folder, {"name": None, "files": 0, "lines": 0, "first": None, "last": None})
+        if Path(rp).name in ("notes.md", "atlas-notes.md") or not s_["name"]:
+            s_["name"] = row["title"] if Path(rp).name in ("notes.md", "atlas-notes.md") else (s_["name"] or folder)
+        s_["files"] += 1
+        s_["lines"] += row["n"]
+        s_["first"] = min(x for x in (s_["first"], row["a"]) if x) if (s_["first"] or row["a"]) else None
+        s_["last"] = max(x for x in (s_["last"], row["b"]) if x) if (s_["last"] or row["b"]) else None
+    tag_rows = conn.execute("select lower(t.tag) tag, count(*) n from tags t join lines l on l.id=t.line_id "
+                            "where l.workspace=? and l.state='current' and l.sensitive=0 group by lower(t.tag) "
+                            "order by n desc, tag", (level,)).fetchall()
+    important = next((r_["n"] for r_ in tag_rows if r_["tag"] == "important"), 0)
+    tags = [{"tag": r_["tag"], "count": r_["n"]} for r_ in tag_rows if r_["tag"] != "important"][:10]
+    workspaces = ([{"name": w.name, "type": w.type, "purpose": _purpose(w.path)} for w in config.load_workspaces(root)]
+                  if target.type == "self" else [])
+    reads_me = target.type != "self" and config.has_self(root) and _reads_me(target)
+
+    out = [f"Level: {target.name}." + (" Can also read: self/me.md" if reads_me else "")]
+    by_type: dict[str, list[dict]] = {}
+    for x in reference:
+        by_type.setdefault(x["type"], []).append(x)
+    for typ in sorted(by_type):
+        out.append(f"{typ.capitalize()} (open when the task matches):")
+        width = max(len(x["path"]) for x in by_type[typ]) + 3
+        out += [f"  {x['path'].ljust(width)}{x['description']}" for x in by_type[typ]]
+    subj = [dict(v, folder=k) for k, v in sorted(subjects.items())]
+    if subj:
+        out.append("Subjects:")
+        for v in subj:
+            span = f", {v['first']} to {v['last']}" if v["first"] else ""
+            out.append(f"  {v['folder']}/   {v['lines']} lines{span}")
+    if tags:
+        out.append("Top tags: " + ", ".join(f"#{t['tag']} {t['count']}" for t in tags))
+    if important:
+        out.append(f"Important: {important} line{'s' if important != 1 else ''} (atlas search --tag important)")
+    if workspaces:
+        out.append("Workspaces (fetch one with --ws <name>):")
+        out += [f"  {w['name']}   {w['purpose'] or w['type']}" for w in workspaces]
+    if len(out) > MAP_LINES:
+        extra = len(out) - (MAP_LINES - 1)
+        out = out[:MAP_LINES - 1] + [f"... {extra} more lines. Search by tag or type: atlas search --tag <tag>"]
+    return {"level": target.name, "reads_me": reads_me, "reference": reference,
+            "subjects": [{k: v[k] for k in ("name", "files", "lines", "first", "last")} for v in subj],
+            "tags": tags, "important": important, "workspaces": workspaces, "text": "\n".join(out)}
+
+
 def load(ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.resolve_target(root, ws)
@@ -522,6 +613,13 @@ def load(ws: str | None = None) -> dict:
         parts.append("=== Coding workspace ===\n" + coding["text"])
     if me:
         parts.append(f"=== me.md ===\n{me['text'].rstrip()}")
+    conn = index.connect()
+    try:
+        index.ensure_fresh(conn, root)
+        site = map_for(conn, root, target)
+    finally:
+        conn.close()
+    parts.append("=== Map ===\n" + site["text"])
     parts.append(f"=== memory.md ===\n{memory['text'].rstrip()}")
     parts.append("=== Skills ===\n" + ("\n".join(f"- {s['name']}: {s['description']} ({s['level']})" for s in skills) or "none"))
     counts = _toolkit_counts(*([self_d] if has_self else []), *([target.dir] if target.type != "self" else []))
@@ -532,7 +630,7 @@ def load(ws: str | None = None) -> dict:
     parts.append("=== How to use Atlas ===\n" + mcp_server.guide())
     if warnings:
         parts.append("=== Warnings ===\n" + "\n".join(warnings))
-    return {"ok": True, "target": target.name, "team": team, "coding": coding, "agents": agents, "me": me,
+    return {"ok": True, "target": target.name, "team": team, "coding": coding, "agents": agents, "me": me, "map": site,
             "memory": memory, "skills": skills, "warnings": warnings, "message": "\n\n".join(parts)}
 
 

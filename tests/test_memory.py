@@ -1623,3 +1623,100 @@ def test_mcp_atlas_update_has_settle_options():
     from atlas_cli import mcp_server
     tool = next(t for t in mcp_server.build_tools() if t["name"] == "atlas_update")
     assert {"settle", "with_line", "settle_as", "confirmed"} <= set(tool["inputSchema"]["properties"])
+
+
+# ---------------------------------------------------------------- map at session start
+
+def _doc(alpha, rel, typ, desc, extra=""):
+    p = alpha / rel
+    p.parent.mkdir(parents=True, exist_ok=True)
+    d = f"description: {desc}\n" if desc else ""
+    p.write_text(f"---\ntitle: {p.stem}\ntype: {typ}\n{d}{extra}---\n# {p.stem}\n", encoding="utf-8")
+    return p
+
+
+def test_map_lists_reference_files_with_description(alpha):
+    _doc(alpha, "Standards/coding.md", "reference", "How we write code. Read before writing code.")
+    _doc(alpha, "Standards/plain.md", "reference", None)
+    m = memory.load("alpha")["map"]
+    assert {"path": "Standards/coding.md", "type": "reference",
+            "description": "How we write code. Read before writing code."} in m["reference"]
+    assert not any(r["path"] == "Standards/plain.md" for r in m["reference"])
+    assert "Standards/coding.md" in m["text"] and "Read before writing code." in m["text"]
+
+
+def test_map_groups_by_type(alpha):
+    _doc(alpha, "Ops/deploy.md", "policy", "How we deploy.")
+    _doc(alpha, "Standards/coding.md", "reference", "How we code.")
+    text = memory.load("alpha")["map"]["text"]
+    assert "Policy" in text and "Reference" in text
+    assert text.index("Ops/deploy.md") > text.index("Policy") and text.index("Standards/coding.md") > text.index("Reference")
+
+
+def test_map_subjects_with_counts_and_range(alpha):
+    p = alpha / "Big topic" / "notes.md"
+    p.parent.mkdir()
+    p.write_text("---\ntitle: Big topic\ntype: subject\n---\n# Big topic\n\n- [fact] One. (src: user, 2026-03-02)\n"
+                 "- [fact] Two. (src: user, 2026-12-01)\n", encoding="utf-8")
+    y = alpha / "Big topic" / "notes-2025.md"
+    y.write_text("---\ntitle: Big topic 2025\ntype: subject\n---\n# Big topic 2025\n\n- [fact] Old. (src: user, 2025-05-01)\n",
+                 encoding="utf-8")
+    m = memory.load("alpha")["map"]
+    assert {"name": "Big topic", "files": 2, "lines": 3, "first": "2025-05-01", "last": "2026-12-01"} in m["subjects"]
+    assert "Big topic/   3 lines, 2025-05-01 to 2026-12-01" in m["text"]
+
+
+def test_map_top_tags_and_important(alpha):
+    with open(alpha / "memory.md", "a", encoding="utf-8") as f:
+        f.write("- [fact] A. #release #important\n- [fact] B. #release\n- [fact] C. #docs\n")
+    m = memory.load("alpha")["map"]
+    tags = {t["tag"]: t["count"] for t in m["tags"]}
+    assert tags["release"] == 2 and "important" not in tags and len(m["tags"]) <= 10
+    assert m["important"] == 1 and "Important: 1 line" in m["text"]
+
+
+def test_map_self_lists_workspaces_with_purpose_not_contents(sample):
+    alpha = sample / "workspaces" / "alpha"
+    (alpha / "AGENTS.md").write_text("# Rules\n\n- Purpose: client work for alpha.\n", encoding="utf-8")
+    _doc(alpha, "Standards/coding.md", "reference", "Alpha only.")
+    m = memory.load("self")["map"]
+    assert {"name": "alpha", "type": "personal", "purpose": "client work for alpha."} in m["workspaces"]
+    assert "Alpha only." not in m["text"]
+    (alpha / "AGENTS.md").write_text("---\ntitle: Rules\ndescription: Alpha from front matter.\n---\n# Rules\n",
+                                     encoding="utf-8")
+    assert any(w["purpose"] == "Alpha from front matter." for w in memory.load("self")["map"]["workspaces"])
+
+
+def test_map_workspace_never_shows_other_workspaces(alpha, team):
+    _doc(team, "Policy/team-only.md", "policy", "Team secret process.")
+    m = memory.load("alpha")["map"]
+    assert m["workspaces"] == [] and "team-one" not in m["text"] and "Team secret process." not in m["text"]
+    _doc(alpha, "Standards/coding.md", "reference", "Alpha only.")
+    assert "Alpha only." not in memory.load("team-one")["map"]["text"]
+
+
+def test_map_hides_sensitive_archive_and_toolkit(alpha):
+    _doc(alpha, "Private/plan.md", "reference", "Hidden plan.", extra="sensitive: true\n")
+    _doc(alpha, "Archive/versions/old.md", "reference", "Old version.")
+    _doc(alpha, "AI-Toolkit/skills/x.md", "reference", "Toolkit copy.")
+    text = memory.load("alpha")["map"]["text"]
+    assert "Hidden plan." not in text and "Old version." not in text and "Toolkit copy." not in text
+
+
+def test_map_capped_at_40_lines(alpha):
+    for i in range(60):
+        _doc(alpha, f"Ref/doc{i:02d}.md", "reference", f"Doc {i}.")
+    text = memory.load("alpha")["map"]["text"]
+    assert len(text.split("\n")) <= 40 and "more" in text
+
+
+def test_map_rebuilt_after_db_deleted(alpha):
+    _doc(alpha, "Standards/coding.md", "reference", "Read before writing code.")
+    memory.load("alpha")
+    (config.local_dir() / "atlas.db").unlink()
+    assert "Read before writing code." in memory.load("alpha")["map"]["text"]
+
+
+def test_fetch_message_has_map_section(alpha):
+    msg = memory.load("alpha")["message"]
+    assert "=== Map ===" in msg and msg.index("=== Map ===") < msg.index("=== memory.md ===")
