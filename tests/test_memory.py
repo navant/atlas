@@ -1953,3 +1953,9 @@ def test_add_preview_cli_flag(alpha, capsys):
     before = read(alpha / "memory.md")
     cli.main(["add", "memory.md", "--ws", "alpha", "--preview", "--json", "--text", "- [fact] New plan. [[Initiative one]]"])
     assert '"preview"' in capsys.readouterr().out and read(alpha / "memory.md") == before
+
+
+def test_settle_with_an_empty_old_line_says_so(alpha):
+    with pytest.raises(memory.AtlasError) as e:
+        memory.settle("memory.md", "  ", "- [fact] New. [[Topic]]", how="replaced", ws="alpha")
+    assert e.value.code == "no_line" and "old line" in str(e.value.message)

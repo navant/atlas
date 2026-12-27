@@ -1390,6 +1390,8 @@ def settle(path: str, old: str, new: str, *, how: str, ws: str | None = None, co
         raise AtlasError("bad_arguments", f"--as must be one of: {', '.join(SETTLE_HOW)}.")
     root, target = _target(ws)
     old, new = old.rstrip("\r\n"), new.rstrip("\r\n")
+    if not old.strip() or not new.strip():
+        raise AtlasError("no_line", "Settle needs the exact old line (--settle) and the new line (--with), as shown in similar.")
     scan.check_write(new, target.dir)
     if target.type == "team" and how != "both" and not confirmed:
         raise AtlasError("needs_confirmation", f"'{target.name}' is a team workspace and someone else may have written "
