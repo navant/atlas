@@ -8,7 +8,7 @@ description: >
   "what is related to", "atlas status", "undo last cleanup", "atlas remember",
   "atlas find", "atlas search", "tell the team", "share with the team",
   "register my skills", "AI toolkit", "install from my toolkit", "import my memory",
-  "port to another tool", "move my setup to a new tool", "save this", "make a page for",
+  "port to another tool", "move my setup to a new tool", "save this", "save everything Claude writes", "make a page for",
   "write up the meeting", "atlas tidy up", or any request that starts with "atlas"
   ("atlas read", "atlas clean up", "atlas pair").
 allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(obsidian *), Read
@@ -69,11 +69,13 @@ Run this before anything else in a new conversation:
 3. Show all drafts in one block: "Save these? Say yes, or tell me what to change." No sources: ask the few questions that fill the gaps, then draft and confirm the same way.
 4. Yes: `atlas update <file> --text "<whole new content>"` (with `--ws <name>` for a workspace). Then offer the hook once.
 
-**Menu** (after setup, and on "atlas", "atlas help", "what can atlas do"): remember and find; people, events and topics pages; workspaces and teams; AI Toolkit (port, register, install, migrate, import memory); coding workspaces; session hook; upkeep (status, tidy up, undo, routines).
+**Menu** (after setup, and on "atlas", "atlas help", "what can atlas do"): remember and find; people, events and topics pages; workspaces and teams; AI Toolkit (port, register, install, migrate, import memory); coding workspaces; session hook; save what Claude writes (capture); upkeep (status, tidy up, undo, routines).
 
 **Routines** (offer once after setup, and on "set up routines"): index hourly (`atlas admin index`), tidy-up nightly (`atlas admin dream`), secret check weekly (`atlas admin scan`). Run `atlas admin dream --dry-run` and summarise it first. Schedule only what the user picks, with the OS scheduler and the full path to `atlas`; show the entries before adding them. Atlas never schedules itself.
 
 **Hook** (offer once after "Fill a new level", and when asked): `atlas admin hook --show --ws <level> [--folder <dir>] --json`. Show the `Runs:` line and the file in `where`; merge it next to existing hooks only after a yes. If it has a `warning`, say so first. Never add a hook unasked.
+
+**Capture** (only when asked: "save everything Claude writes", "capture my outputs"): `atlas admin capture --show [--ws <name>] [--folder <dir>] --json`. Show the `Runs:` line and the file in `where`; merge it next to existing hooks only after a yes. Each file Claude writes then goes to the workspace whose capture folders hold it, else Self: map a client folder with `atlas admin capture-folder <folder> --ws <name>`. To stop: `atlas admin capture --off` says which entry to remove.
 
 **Nudge** (once per session, after session start): read `upkeep` in `atlas admin status --json`. `dream_due`: suggest a tidy-up and routines. Else no `hook_files`: suggest the hook. If the user says no, add `- [preference] No Atlas hook, do not suggest it. (src: <tool>, <date>)` to Self `memory.md` and stop.
 
@@ -157,6 +159,8 @@ Person, event and topic pages are optional and made only when the user asks. A b
 | "atlas fill <profile or workspace>" | `atlas admin init` (`atlas_admin_init`), then "Fill a new level" |
 | "atlas link <folder> to <workspace>" / "atlas repos" | `atlas admin repo` (`atlas_admin_repo`) |
 | "atlas hook for <level>" | `atlas admin hook --show` (`atlas_admin_hook`), add after a yes |
+| "atlas capture what Claude writes" / "save everything Claude writes" | `atlas admin capture --show` (`atlas_admin_capture`), add after a yes |
+| "atlas capture <folder> into <workspace>" | `atlas admin capture-folder` (`atlas_admin_capture_folder`) |
 | "atlas pair <personal> with <team>" | `atlas admin pair` (`atlas_admin_pair`) |
 | "atlas check <refs>" | `atlas admin ledger` (`atlas_admin_ledger`) |
 | "atlas clean up" / "atlas dream" / "atlas tidy up" | `atlas admin dream` (`atlas_admin_dream`); "tidy up" adds the AI steps above |

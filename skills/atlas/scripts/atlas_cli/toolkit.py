@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import stat
 
 from atlas_cli import config, files, scan
 from atlas_cli.config import AtlasError
@@ -717,6 +718,29 @@ def _swap_folder(old: str, new: str) -> bool:
     return True
 
 
+def _writable(p: Path) -> None:
+    """Clear the read-only mark (the Windows attribute, or missing write bits) so p can be removed."""
+    try:
+        os.chmod(p, stat.S_IMODE(p.stat().st_mode) | stat.S_IWRITE | (stat.S_IEXEC if p.is_dir() else 0))
+    except OSError:
+        pass
+
+
+def _remove_empty(folder: Path) -> str | None:
+    """Remove an empty folder, read-only or not. Returns why it failed, or None when it is gone."""
+    for attempt in (1, 2):
+        try:
+            folder.rmdir()
+            return None
+        except FileNotFoundError:
+            return None
+        except OSError as e:
+            if attempt == 2:
+                return e.strerror or str(e)
+            _writable(folder)
+    return None
+
+
 def _skill_description(skill_md: Path) -> str:
     try:
         meta, _ = files.split_front_matter(files.read_text(skill_md)[0])
@@ -767,7 +791,7 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
     levels = _move_levels(ws)
     if undo:
         return _undo_moves(levels)
-    moves, skipped, emptied = [], [], []
+    moves, skipped, emptied, left = [], [], [], []
     for level, d in levels:
         old = d / "Skills"
         if not old.is_dir() or old.is_symlink():
@@ -801,12 +825,19 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
             by_level.setdefault(mv["level"], [d, []])[1].append(mv["name"])
         for i, (level, (d, names)) in enumerate(by_level.items()):
             if level in emptied:
+                _writable(d / "Skills")  # on macOS and Linux a file is removed through its folder
                 for junk in (d / "Skills").iterdir():
-                    junk.unlink()
-            try:
-                (d / "Skills").rmdir()
-            except OSError:
-                pass
+                    _writable(junk)  # desktop.ini is often read-only
+                    try:
+                        junk.unlink()
+                    except OSError:
+                        pass  # the folder then stays and is reported as left below
+            old = d / "Skills"
+            if old.is_dir() and (level in emptied or not any(old.iterdir())):
+                why = "a file in it could not be removed" if any(old.iterdir()) else _remove_empty(old)
+                if why:
+                    left.append(level)
+                    skipped.append({"level": level, "name": "Skills/", "reason": why})
             for k in KINDS:
                 (toolkit_dir(d) / k).mkdir(parents=True, exist_ok=True)
             rec_path = d / ".atlas" / _MOVE_RECORD
@@ -820,10 +851,14 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
         mv.pop("_dir", None)
     lines = [f"{'Moved' if apply else 'Would move'} {m['level']}/Skills/{m['name']} to AI-Toolkit/skills/{m['name']}/generic"
              for m in moves]
-    lines += [f"Skipped {s['level']}/Skills/{s['name']}: {s['reason']}" for s in skipped]
-    lines += [f"{'Renamed' if apply else 'Would rename'} the empty {lv}/Skills/ to AI-Toolkit/" for lv in emptied]
+    lines += [f"Skipped {s['level']}/Skills/{s['name']}: {s['reason']}" for s in skipped if s["name"] != "Skills/"]
+    lines += [f"{'Renamed' if apply else 'Would rename'} the empty {lv}/Skills/ to AI-Toolkit/"
+              for lv in emptied if lv not in left]
+    lines += [f"Could not remove the empty {s['level']}/Skills/ ({s['reason']}). AI-Toolkit/ is ready; "
+              "close any app using that folder, then run this again or remove it by hand."
+              for s in skipped if s["name"] == "Skills/"]
     if (moves or emptied) and not apply:
         lines.append("Nothing moved yet. Run again with --apply.")
-    return {"ok": True, "moves": moves, "skipped": skipped, "emptied": emptied,
+    return {"ok": True, "moves": moves, "skipped": skipped, "emptied": emptied, "left": left,
             "applied": bool(apply and (moves or emptied)),
             "message": "\n".join(lines) or "No Skills/ folders left to move."}

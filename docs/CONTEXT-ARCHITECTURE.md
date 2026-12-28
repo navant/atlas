@@ -56,19 +56,19 @@ Everything is plain Markdown on your own drive. You can open it in any editor, o
 In Claude Code, install the plugin (skill and MCP server, nothing else to install):
 
 ```
-/plugin marketplace add <your-org>/atlas
+/plugin marketplace add navant/atlas
 /plugin install atlas@atlas
 ```
 
 Then say "set up my context". For any other tool, install the command and register its MCP server:
 
 ```powershell
-pipx install https://github.com/<your-org>/atlas/archive/refs/heads/main.zip
+uv tool install atlas-context
 atlas create --root <dir>
 atlas create my-workspace
 ```
 
-Needs Python 3.10 or newer. No other packages.
+Needs Python 3.10 or newer (uv brings its own). No other packages. Other install ways: the user docs, https://navant.github.io/atlas/getting-started/install/.
 
 Then work as usual. Search with `atlas search "..."` or ask your AI, and run `atlas admin dream` (by hand or on a schedule) to keep the memory in shape.
 
@@ -126,7 +126,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   +-- memory.md                [FIXED]  key facts and decisions across all work
 |   +-- AI-Toolkit\              [NAMED]  skills, rules, hooks, evals for every tool
 |   |   +-- weekly-status\SKILL.md
-|   +-- Projects\ Areas\ Resources\       from atlas.json folders
+|   +-- Projects\ Outputs\                from atlas.json folders, made when first used
 |   +-- <any files>              [FREE]
 |   +-- CLAUDE.md                         one line: "See AGENTS.md."
 |   +-- Archive\                 [FIXED]
@@ -151,7 +151,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
 |   |   |   |   +-- notes.md              newest overflow lines on the subject
 |   |   |   |   +-- notes-2025.md         older lines, by each line's year
 |   |   |   |   +-- <any files>  [FREE]
-|   |   +-- Projects\ Areas\ Resources\   from atlas.json folders
+|   |   +-- Projects\ Outputs\            from atlas.json folders, made when first used
 |   |   +-- Archive\             [FIXED]  history.md, versions\, deleted\
 |   |   +-- .atlas\              [FIXED]  ledger.md, lock
 |   |
@@ -162,7 +162,7 @@ Legend: **[FIXED]** must exist. **[NAMED]** optional, but if used it has this na
         +-- workspace.json       [FIXED]  type: team, members, dream_runner, sensitive_words
         +-- AGENTS.md            [FIXED]  rules for everyone's bots
         +-- memory.md            [FIXED]
-        +-- Projects\ Areas\ Resources\ AI-Toolkit\  ...
+        +-- Projects\ Outputs\ AI-Toolkit\  ...
         +-- Archive\history.md   [FIXED]
         +-- .atlas\              [FIXED]  ledger.md, lock
 
@@ -206,7 +206,7 @@ The local data folder is `%LOCALAPPDATA%\atlas` on Windows, `~/Library/Applicati
 
 The emotion itself is not stored. Its lesson becomes a rule, a preference, or a gotcha, so the bot does not repeat the mistake.
 
-**When capture happens:** at session end (the skill's session-end step; Atlas never writes on its own and no hook writes for you), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A rule that replaces an older one uses `atlas update`, so the previous copy is kept.
+**When capture happens:** at session end (the skill's session-end step; Atlas never writes memory lines on its own and no hook writes them for you), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A rule that replaces an older one uses `atlas update`, so the previous copy is kept.
 
 This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors cover everything else.
 
@@ -350,16 +350,16 @@ One file per machine. Indexes Self plus every workspace in `<root>\atlas.json`. 
 | Table | Columns |
 |---|---|
 | `workspaces` | name, type, path, bot, last_indexed |
-| `files` | path, workspace, title, type, aliases, modified, size, hash, archived, sensitive |
-| `lines` | file, workspace, category, text, date, src, state (`current` or `past`), sensitive, line_no, raw |
+| `files` | path, workspace, title, type, aliases, modified, size, hash, archived, sensitive, description |
+| `lines` | id, file, workspace, category, text, date, src, state (`current` or `past`), sensitive, line_no, raw, frequency, since, date_kind |
 | `tags` | tag, file, line_id (null for front matter tags) |
 | `links` | from_file, from_line, relation, target_name, target_file (null if no page), workspace |
-| `text_fts` | FTS5 over file text and current lines, excluding sensitive |
+| `text_fts` | FTS5 over the text of current lines, excluding sensitive; `rowid` is the line `id` |
 | `hits` | line_id, used_at (created for ranking by use; not filled yet) |
 
 **Freshness:** before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete `atlas.db` and it rebuilds on the next command.
 
-**Following links:** `atlas search --related <name> --depth 2` walks `links` with a recursive SQL query and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
+**Following links:** `atlas search --related <name> --depth 2` walks `links` breadth first, one SQL query per hop, and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
 
 **Search:** `atlas search` always answers from `atlas.db`, and says so (`"method": "sqlite"`). SQLite is part of Python's standard library, so the index is always available; if `atlas.db` is missing it is built on the spot. When the Obsidian app is running and the root is one of its vaults, the skill can use the Obsidian CLI for reading, appending, text search and links instead (section 13.2). Synced folders must be kept available offline so the index reads local files.
 
@@ -373,14 +373,14 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 |---|---|
 | `atlas create --root <dir>` | Creates Self, `atlas.json`, `templates\`, fixed files and `atlas.db` |
 | `atlas create <name> --type personal\|team --bot <bot> --path <dir>` | Creates a workspace with its fixed items and `atlas.json` folders, and adds it to `atlas.json` |
-| `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, Skills list |
+| `atlas fetch [--ws <name>]` | Returns what a bot loads at start: AGENTS.md (Self then workspace), me.md, memory.md, the coding workspace's repos, a map of reference files, AI Toolkit counts and a short Atlas guide |
 | `atlas search <text> [--ws] [--past] [--sensitive] [--tag <t>] [--category <c>]` | Searches using the order above |
 | `atlas search --related <name> [--depth 2] [--relation <r>]` | Lines and files linked to a thing, following links |
 | `atlas search --backlinks <name>` | Everything that links to a thing |
 | `atlas search --tags [--ws]` | Tags in use and their counts |
 | `atlas fetch <path> [--ws <name>]` | Reads one file (`[sensitive]` lines hidden unless `--sensitive`) |
 | `atlas create <path/>` | Creates a folder |
-| `atlas create <path.md> [--template project\|area\|person\|event\|topic\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person or event page with a bare name goes to its `places` folder. |
+| `atlas create <path.md> [--template project\|area\|person\|event\|topic\|memory] [--text <content>]` | Creates a new file from `templates\<type>.md` (or a plain front matter header), plus any text. Scan runs first. A person, event or topic page with a bare name goes to its `places` folder. |
 | `atlas add <path> --text <content> [--preview]` | Appends to a file that exists. Scan runs first. `--preview` writes nothing and returns the suggested links, tags and similar lines, so the AI confirms them with the user before saving. |
 | `atlas update <path> --text <content>` | Replaces a file. The old version is kept in `Archive\versions\`. |
 | `atlas delete <path>` | Moves a file to `Archive\deleted\` |
@@ -396,9 +396,13 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas create <name> --coding [--repo <folder>]...` | A coding workspace: decisions and conventions in Atlas, code read through CodeGraph. Repo paths stay in `atlas.json` |
 | `atlas admin repo [<folder>] --ws <name> [--remove]` | Links a code folder to a workspace and makes it a coding workspace. No folder: lists linked code |
 | `atlas admin hook --show [--ws <name>] [--folder <dir>]` | Opt-in session-start hook for Self, a workspace or a team. Writes nothing: returns the entry and where it goes. Without `--show` it is the hook itself |
+| `atlas admin capture --show [--ws <name>] [--folder <dir>]` | Opt-in capture hook (Claude Code `PostToolUse`, async): saves each file Claude writes into the level chosen from its path. Writes nothing: returns the entry and where it goes. `--off` says what to remove. Without either it is the hook itself (see below) |
+| `atlas admin capture-folder [<folder>] --ws <name> [--remove]` | Maps a folder to a workspace (`capture_folders` in `atlas.json`), so captures from it go there |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
 
 In code linked to a coding workspace, that workspace is the default (after `--ws` and `ATLAS_WORKSPACE`). Atlas never installs a hook: `atlas admin hook --show` returns one for the user to approve, per folder or for every session.
+
+The capture hook (`atlas admin capture`) is the write-side pair of the session-start hook. It never writes memory lines: Markdown and text files are copied to `<level>/Incoming/claude/<date>-<name>.md` (front matter `source` as a `file:///` link, `captured`, `session`, `tool`; a later write updates the same copy through `update`, so the old version is kept; `<root>/.atlas/capture-map.json` maps source to copy), and other files get one line in `<level>/Incoming/claude-writes.md`. Routing, first match: `--ws`, `capture_folders` holding the file (longest wins), `ATLAS_WORKSPACE`, a coding workspace for the file then the session folder, `capture_folders` holding the session folder, Self. Team workspaces are never captured into (paired personal workspace, else Self). It skips the memory folder, temp and scratch folders, `~/.claude`, secret files and `capture.exclude`; a copy the secret check blocks becomes a `secret-blocked` line. Every write goes through `create`, `add` or `update`, so the secret check, versions, history and the index apply. It prints nothing, never fails, and logs errors to `<root>/.atlas/capture-errors.log`.
 
 ---
 
@@ -410,13 +414,15 @@ In code linked to a coding workspace, that workspace is the default (after `--ws
 
 | # | Step | Result |
 |---|---|---|
-| 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock from another machine exists, skips that workspace. A lock older than 3 hours is treated as dead. |
+| 1 | **Lock** | Writes `.atlas\lock` (machine, time). If a fresh lock exists (from any machine, or another run on this one), skips that workspace. A lock older than 3 hours is treated as dead. |
 | 2 | **Index** | Reindexes changed files into `atlas.db` |
-| 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3) |
+| 3 | **Scan** | Secrets reported, sensitive tags added (section 6.3). This step tags every Markdown file in the level except `AI-Toolkit\`, whatever `dream_scope` says |
 | 4 | **Clean** | Merges sync conflict copies (`memory (1).md`, `*-conflict-*.md`) into the main file, then combines repeated lines across memory, subject and year files: the better source and the later date win, and the count goes up |
 | 5 | **Links and tags** | Adds missing front matter, points links at the file name when it differs from the title (for Obsidian; never at a copy in `Archive`), merges tag spellings (`#Budget`, `#budgets` to `#budget`), lists links that point across levels in the log and removes them |
-| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md`. The result also lists similar pairs, undated lines, stale lines and page suggestions (`pages`), report only |
-| 7 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
+| 6 | **Overflow** | A file over its limit (`memory.md` 150, `brief.md` 30, `me.md` 80) has its largest subject, except `#important` lines, moved to `<Subject>\notes.md`, with one pointer line per subject. A `notes.md` over the limit moves its oldest lines to `notes-<year>.md` |
+| 7 | **Empty folders** | Removes empty folders Atlas made. Undo brings them back |
+| 8 | **Review** | Lists similar pairs, undated lines, stale lines and page suggestions (`pages`: missing, orphans, stale). Report only |
+| 9 | **Log and unlock** | Writes `logs\dream-<date>.log` and removes the lock |
 
 Every step is a plain script and needs no AI.
 
@@ -425,11 +431,11 @@ Every step is a plain script and needs no AI.
 Atlas does not schedule itself. Run `atlas admin dream` whenever you like, or have something else trigger it, for example a Claude Code routine (a scheduled task), Windows Task Scheduler, or cron. Two optional examples:
 
 ```powershell
-schtasks /Create /TN "atlas-dream" /SC DAILY /ST 02:00 /TR "pythonw.exe -m atlas_cli admin dream" /F
+schtasks /Create /TN "atlas-dream" /SC DAILY /ST 02:00 /TR "\"C:\full\path\to\atlas.exe\" admin dream" /F
 ```
 
 ```
-0 2 * * * python3 -m atlas_cli admin dream
+0 2 * * * /full/path/to/atlas admin dream
 ```
 
 A team workspace can set `dream_runner` in its `workspace.json`. If it is set, only that member's machine dreams for the team. If it is empty, whichever machine gets the lock first runs it.
@@ -447,11 +453,11 @@ A team workspace can set `dream_runner` in its `workspace.json`. If it is set, o
 7. Keep synced folders available offline.
 8. Optional: open the root folder as an Obsidian vault.
 
-One file holds the settings: `<root>\atlas.json`. It lists the folders every new workspace gets, the overflow limits, the folders for person and event pages (`places`), Self's settings, and every workspace with its path, bot and settings. `folders` are created in Self and in every new workspace (by default `Projects\`, `Areas\`, `Resources\`, `Archive\`, `AI-Toolkit\`). Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
+One file holds the settings: `<root>\atlas.json`. It lists the folders your AI saves into, the overflow limits, the folders for person, event and topic pages (`places`), Self's settings, and every workspace with its path, bot and settings. `folders` (by default `Projects\` and `Outputs\`) are not created up front: a folder appears the first time something goes in it, or right away with `atlas create <name> --folders "A,B"`. Edit `atlas.json` to change folders, limits or workspace settings. Existing workspaces are never changed, and fixed files are always created.
 
 A team workspace also keeps its own `workspace.json` in the shared folder (members, `dream_runner`, `sensitive_words`), because other members need it. A folder's own `workspace.json` wins over `atlas.json`.
 
-Setup also writes one Markdown template per type to `<root>\templates\`: `memory.md`, `project.md`, `area.md`, `person.md`. `{{title}}` and `{{name}}` are filled in. Every new `memory.md` comes from `templates\memory.md`. `atlas add <path> --template project` starts a new file from that template, then appends any `--text`. Edit these files to change what a new note contains. `templates\` is not indexed or searched.
+Setup also writes one Markdown template per type to `<root>\templates\`: `memory.md`, `project.md`, `area.md`, `person.md`, `event.md`, `topic.md`. `{{title}}` and `{{name}}` are filled in. Every new `memory.md` comes from `templates\memory.md`. `atlas create <path.md> --template project` starts a new file from that template, then appends any `--text`. Edit these files to change what a new note contains.
 
 ---
 
@@ -460,15 +466,19 @@ Setup also writes one Markdown template per type to `<root>\templates\`: `memory
 ### atlas.json
 ```json
 {
-  "folders": ["Projects", "Areas", "Resources", "Archive", "AI-Toolkit"],
+  "folders": ["Projects", "Outputs"],
   "limits": { "memory.md": 150, "brief.md": 30, "me.md": 80 },
+  "places": { "person": "People", "event": "Events", "topic": "Topics" },
   "self": { "sensitive_words": [] },
   "workspaces": [
     { "name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "bot-alpha",
-      "reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"] },
+      "reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"],
+      "capture_folders": ["<client folder>"] },
     { "name": "beta", "type": "personal", "path": "workspaces/beta", "bot": "bot-beta" },
     { "name": "team-one", "type": "team", "path": "<shared dir>" }
-  ]
+  ],
+  "capture": { "copy_extensions": [".md", ".txt"], "log_extensions": "*", "max_copy_kb": 512,
+               "exclude": ["**/node_modules/**", "**/.git/**", "**/.venv/**", "**/__pycache__/**", "**/dist/**", "**/build/**"] }
 }
 ```
 
@@ -618,7 +628,7 @@ type: history
 ```
 02:00:01 lock alpha, beta, self (team-one locked by another machine, skipped)
 02:00:03 index: 6 files changed
-02:00:04 scan: 1 secret reported (alpha\Resources\notes.md:14, kind: token), 1 sensitive tag added
+02:00:04 scan: 1 secret reported (alpha\Projects\notes.md:14, kind: token), 1 sensitive tag added
 02:00:05 clean: 2 duplicates, 1 conflict copy merged
 02:00:05 links and tags: 2 links added, 1 tag merged
 02:00:05 overflow: none
@@ -629,7 +639,7 @@ type: history
 
 ## 12. Worked example: one day
 
-1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), and the Skills list.
+1. 09:20 bot-alpha starts: `atlas fetch --ws alpha` returns AGENTS.md (Self then alpha), me.md, memory.md (about 40 lines), the map and the AI Toolkit counts.
 2. You ask "when is the review meeting?" The line is 12 days old, past the 7-day limit, so the bot checks mail. `atlas admin ledger mail:M009` says it is new, so the bot reads it, finds the new date, runs `atlas update` (previous copy kept), and records the read with `--record`.
 3. 10:05 another bot in the same workspace runs its mail ingest. The ledger marks `mail:M009` as seen, so it skips that message.
 4. 11:00 you paste a token and say "remember this". `atlas add` blocks it. The bot writes "Ticket system token: in the password manager" to me.md instead.
@@ -698,7 +708,7 @@ allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(
 | Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
 | Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
+The MCP server exposes the same operations as 25 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -714,7 +724,7 @@ The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_cr
 |---|---|---|---|
 | First run: "set up my context" | `atlas admin status --json`, then `atlas create --root <dir>` | Creates Self and fixed files | Creates the db and all tables, indexes Self |
 | "New workspace alpha" | `atlas create alpha --bot bot-alpha` | Creates the 4 fixed items and the `atlas.json` folders, adds the workspace to `atlas.json` | Adds a `workspaces` row, indexes the new files |
-| Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md, Skills list, paired team | Freshness check first |
+| Session start | `atlas fetch --ws alpha --json` | Reads AGENTS.md (Self, then alpha), me.md, memory.md, map, AI Toolkit counts, paired team | Freshness check first |
 | "What do we know about pricing" | `atlas search "pricing" --ws alpha --json` | Each hit rechecked against its file | FTS5 query on `text_fts`, limited to the levels this workspace can see; sensitive lines left out unless `--sensitive` |
 | "What is related to Initiative one" | `atlas search --related "Initiative one" --depth 1 --json` | Returns the linked lines and file paths | Recursive query over `links`, joined to `lines` |
 | "Remember we chose option B" | `atlas add memory.md --text "- [decision] ... (src: <ref>, <date>)" --ws alpha` | Scan, then line added to `memory.md` | New `lines` row, plus its `tags` and `links` rows |
@@ -739,7 +749,7 @@ The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_cr
 | Usage | Not in files | `hits` (reserved, not filled yet) |
 | Secrets | Not stored in v1 | Never |
 
-### 13.4 What is built (v0.1.0)
+### 13.4 What is built (0.3.0)
 
 | Area | Status |
 |---|---|
@@ -747,10 +757,13 @@ The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_cr
 | Index: `atlas.db`, freshness, FTS5, tags, links, `--related`, `--backlinks`, `--history` | Built |
 | Safety: secret block, `[sensitive]` tags, scan, team guard with `--share` | Built |
 | Ledger: `.atlas\ledger.md`, `admin ledger` | Built |
-| Dreaming: 7 steps, `--dry-run`, `undo` | Built |
+| Dreaming: all steps (section 9), `--dry-run`, `undo`, `undo --line` | Built |
+| Memory lines: safe repeats, `similar`, `update --settle`, `add --preview` with link and tag hints | Built |
+| AI Toolkit: `atlas ai discover`, `register`, `list`, `migrate`, `install`, `admin move-skills` | Built |
+| Coding workspaces (`--coding`, `admin repo`) and the opt-in session-start hook (`admin hook`) | Built |
 | Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
 | Pairing: `admin pair`, `create --pair` | Built |
-| Skill, MCP server (23 tools), plugin manifest and marketplace entry | Built |
+| Skill, MCP server (25 tools), plugin manifest and marketplace entry | Built |
 | Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
 ### 13.5 Not built yet

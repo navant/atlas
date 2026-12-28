@@ -1,0 +1,2 @@
+# Builds the documentation site only. Atlas itself has no dependencies.
+mkdocs-material==9.6.*

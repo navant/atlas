@@ -1,0 +1,106 @@
+site_name: Atlas
+site_description: One memory for all your AI tools. Plain Markdown in a folder you own.
+site_url: https://navant.github.io/atlas/
+repo_url: https://github.com/navant/atlas
+repo_name: navant/atlas
+edit_uri: edit/main/docs/
+copyright: Apache 2.0 licensed. Atlas is free and open source.
+
+docs_dir: docs
+exclude_docs: |
+  archive/
+
+theme:
+  name: material
+  logo: images/logo.png
+  favicon: images/logo.png
+  icon:
+    repo: fontawesome/brands/github
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.tabs
+    - navigation.sections
+    - navigation.top
+    - navigation.footer
+    - navigation.indexes
+    - navigation.instant
+    - search.suggest
+    - search.highlight
+    - content.code.copy
+    - content.tabs.link
+    - content.action.edit
+    - toc.follow
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.keys
+  - pymdownx.emoji:
+      emoji_index: !!python/name:material.extensions.emoji.twemoji
+      emoji_generator: !!python/name:material.extensions.emoji.to_svg
+
+validation:
+  links:
+    not_found: warn
+    anchors: warn
+
+nav:
+  - Home: index.md
+  - Get started:
+      - Install: getting-started/install.md
+      - Connect your AI tool: getting-started/connect.md
+      - First steps: getting-started/first-steps.md
+  - Concepts:
+      - How Atlas works: concepts/how-it-works.md
+      - Spaces and who sees what: concepts/spaces.md
+  - Guides:
+      - Everyday use: guides/everyday-use.md
+      - Writing good memory: guides/memory-lines.md
+      - People, events and topics: guides/pages.md
+      - Team workspaces: guides/teams.md
+      - Coding workspaces and the hook: guides/coding.md
+      - Save what Claude writes: guides/capture.md
+      - Switch AI tools (AI Toolkit): guides/switch-tools.md
+      - Upkeep and dreaming: guides/upkeep.md
+      - Bots and connectors: guides/bots.md
+      - Obsidian: guides/obsidian.md
+  - Reference:
+      - CLI commands: reference/cli.md
+      - MCP tools: reference/mcp-tools.md
+      - Configuration: reference/configuration.md
+      - Files and line format: reference/file-format.md
+      - Errors: reference/errors.md
+  - Security and privacy: security.md
+  - Help:
+      - Troubleshooting and FAQ: troubleshooting.md
+      - Release notes: changelog.md
+      - Design spec: CONTEXT-ARCHITECTURE.md

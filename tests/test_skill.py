@@ -193,7 +193,7 @@ def test_release_workflow_checks_the_tag_and_waits_for_approval():
     text = read(REPO / ".github" / "workflows" / "release.yml")
     assert 'tags: ["v*"]' in text and "GITHUB_REF_NAME" in text and "atlas_cli.__version__" in text
     assert "environment:" in text and "name: pypi" in text and "id-token: write" in text
-    assert "--outdir pkg/" in text and "packages-dir: pkg/" in text  # never upload dist/atlas.plugin
+    assert "--outdir pkg/" in text and "packages-dir: pkg/" in text  # never upload dist/Claude/atlas.plugin
     assert "password" not in text and "PYPI_API_TOKEN" not in text
 
 
@@ -261,13 +261,13 @@ def test_dist_plugin_matches_the_source():
     """Changed the skill, code or manifest? Run: python3 scripts/build_plugin.py"""
     import zipfile
     build = _build_module()
-    dist = REPO / "dist" / "atlas.plugin"
-    assert dist.exists(), "dist/atlas.plugin is missing. Run: python3 scripts/build_plugin.py"
+    dist = REPO / "dist" / "Claude" / "atlas.plugin"
+    assert dist.exists(), "dist/Claude/atlas.plugin is missing. Run: python3 scripts/build_plugin.py"
     with zipfile.ZipFile(dist) as z:
         shipped = {n: z.read(n) for n in z.namelist()}
     expected = build.plugin_files()
     stale = sorted(set(shipped) ^ set(expected)) + sorted(n for n in expected if n in shipped and shipped[n] != expected[n])
-    assert not stale, f"dist/atlas.plugin is out of date ({', '.join(stale[:5])}). Run: python3 scripts/build_plugin.py"
+    assert not stale, f"dist/Claude/atlas.plugin is out of date ({', '.join(stale[:5])}). Run: python3 scripts/build_plugin.py"
 
 
 def test_plugin_build_skips_editable_install_metadata(tmp_path):
@@ -290,8 +290,8 @@ def test_readme_diagrams_match_their_script(tmp_path):
         lf = lambda b: b.replace(b"\r\n", b"\n")  # a Windows checkout may turn LF into CRLF
         assert committed.exists() and lf(committed.read_bytes()) == fresh.read_bytes(), (
             f"docs/images/{fresh.name} is out of date. Run: python3 scripts/build_diagrams.py")
-        shown = read(README) + read(REPO / "docs" / "GUIDE.md")
-        assert f"images/{fresh.name}" in shown, f"{fresh.name} is not shown in README.md or docs/GUIDE.md"
+        shown = read(README) + "".join(read(p) for p in (REPO / "docs").rglob("*.md") if "archive" not in p.parts)
+        assert f"images/{fresh.name}" in shown, f"{fresh.name} is not shown in README.md or the docs site"
 
 
 def test_plugin_build_is_reproducible(tmp_path):
@@ -308,3 +308,21 @@ def test_import_memory_is_a_skill_flow_without_a_new_command():
     body = section(read(SKILL), "AI Toolkit")
     assert "atlas import my memory" in body and "atlas search" in body and "-memory, <date>" in body
     assert '"atlas import my memory"' in section(read(SKILL), "Flows")
+
+
+def test_chatgpt_marketplace_matches_source():
+    import json
+    import zipfile
+
+    build = _build_module()
+    with zipfile.ZipFile(build.CHATGPT) as archive:
+        files = {name: archive.read(name) for name in archive.namelist()}
+    assert files == build.chatgpt_files(), "Run python3 scripts/build_plugin.py"
+    entry, = json.loads(files[".agents/plugins/marketplace.json"])["plugins"]
+    root = entry["source"]["path"].removeprefix("./")
+    manifest = json.loads(files[f"{root}/.codex-plugin/plugin.json"])
+    assert manifest["name"] == entry["name"] == "atlas"
+    assert manifest["version"] == json.loads(PLUGIN.read_text())["version"]
+    assert files[f"{root}/skills/atlas/SKILL.md"] == build.plugin_files()["skills/atlas/SKILL.md"]
+    config = json.loads(files[f"{root}/.mcp.json"])
+    assert config["mcpServers"]["atlas"] == {"command": "atlas", "args": ["mcp"]}

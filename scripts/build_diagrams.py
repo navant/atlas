@@ -1,4 +1,4 @@
-"""Draw the README diagrams as SVG, one light and one dark copy of each.
+"""Draw the README and docs site diagrams as SVG, one copy of each that reads in light and dark mode.
 
     python3 scripts/build_diagrams.py
 
@@ -202,7 +202,7 @@ def architecture(t: dict) -> Svg:
     # engine
     s.panel(435, 20, 330, 400, INDIGO, "Atlas, on your machine", "chip")
     s.card(455, 80, 290, 88, BLUE, "Skill", ["when to save, what to search"], "book")
-    s.card(455, 200, 290, 110, BLUE, "MCP server + atlas CLI", ["21 tools, one code path", "plain Markdown in, JSON out"], "terminal")
+    s.card(455, 200, 290, 110, BLUE, "MCP server + atlas CLI", ["23 tools, one code path", "plain Markdown in, JSON out"], "terminal")
     s.chip(455, 334, 140, BLUE, "secret check", "lock")
     s.chip(605, 334, 140, BLUE, "team guard", "shield")
     s.chip(455, 372, 290, BLUE, "every old version kept", "history")
@@ -262,7 +262,7 @@ def layers(t: dict) -> Svg:
            ["knows when to remember, search, save and port · the same guide reaches every MCP tool"], "book")
     s.arrow("M600 498 L600 512", BLUE, 2)
     s.card(40, 514, 1120, 64, BLUE, "atlas CLI and MCP server",
-           ["one program, 21 tools: your AI calls them, or you type them in a terminal"], "terminal")
+           ["one program, 23 tools: your AI calls them, or you type them in a terminal"], "terminal")
     tools = [("fetch", "book"), ("search", "search"), ("add", "pen"), ("update", "pen"), ("create", "folder"),
              ("ai toolkit", "tool"), ("port", "play"), ("dream", "moon"), ("undo", "history"), ("scan", "lock")]
     for i, (label, icon) in enumerate(tools):
