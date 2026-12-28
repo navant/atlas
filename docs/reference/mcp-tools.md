@@ -1,6 +1,6 @@
 # MCP tools
 
-Atlas runs as an MCP server with 23 tools, one for each CLI command, so any MCP client can read and write your memory.
+Atlas runs as an MCP server with 25 tools, one for each CLI command, so any MCP client can read and write your memory.
 
 ## How the tools are made
 
@@ -73,6 +73,8 @@ See [Errors](errors.md) for every code.
 | `atlas_admin_pair` | `atlas admin pair` | Pair a personal workspace with a team one | `personal` |
 | `atlas_admin_repo` | `atlas admin repo` | Link a code folder to a workspace, list or unlink | none (`ws` in practice) |
 | `atlas_admin_hook` | `atlas admin hook` | Show the opt-in session-start hook entry, or run the hook | none |
+| `atlas_admin_capture` | `atlas admin capture` | Show the opt-in capture hook entry (or what to remove with `off`) | none |
+| `atlas_admin_capture_folder` | `atlas admin capture-folder` | Map a folder to a workspace for capture, list or remove | none (`ws` in practice) |
 | `atlas_admin_move_skills` | `atlas admin move-skills` | Move old `Skills/` folders into the AI Toolkit | none |
 | `atlas_admin_init` | `atlas admin init` | Read what other AI tools know, to draft new files (writes nothing) | none |
 | `atlas_admin_dream` | `atlas admin dream` | Run upkeep (dreaming) | none |

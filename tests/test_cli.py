@@ -395,3 +395,33 @@ def test_first_setup_straight_into_a_team_needs_no_personal_workspace(tmp_path):
     assert r["workspace"]["status"] == "created" and r["self"] is False
     assert (tmp_path / "shared" / "workspace.json").exists()
     assert "pair" not in r["next"]
+
+
+def test_admin_capture_reads_stdin_prints_nothing_and_never_fails(root, tmp_path, monkeypatch, capsys):
+    from atlas_cli import memory
+    monkeypatch.setattr(memory, "_temp_folders", lambda: [str(tmp_path / "systemp")])
+    memory.setup(root)
+    f = tmp_path / "work" / "notes.md"
+    f.parent.mkdir()
+    f.write_text("# Notes\n\nhello\n", encoding="utf-8")
+    ev = {"session_id": "s1", "cwd": str(f.parent), "tool_name": "Write", "tool_input": {"file_path": str(f)},
+          "tool_response": {"filePath": str(f)}}
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(ev)))
+    assert cli.main(["admin", "capture"]) == 0
+    assert capsys.readouterr().out == ""
+    assert (root / "self" / "Incoming" / "claude" / "2026-12-22-notes.md").is_file()
+    monkeypatch.setenv("ATLAS_CAPTURE_DEBUG", "1")
+    monkeypatch.setattr("sys.stdin", io.StringIO(json.dumps(ev)))
+    assert cli.main(["admin", "capture"]) == 0
+    assert "unchanged" in json.loads(capsys.readouterr().out)["systemMessage"]
+    monkeypatch.delenv("ATLAS_CAPTURE_DEBUG")
+    for bad in ("not json", "[]", ""):
+        monkeypatch.setattr("sys.stdin", io.StringIO(bad))
+        assert cli.main(["admin", "capture"]) == 0
+        assert capsys.readouterr().out == ""
+
+
+def test_admin_capture_never_fails_before_setup(monkeypatch, capsys):
+    monkeypatch.setattr("sys.stdin", io.StringIO("{}"))
+    assert cli.main(["admin", "capture"]) == 0
+    assert capsys.readouterr().out == ""

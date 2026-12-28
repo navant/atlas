@@ -1959,3 +1959,209 @@ def test_settle_with_an_empty_old_line_says_so(alpha):
     with pytest.raises(memory.AtlasError) as e:
         memory.settle("memory.md", "  ", "- [fact] New. [[Topic]]", how="replaced", ws="alpha")
     assert e.value.code == "no_line" and "old line" in str(e.value.message)
+
+
+# ---------------------------------------------------------------- capture hook (save what Claude writes)
+
+@pytest.fixture
+def cap(root, fake_home, tmp_path, monkeypatch):
+    """Self, personal workspaces alpha and beta, a team paired with alpha, and a client folder for alpha.
+
+    tmp_path sits in the system temp folder, so the capture's temp list points somewhere else."""
+    monkeypatch.setattr(memory, "_temp_folders", lambda: [str(tmp_path / "systemp")])
+    memory.setup(root, ["alpha", "beta"])
+    memory.create("crew", type="team", path=tmp_path / "shared" / "crew", pair_with="alpha")
+    client = tmp_path / "clients" / "rock"
+    client.mkdir(parents=True)
+    memory.capture_folder(str(client), ws="alpha")
+    return {"root": root, "client": client, "tmp": tmp_path,
+            "alpha": root / "workspaces" / "alpha", "beta": root / "workspaces" / "beta", "self": root / "self"}
+
+
+def _write(path: Path, text: str = "# Findings\n\nThe plant runs two shifts.\n") -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def _ev(path: Path, tool: str = "Write", cwd: Path | None = None, session: str = "sess-1234abcd", **extra) -> dict:
+    key = "notebook_path" if tool == "NotebookEdit" else "file_path"
+    return {"session_id": session, "cwd": str(cwd or path.parent), "hook_event_name": "PostToolUse",
+            "tool_name": tool, "tool_input": {key: str(path)},
+            "tool_response": {"filePath": str(path), "type": "create"}, **extra}
+
+
+def test_capture_routes_by_capture_folder_longest_prefix_ws_env_coding_and_self(cap, tmp_path, monkeypatch, repo):
+    root, client = cap["root"], cap["client"]
+    t = lambda p, cwd=None, ws=None: memory.capture_target(root, Path(p).resolve(), cwd, ws).name
+    assert t(client / "a.md") == "alpha"
+    deep = client / "beta-part"
+    deep.mkdir()
+    memory.capture_folder(str(deep), ws="beta")
+    assert t(deep / "a.md") == "beta" and t(client / "a.md") == "alpha"
+    assert t(client / "a.md", ws="beta") == "beta"
+    other = tmp_path / "loose" / "a.md"
+    assert t(other) == "self"
+    monkeypatch.setenv("ATLAS_WORKSPACE", "beta")
+    assert t(other) == "beta" and t(client / "a.md") == "alpha"
+    monkeypatch.delenv("ATLAS_WORKSPACE")
+    memory.create("web", repos=[str(repo)])
+    assert t(repo / "src" / "x.md") == "web"
+    assert t(other, cwd=str(repo)) == "web"
+    assert t(other, cwd=str(client)) == "alpha"
+    with pytest.raises(AtlasError):
+        t(other, ws="nope")
+
+
+def test_capture_team_match_goes_to_paired_personal_else_self(cap, tmp_path):
+    root = cap["root"]
+    shared = tmp_path / "team-folder"
+    shared.mkdir()
+    memory.capture_folder(str(shared), ws="crew")
+    assert memory.capture_target(root, (shared / "a.md").resolve(), None).name == "alpha"
+    assert memory.capture_target(root, (shared / "a.md").resolve(), None, "crew").name == "alpha"
+    memory.pair("alpha", clear=True)
+    assert memory.capture_target(root, (shared / "a.md").resolve(), None).name == "self"
+
+
+def test_capture_with_no_self_skips_and_logs_once(root, fake_home, tmp_path, monkeypatch):
+    monkeypatch.setattr(memory, "_temp_folders", lambda: [str(tmp_path / "systemp")])
+    memory.setup(root, ["alpha"], make_self=False)
+    f = _write(tmp_path / "loose" / "a.md")
+    assert memory.capture(_ev(f))["status"] == "skipped"
+    assert memory.capture(_ev(f))["why"] == "no level"
+    log = (root / ".atlas" / "capture-errors.log").read_text(encoding="utf-8")
+    assert log.count("no_self:") == 1
+
+
+def test_capture_skips_atlas_root_temp_claude_secrets_and_excludes(cap, fake_home, tmp_path, monkeypatch):
+    root, client = cap["root"], cap["client"]
+    skip = lambda p, **kw: memory.capture(_ev(_write(p), **kw))
+    assert skip(root / "self" / "x.md")["why"] == "inside the Atlas memory folder"
+    assert skip(tmp_path / "systemp" / "x.md")["why"] == "temp folder"
+    assert skip(tmp_path / "pad" / "x.md", scratchpad_dir=str(tmp_path / "pad"))["why"] == "temp folder"
+    assert skip(fake_home / ".claude" / "plans" / "x.md")["why"] == "Claude's own folder"
+    for name in (".env", ".env.local", "server.pem", "api.key", "id_rsa", "cert.pfx", "credentials-prod.json", ".npmrc"):
+        assert skip(client / name)["why"] == "secret file", name
+    assert skip(client / "node_modules" / "pkg" / "README.md")["why"] == "excluded"
+    assert skip(client / ".git" / "COMMIT.md")["why"] == "excluded"
+    assert not (cap["alpha"] / "Incoming").exists()
+
+
+def test_capture_copies_markdown_then_updates_the_same_copy(cap):
+    alpha, client = cap["alpha"], cap["client"]
+    f = _write(client / "Findings.md", "---\ntitle: Plant findings\ntags: [ops]\n---\n# Findings\n\nTwo shifts.\n")
+    r = memory.capture(_ev(f))
+    assert r["status"] == "copied" and r["target"] == "alpha"
+    copy = alpha / "Incoming" / "claude" / "2026-12-22-findings.md"
+    meta, body = files.split_front_matter(copy.read_text(encoding="utf-8"))
+    assert meta["source"] == f.resolve().as_uri() and meta["tool"] == "Write" and meta["session"] == "sess-1234abcd"
+    assert meta["title"] == "Plant findings" and meta["tags"] == ["ops"] and meta["type"] == "capture" and meta["captured"]
+    assert "Two shifts." in body
+    assert memory.capture(_ev(f, tool="Edit"))["status"] == "unchanged"
+    _write(f, "# Findings\n\nThree shifts now.\n")
+    r = memory.capture(_ev(f, tool="Edit"))
+    assert r["status"] == "updated" and r["path"] == "Incoming/claude/2026-12-22-findings.md"
+    assert "Three shifts now." in copy.read_text(encoding="utf-8")
+    assert list((alpha / "Archive" / "versions").glob("Incoming__claude__2026-12-22-findings-*.md"))
+    assert len(list((alpha / "Incoming" / "claude").iterdir())) == 1
+    other = _write(client / "sub" / "findings.txt", "plain notes\n")
+    assert memory.capture(_ev(other))["path"] == "Incoming/claude/2026-12-22-findings-2.md"
+    assert memory.search("shifts", ws="alpha")["hits"]
+
+
+def test_capture_logs_other_files_once_per_session(cap):
+    alpha, client = cap["alpha"], cap["client"]
+    deck = _write(client / "deck.pptx", "binary-ish")
+    r = memory.capture(_ev(deck))
+    assert r["status"] == "logged"
+    log = alpha / "Incoming" / "claude-writes.md"
+    text = log.read_text(encoding="utf-8")
+    assert text.startswith("---\n") and f"| Write | {deck.resolve().as_uri()} | session sess-123" in text
+    assert memory.capture(_ev(deck, tool="Edit"))["status"] == "seen"
+    assert memory.capture(_ev(deck, session="other-session"))["status"] == "logged"
+    assert log.read_text(encoding="utf-8").count("deck.pptx") == 2
+    nb = _write(client / "model.ipynb", "{}")
+    assert memory.capture(_ev(nb, tool="NotebookEdit"))["status"] == "logged"
+
+
+def test_capture_big_or_secret_text_becomes_a_line_not_a_copy(cap, monkeypatch):
+    alpha, client, root = cap["alpha"], cap["client"], cap["root"]
+    data = config.read_atlas(root)
+    data["capture"] = {"max_copy_kb": 1}
+    config.write_atlas(root, data)
+    big = _write(client / "big.md", "x" * 2048)
+    assert memory.capture(_ev(big))["note"] == "too big to copy"
+    leak = _write(client / "keys.md", "# Keys\n\naws AKIA" + "ABCDEFGHIJKLMNOP" + " here\n")
+    assert memory.capture(_ev(leak))["note"] == "secret-blocked"
+    assert not (alpha / "Incoming" / "claude").exists() or not list((alpha / "Incoming" / "claude").iterdir())
+    text = (alpha / "Incoming" / "claude-writes.md").read_text(encoding="utf-8")
+    assert "too big to copy" in text and "secret-blocked" in text and "AKIA" not in text
+    data["capture"] = {"log_extensions": [".pptx"]}
+    config.write_atlas(root, data)
+    assert memory.capture(_ev(_write(client / "data.csv", "a,b")))["why"] == "extension not logged"
+
+
+def test_capture_never_raises_and_logs_errors(cap, monkeypatch):
+    client, root = cap["client"], cap["root"]
+    assert memory.capture("not a dict")["status"] == "skipped"
+    assert memory.capture({})["why"] == "no file"
+    assert memory.capture(_ev(client / "missing.md"))["why"] == "file missing"
+    failed = dict(_ev(_write(client / "a.md")), tool_response="Error: could not write")
+    assert memory.capture(failed)["why"] == "tool failed"
+
+    def boom(*a, **k):
+        raise RuntimeError("disk full")
+    monkeypatch.setattr(memory, "_capture_copy", boom)
+    r = memory.capture(_ev(client / "a.md"))
+    assert r["status"] == "error"
+    assert "RuntimeError: disk full" in (root / ".atlas" / "capture-errors.log").read_text(encoding="utf-8")
+
+
+def test_capture_setup_writes_nothing_and_picks_where(cap, fake_home, repo, tmp_path, monkeypatch):
+    memory.create("web", repos=[str(repo)])
+    before = sorted(p for p in tmp_path.rglob("*") if p.is_file() and "atlas_home" not in p.parts)
+    r = memory.capture_setup()
+    entry = r["hook"]["hooks"]["PostToolUse"][0]
+    assert r["scope"] == "user" and r["where"] == [(fake_home / ".claude/settings.json").as_posix()]
+    assert entry["matcher"] == "Write|Edit|MultiEdit|NotebookEdit" and entry["hooks"][0]["async"] is True
+    assert entry["hooks"][0]["command"].endswith("admin capture")
+    r = memory.capture_setup("beta", folder=str(cap["client"]))
+    assert r["scope"] == "folder" and r["hook"]["hooks"]["PostToolUse"][0]["hooks"][0]["command"].endswith("--ws beta")
+    assert memory.capture_setup("web")["where"] == [(repo.resolve() / ".claude/settings.local.json").as_posix()]
+    off = memory.capture_setup(off=True)
+    assert off["status"] == "off" and "admin capture" in off["message"]
+    monkeypatch.setattr(memory.shutil, "which", lambda name: None)
+    r = memory.capture_setup()
+    assert r["stable"] is False and "not on PATH" in r["warning"]
+    after = sorted(p for p in tmp_path.rglob("*") if p.is_file() and "atlas_home" not in p.parts)
+    assert after == before
+    with pytest.raises(AtlasError):
+        memory.capture_setup(folder=str(tmp_path / "nope"))
+
+
+def test_capture_folder_add_list_remove_and_bad_paths(cap, tmp_path):
+    root, client = cap["root"], cap["client"]
+    entry = lambda: next(w for w in config.read_atlas(root)["workspaces"] if w["name"] == "alpha")
+    assert entry()["capture_folders"] == [client.resolve().as_posix()]
+    assert memory.capture_folder(ws="alpha")["capture_folders"] == [client.resolve().as_posix()]
+    memory.capture_folder(str(client), ws="alpha")
+    assert len(entry()["capture_folders"]) == 1
+    for bad in (tmp_path / "nope", root / "self", root.parent):
+        with pytest.raises(AtlasError) as e:
+            memory.capture_folder(str(bad), ws="alpha")
+        assert e.value.code == "bad_path"
+    with pytest.raises(AtlasError):
+        memory.capture_folder(str(client), ws="nope")
+    memory.capture_folder(str(client), ws="alpha", remove=True)
+    assert "capture_folders" not in entry()
+    with pytest.raises(AtlasError):
+        memory.capture_folder(str(client), ws="alpha", remove=True)
+
+
+def test_capture_a_random_looking_path_is_not_taken_for_a_secret(cap, tmp_path):
+    client = cap["client"] / "s" / "924136761964" / "x9Qz7Lk2Pw8Rt5Vb3Nm6"
+    client.mkdir(parents=True)
+    r = memory.capture(_ev(_write(client / "notes.md")))
+    assert r["status"] == "copied", r
+    assert memory.capture(_ev(_write(client / "deck.pptx", "x")))["status"] == "logged"

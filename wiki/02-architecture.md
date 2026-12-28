@@ -11,7 +11,7 @@ Atlas is one Python package, `atlas_cli`, in `skills/atlas/scripts/atlas_cli/`. 
 | `config.py` (231) | local data dir, `config.json`, `atlas.json`, workspace lookup, `AtlasError` | `local_dir` 25-35, `read_atlas` 96-105, `resolve_target` 215-231 |
 | `files.py` (405) | Markdown primitives: atomic IO, front matter, line parsing, merging, history rows | `write_text` 37-43, `parse_line` 150-173, `merge_lines` 253-282, `with_next` 401-405 |
 | `index.py` (301) | `atlas.db` schema, incremental reindex, query, recheck | `SCHEMA` 16-36, `reindex` 185-214, `query` 241-291 |
-| `memory.py` (1919) | every memory operation: setup, workspaces, load, search, file writes, line checks, settle, graph, ledger, init, pair, coding, hook | `load` 605-663, `add` 1486-1522, `update` 1525-1554 |
+| `memory.py` (2273) | every memory operation: setup, workspaces, load, search, file writes, line checks, settle, graph, ledger, init, pair, coding, hook, capture | `load` 605-663, `add` 1486-1522, `update` 1525-1554 |
 | `scan.py` (384) | secret detection, sensitive words, team rules, whole-tree scan | `find_secrets` 114-156, `check_write` 236-247, `scan_tree` 304-384 |
 | `dream.py` (999) | upkeep run and undo | `dream` 758-850, `undo` 934-999 |
 | `toolkit.py` (829) | AI Toolkit: share skills, rules, hooks, MCP servers, evals between tools | `register` 495-607, `install` 663-690 |

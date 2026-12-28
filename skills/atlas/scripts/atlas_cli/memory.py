@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from pathlib import Path
 import datetime
+import fnmatch
 import hashlib
 import json
 import os
@@ -719,32 +720,15 @@ def hook_setup(ws: str | None = None, folder: str | None = None) -> dict:
     target = config.need_self(root, config.resolve_target(root, ws or "self"))
     entry = hook_entry(target.name)
     cmd = entry["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    if folder:
-        d = Path(folder).expanduser().resolve()
-        if not d.is_dir():
-            raise AtlasError("bad_path", f"'{folder}' is not a folder on this computer.")
-        where, scope = [(d / ".claude" / "settings.local.json").as_posix()], "folder"
-    else:
-        ws_obj = _workspace(root, target.name) if target.type != "self" else None
-        repos = list(ws_obj.settings.get("repos") or []) if ws_obj and config.is_coding(ws_obj) else []
-        if repos:
-            where, scope = [(Path(x) / ".claude" / "settings.local.json").as_posix() for x in repos], "repos"
-        else:
-            where, scope = [(Path.home() / ".claude" / "settings.json").as_posix()], "user"
+    where, scope = _hook_where(root, target, folder)
     note = (" This loads it in every session on this computer." if scope == "user"
             else " Only sessions opened in that folder load it.")
     msg = (f"Runs: {cmd}\nOpt-in hook for {target.name} ({target.type}), written nowhere yet.{note} "
            f"Show it to the user and, only after a yes, merge it into {', '.join(where)} next to the hooks "
            "already there. Never replace the file. To turn it off later, remove that entry.")
     r = {"ok": True, "status": "shown", "name": target.name, "type": target.type, "scope": scope,
-         "hook": entry, "where": where, "message": msg, "stable": bool(shutil.which("atlas"))}
-    if not r["stable"]:
-        r["warning"] = ("The atlas command is not on PATH, so this hook would run Atlas from where this copy "
-                        "lives (for the Claude Code plugin, its cache folder). That path can change when the "
-                        "plugin is updated or reinstalled, and the hook would then fail at every session start. "
-                        "Install the atlas command first (README, step 1), then show the hook again.")
-        r["message"] = r["warning"] + "\n" + msg
-    return r
+         "hook": entry, "where": where, "message": msg}
+    return _path_warning(r, "at every session start")
 
 
 def link_repo(path: str | None = None, *, ws: str | None = None, remove: bool = False) -> dict:
@@ -806,6 +790,366 @@ def hook_context(cwd: str | None, ws: str | None = None) -> str:
         return load(ws)["message"]
     except Exception:  # a hook must never break a session
         return ""
+
+
+# ---------------------------------------------------------------- capture hook (save what Claude writes)
+
+CAPTURE_DEFAULTS = {
+    "copy_extensions": [".md", ".txt"],
+    "log_extensions": "*",
+    "max_copy_kb": 512,
+    "exclude": ["**/node_modules/**", "**/.git/**", "**/.venv/**", "**/__pycache__/**", "**/dist/**", "**/build/**"],
+}
+CAPTURE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
+CAPTURE_SECRET_NAMES = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*.pfx", "credentials*.json", ".npmrc", ".pypirc")
+CAPTURE_LOG = "Incoming/claude-writes.md"
+CAPTURE_DIR = "Incoming/claude"
+_CAPTURE_LOG_MAX = 256 * 1024
+_CAPTURE_DUP_LINES = 200
+
+
+def capture_entry(ws: str | None = None) -> dict:
+    """The Claude Code PostToolUse hook that saves what Claude writes. Runs in the background (async)."""
+    cmd = f"{_atlas_command()} admin capture" + (f" --ws {ws}" if ws else "")
+    return {"hooks": {"PostToolUse": [{"matcher": "|".join(CAPTURE_TOOLS), "hooks": [
+        {"type": "command", "command": cmd, "async": True, "timeout": 30}]}]}}
+
+
+def _hook_where(root: Path, target: config.Target | None, folder: str | None) -> tuple[list[str], str]:
+    """Where an opt-in hook goes: a folder's settings.local.json, a coding workspace's repos, else the user's."""
+    if folder:
+        d = Path(folder).expanduser().resolve()
+        if not d.is_dir():
+            raise AtlasError("bad_path", f"'{folder}' is not a folder on this computer.")
+        return [(d / ".claude" / "settings.local.json").as_posix()], "folder"
+    ws_obj = _workspace(root, target.name) if target and target.type != "self" else None
+    repos = list(ws_obj.settings.get("repos") or []) if ws_obj and config.is_coding(ws_obj) else []
+    if repos:
+        return [(Path(x) / ".claude" / "settings.local.json").as_posix() for x in repos], "repos"
+    return [(Path.home() / ".claude" / "settings.json").as_posix()], "user"
+
+
+def _path_warning(r: dict, what: str) -> dict:
+    r["stable"] = bool(shutil.which("atlas"))
+    if not r["stable"]:
+        r["warning"] = ("The atlas command is not on PATH, so this hook would run Atlas from where this copy "
+                        "lives (for the Claude Code plugin, its cache folder). That path can change when the "
+                        f"plugin is updated or reinstalled, and the hook would then fail {what}. "
+                        "Install the atlas command first (README, step 1), then show the hook again.")
+        r["message"] = r["warning"] + "\n" + r["message"]
+    return r
+
+
+def capture_setup(ws: str | None = None, folder: str | None = None, off: bool = False) -> dict:
+    """The opt-in capture hook: entry, where it goes, and how to turn it off. Writes nothing."""
+    root = config.get_root()
+    target = config.resolve_target(root, ws) if ws else None
+    entry = capture_entry(target.name if target else None)
+    cmd = entry["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
+    where, scope = _hook_where(root, target, folder)
+    if off:
+        return {"ok": True, "status": "off", "scope": scope, "where": where, "hook": entry,
+                "message": f"To stop capture, remove the PostToolUse entry that runs '{cmd}' from "
+                           f"{', '.join(where)}. Atlas edits nothing. Captures already saved stay in Incoming/."}
+    if target:
+        dest = f"everything Claude writes goes to {target.name}"
+        if target.type == "team":
+            dest += " (a team: captures go to its paired personal workspace, else Self)"
+    else:
+        dest = ("each file goes to the workspace whose capture folders hold it, else a coding workspace's code, "
+                "else Self")
+    note = (" This captures in every session on this computer." if scope == "user"
+            else " Only sessions opened in that folder capture.")
+    msg = (f"Runs: {cmd} (after each Write, Edit, MultiEdit or NotebookEdit, in the background)\n"
+           f"Opt-in capture hook, written nowhere yet: {dest}. Markdown and text files are copied to "
+           f"Incoming/claude/, other files get one line in {CAPTURE_LOG}.{note} Show it to the user and, "
+           f"only after a yes, merge it into {', '.join(where)} next to the hooks already there. Never replace "
+           "the file. To turn it off later, remove that entry (atlas admin capture --off says which).")
+    r = {"ok": True, "status": "shown", "name": target.name if target else None, "scope": scope,
+         "hook": entry, "where": where, "message": msg}
+    return _path_warning(r, "after every write")
+
+
+def capture_folder(path: str | None = None, *, ws: str | None = None, remove: bool = False) -> dict:
+    """Map a folder to a workspace, so files Claude writes there are captured into it. No path: list."""
+    root = config.get_root()
+    if not ws:
+        raise AtlasError("bad_arguments", "Name the workspace: --ws <name>.")
+    items = config.load_workspaces(root)
+    ws_obj = next((w for w in items if w.name == ws), None)
+    if not ws_obj:
+        known = ", ".join(w.name for w in items) or "none"
+        raise AtlasError("workspace_not_found", f"Unknown workspace '{ws}'. Known: {known}")
+    folders = list(ws_obj.settings.get("capture_folders") or [])
+    if not path:
+        return {"ok": True, "status": "listed", "name": ws, "capture_folders": folders,
+                "message": f"Capture folders for {ws}: {', '.join(folders) or 'none'}."}
+    p = Path(path).expanduser().resolve()
+    if remove:
+        key = os.path.normcase(str(p))
+        kept = [f for f in folders if os.path.normcase(str(Path(f).resolve())) != key]
+        if len(kept) == len(folders):
+            raise AtlasError("not_linked", f"'{path}' is not a capture folder of {ws}.")
+        ws_obj.settings["capture_folders"] = kept
+        if not kept:
+            ws_obj.settings.pop("capture_folders")
+        config.save_workspaces(root, items)
+        return {"ok": True, "status": "removed", "name": ws, "capture_folders": kept,
+                "message": f"Files Claude writes in {p.as_posix()} no longer go to {ws}."}
+    if not p.is_dir():
+        raise AtlasError("bad_path", f"'{path}' is not a folder on this computer.")
+    if _inside(p, _real(root)) or _inside(_real(root), p):
+        raise AtlasError("bad_path", "A capture folder cannot hold or sit inside the Atlas memory folder.")
+    if p.as_posix() not in folders:
+        folders.append(p.as_posix())
+    ws_obj.settings["capture_folders"] = folders
+    config.save_workspaces(root, items)
+    r = {"ok": True, "status": "added", "name": ws, "capture_folders": folders,
+         "message": f"Files Claude writes in {p.as_posix()} will be captured into {ws}."}
+    return files.with_next(r, "turn capture on (opt in): atlas admin capture --show.")
+
+
+def _norm(p: Path | str) -> str:
+    return os.path.normcase(os.path.normpath(str(p)))
+
+
+def _inside(p: Path | str, folder: Path | str) -> bool:
+    a, b = _norm(p), _norm(folder)
+    return a == b or a.startswith(b.rstrip(os.sep) + os.sep)
+
+
+def _capture_settings(root: Path) -> dict:
+    out = {k: (list(v) if isinstance(v, list) else v) for k, v in CAPTURE_DEFAULTS.items()}
+    got = config.read_atlas(root).get("capture")
+    if isinstance(got, dict):
+        out.update({k: v for k, v in got.items() if k in out})
+    return out
+
+
+def _folder_match(root: Path, path: Path) -> config.Workspace | None:
+    """The workspace whose capture_folders hold this path (the longest folder wins)."""
+    best, size = None, -1
+    for w in config.load_workspaces(root):
+        for f in w.settings.get("capture_folders") or []:
+            try:
+                d = Path(f).expanduser().resolve()
+            except OSError:
+                continue
+            if _inside(path, d) and len(_norm(d)) > size:
+                best, size = w, len(_norm(d))
+    return best
+
+
+def _capture_space(root: Path, name: str, type_: str, dir_: Path) -> config.Target | None:
+    """A team workspace is never captured into: its paired personal workspace, else Self, else nothing."""
+    if type_ != "team":
+        return config.Target(name, type_, dir_)
+    home = _paired_personal(root, name)
+    if home:
+        w = _workspace(root, home)
+        return config.Target(w.name, w.type, w.path)
+    return config.Target("self", "self", config.self_dir(root)) if config.has_self(root) else None
+
+
+def capture_target(root: Path, path: Path, cwd: str | None, ws: str | None = None) -> config.Target | None:
+    """Which level a written file is captured into. First match wins (spec: --ws, capture folders for the
+    file, ATLAS_WORKSPACE, coding workspace for the file then cwd, capture folders for cwd, Self)."""
+    pick = None
+    name = ws or None
+    if not name:
+        pick = _folder_match(root, path)
+    if not name and not pick:
+        name = os.environ.get("ATLAS_WORKSPACE") or None
+    if not name and not pick:
+        pick = config.coding_workspace_for(root, path) or config.coding_workspace_for(root, cwd)
+    if not name and not pick and cwd:
+        pick = _folder_match(root, Path(cwd))
+    if pick:
+        return _capture_space(root, pick.name, pick.type, pick.path)
+    if name and name != "self":
+        w = _workspace(root, name)
+        if not w:
+            raise AtlasError("workspace_not_found", f"Unknown workspace '{name}'.")
+        return _capture_space(root, w.name, w.type, w.path)
+    return config.Target("self", "self", config.self_dir(root)) if config.has_self(root) else None
+
+
+def _temp_folders() -> list[str]:
+    """System temp folders on this computer (files written there are scratch, never captured)."""
+    import tempfile
+    found = {os.environ.get(k) for k in ("TMP", "TEMP", "TMPDIR")} | {tempfile.gettempdir()}
+    return [t for t in found if t]
+
+
+def _real(p: Path | str) -> Path:
+    try:
+        return Path(p).expanduser().resolve()
+    except OSError:
+        return Path(p)
+
+
+def _capture_skip(root: Path, path: Path, event: dict, settings: dict) -> str | None:
+    """Why a written file is not captured, or None."""
+    if _inside(path, _real(root)):
+        return "inside the Atlas memory folder"
+    temps = _temp_folders() + ([event["scratchpad_dir"]] if event.get("scratchpad_dir") else [])
+    if any(_inside(path, _real(t)) for t in temps):
+        return "temp folder"
+    if _inside(path, _real(Path.home() / ".claude")):
+        return "Claude's own folder"
+    name = path.name.lower()
+    if any(fnmatch.fnmatch(name, pat) for pat in CAPTURE_SECRET_NAMES):
+        return "secret file"
+    posix = path.as_posix()
+    if any(fnmatch.fnmatch(posix, pat) or fnmatch.fnmatch(posix + "/", pat) for pat in settings.get("exclude") or []):
+        return "excluded"
+    return None
+
+
+def _capture_log(root: Path, kind: str, message: str) -> None:
+    """Append to <root>/.atlas/capture-errors.log (rotated at 256 KB). Never raises."""
+    try:
+        log = root / ".atlas" / "capture-errors.log"
+        log.parent.mkdir(parents=True, exist_ok=True)
+        if log.exists() and log.stat().st_size > _CAPTURE_LOG_MAX:
+            log.replace(log.with_suffix(".log.1"))
+        stamp = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+        with log.open("a", encoding="utf-8") as f:
+            f.write(f"{stamp} {kind}: {message}\n")
+    except Exception:
+        pass
+
+
+def _capture_map_path(root: Path) -> Path:
+    return root / ".atlas" / "capture-map.json"
+
+
+def _capture_map(root: Path) -> dict:
+    try:
+        data = json.loads(_capture_map_path(root).read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _slug(name: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "file"
+
+
+def _capture_copy(root: Path, target: config.Target, path: Path, text: str, event: dict, tool: str) -> dict:
+    """Copy a text file into <level>/Incoming/claude/, or update the copy made from it before.
+
+    The source is stored as a file:// link: the secret check skips links, so a long path never reads as a key."""
+    src = path.as_uri()
+    meta, body = files.split_front_matter(text.replace("\r\n", "\n"))
+    now = datetime.datetime.now().strftime("%Y-%m-%dT%H:%M:%S")
+    head = {"title": meta.get("title") or path.name, "type": "capture",
+            "tags": meta.get("tags") if isinstance(meta.get("tags"), list) and meta.get("tags") else ["capture"],
+            "aliases": meta.get("aliases") if isinstance(meta.get("aliases"), list) else []}
+    head.update({k: v for k, v in meta.items() if k not in head})
+    head.update({"source": src, "captured": now, "session": event.get("session_id") or "unknown", "tool": tool})
+    doc = files.join_front_matter(head, body.lstrip("\n") or "\n")
+    cmap = _capture_map(root)
+    spaces = cmap.setdefault(target.name, {})
+    rel = spaces.get(_norm(path))
+    if rel and (target.dir / rel).is_file():
+        old_meta, old_body = files.split_front_matter(files.read_text(target.dir / rel)[0])
+        if old_body.strip() == body.strip() and old_meta.get("source") == src:
+            return {"status": "unchanged", "path": rel}
+        update(rel, doc, ws=target.name)
+        return {"status": "updated", "path": rel}
+    dest = _unique(target.dir.resolve() / CAPTURE_DIR / f"{files.today()}-{_slug(path.stem)}.md")
+    rel = dest.relative_to(target.dir.resolve()).as_posix()
+    create_file(rel, doc, ws=target.name, whole=True)
+    spaces[_norm(path)] = rel
+    p = _capture_map_path(root)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps(cmap, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    return {"status": "copied", "path": rel}
+
+
+def _capture_line(target: config.Target, path: Path, event: dict, tool: str, note: str | None = None) -> dict:
+    """One line in <level>/Incoming/claude-writes.md, once per file per session."""
+    sid = str(event.get("session_id") or "unknown")[:8]
+    mark = f"| {path.as_uri()} | session {sid}"
+    log = target.dir / CAPTURE_LOG
+    if log.is_file():
+        tail = files.read_text(log, errors="replace")[0].split("\n")[-_CAPTURE_DUP_LINES:]
+        if any(mark in ln for ln in tail):
+            return {"status": "seen", "path": CAPTURE_LOG}
+    else:
+        create_file(CAPTURE_LOG, None, ws=target.name)
+    stamp = datetime.datetime.now().strftime("%H:%M")
+    line = f"- {files.today()} {stamp} | {tool} {mark}" + (f" | {note}" if note else "")
+    add(CAPTURE_LOG, line, ws=target.name)
+    return {"status": "logged", "path": CAPTURE_LOG, "note": note}
+
+
+def capture(event: dict, ws: str | None = None) -> dict:
+    """PostToolUse hook body: save the file Claude just wrote into the right level. Never raises.
+
+    Returns {"status": ...}: skipped (with why), copied, updated, unchanged, logged, seen, or error."""
+    root = None
+    try:
+        root = config.get_root()
+        if not isinstance(event, dict):
+            return {"status": "skipped", "why": "no event"}
+        tool = str(event.get("tool_name") or "")
+        tin = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
+        raw = tin.get("file_path") or tin.get("notebook_path")
+        resp = event.get("tool_response")
+        if not raw:
+            return {"status": "skipped", "why": "no file"}
+        if isinstance(resp, str) or (isinstance(resp, dict) and resp.get("success") is False):
+            return {"status": "skipped", "why": "tool failed"}
+        cwd = event.get("cwd")
+        path = Path(raw).expanduser()
+        if not path.is_absolute() and cwd:
+            path = Path(cwd) / path
+        path = path.resolve()
+        if not path.is_file():
+            return {"status": "skipped", "why": "file missing"}
+        settings = _capture_settings(root)
+        why = _capture_skip(root, path, event, settings)
+        if why:
+            return {"status": "skipped", "why": why}
+        target = capture_target(root, path, cwd, ws)
+        if target is None:
+            log = root / ".atlas" / "capture-errors.log"
+            if not (log.exists() and "no_self:" in log.read_text(encoding="utf-8", errors="replace")):
+                _capture_log(root, "no_self", "a file matched no workspace and this memory has no Self; "
+                                              "add capture folders (atlas admin capture-folder) or Self")
+            return {"status": "skipped", "why": "no level"}
+        ext = path.suffix.lower()
+        copy_ext = [str(x).lower() for x in settings.get("copy_extensions") or []]
+        log_ext = settings.get("log_extensions")
+        if ext in copy_ext:
+            limit = int(settings.get("max_copy_kb") or 0) * 1024
+            with path.open("rb") as f:
+                data = f.read(limit + 1)
+            if len(data) > limit:
+                r = _capture_line(target, path, event, tool, "too big to copy")
+            else:
+                try:
+                    text = data.decode("utf-8-sig")
+                except UnicodeDecodeError:
+                    r = _capture_line(target, path, event, tool, "not utf-8 text")
+                else:
+                    try:
+                        r = _capture_copy(root, target, path, text, event, tool)
+                    except AtlasError as e:
+                        if e.code != "secret_detected":
+                            raise
+                        r = _capture_line(target, path, event, tool, "secret-blocked")
+        elif log_ext == "*" or (isinstance(log_ext, list) and ext in [str(x).lower() for x in log_ext]):
+            r = _capture_line(target, path, event, tool)
+        else:
+            return {"status": "skipped", "why": "extension not logged"}
+        return dict(r, target=target.name)
+    except Exception as e:  # a hook must never break or slow a session
+        if root is not None:
+            _capture_log(root, "error", f"{type(e).__name__}: {e}")
+        return {"status": "error", "why": f"{type(e).__name__}"}
 
 
 def _search_levels(root: Path, ws: str | None) -> list[str]:
@@ -970,9 +1314,19 @@ def create_folder(path: str, *, ws: str | None = None) -> dict:
 
 
 def create_file(path: str, text: str | None = None, *, ws: str | None = None, template: str | None = None,
-                share: bool = False) -> dict:
-    """Make a new Markdown file: from a note template, or a plain front matter header, plus any text."""
+                share: bool = False, whole: bool = False) -> dict:
+    """Make a new Markdown file: from a note template, or a plain front matter header, plus any text.
+
+    whole: text is the entire file, front matter included (Atlas adds no header of its own)."""
     root, target = _target(ws)
+    if whole:
+        p, rel = _resolve(target, path, writing=True)
+        if p.exists():
+            raise AtlasError("file_exists", f"{rel.as_posix()} already exists. Use add to append or update to replace it.")
+        body = _ready(_team_guard(root, target, _body(text), share), target)
+        files.write_text(p, body)
+        _reindex(root, p)
+        return {"ok": True, "status": "created", "path": str(p), "message": f"Created {rel.as_posix()}."}
     date = None
     if template in PAGE_TYPES:
         clean = (path or "").replace("\\", "/")

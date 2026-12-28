@@ -19,7 +19,7 @@ Atlas ships four ways, all from the same code:
 | MCP server (stdio) | `atlas mcp`, `skills/atlas/scripts/atlas_cli/mcp_server.py` `serve()` lines 290-319 |
 | Claude plugin and skill | `.claude-plugin/plugin.json`, `.mcp.json`, `skills/atlas/SKILL.md` |
 
-The CLI has seven everyday verbs (`fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`), an `ai` group for the AI Toolkit, and an `admin` group for upkeep. The MCP server turns every CLI leaf command into a tool: 23 tools (7 core, 5 `ai`, 11 `admin`).
+The CLI has seven everyday verbs (`fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`), an `ai` group for the AI Toolkit, and an `admin` group for upkeep. The MCP server turns every CLI leaf command into a tool: 25 tools (7 core, 5 `ai`, 13 `admin`).
 
 ## Tech stack in one paragraph
 
@@ -54,7 +54,7 @@ Test hooks (environment variables) are listed on [05-technology.md](05-technolog
 Core pages:
 
 - [02-architecture.md](02-architecture.md): modules, layers, data flow, shared conventions
-- [03-integration.md](03-integration.md): MCP clients, Claude Code hook, PyPI, GitHub, CodeGraph, other AI tools
+- [03-integration.md](03-integration.md): MCP clients, Claude Code hooks (session start, capture), PyPI, GitHub, CodeGraph, other AI tools
 - [04-db-schema.md](04-db-schema.md): the `atlas.db` SQLite schema
 - [05-technology.md](05-technology.md): runtime, dependencies, tooling, env vars
 - [06-other.md](06-other.md): testing, CI, release, plugin and diagram builds, conventions, known drift
@@ -69,6 +69,7 @@ Feature pages:
 - [feature/dreaming.md](feature/dreaming.md): upkeep steps, lock, review lists, undo
 - [feature/ai-toolkit.md](feature/ai-toolkit.md): discover, register, list, migrate, install, move-skills
 - [feature/coding-workspaces-and-hook.md](feature/coding-workspaces-and-hook.md): `--coding`, `admin repo`, `admin hook`
+- [feature/capture-hook.md](feature/capture-hook.md): `admin capture`, `admin capture-folder`, saving what Claude writes
 - [feature/mcp-server.md](feature/mcp-server.md): tools generated from argparse
 - [feature/cli-and-next-hints.md](feature/cli-and-next-hints.md): parser, output, errors, `Next:` hints
 - [feature/installer.md](feature/installer.md): `install.py`

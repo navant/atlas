@@ -18,7 +18,7 @@ Atlas keeps memory as plain Markdown files in a folder you choose, and keeps a s
 |---|---|
 | **Atlas skill** | Tells your AI when to load, search, remember and save, and how to write a good memory line. Ships in the Claude Code plugin and works as a skill in any tool that reads skills. |
 | **`atlas` CLI** | Does the work: create, fetch, add, update, delete, search, archive, plus the AI Toolkit and upkeep. |
-| **MCP server** (`atlas mcp`) | The same operations as 23 MCP tools, for any AI tool. CLI and MCP call the same code. |
+| **MCP server** (`atlas mcp`) | The same operations as 25 MCP tools, for any AI tool. CLI and MCP call the same code. |
 | **Memory folder** | Your Markdown files, in any folder, synced or not. |
 | **Local data** | `atlas.db` (search index) and `config.json` (where your memory folder is), on this computer only. |
 

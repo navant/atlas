@@ -66,4 +66,6 @@ Your AI shows you the entry before adding it:
 !!! warning "Plugin only?"
     Install the `atlas` command first ([Install](../getting-started/install.md)). Without it the hook points into the plugin's own folder, which can move when the plugin updates, and `--show` warns you.
 
+**Its pair:** the [capture hook](capture.md) saves what Claude writes back into Atlas.
+
 **Other tools** have no Atlas hook yet. The rules in their instructions file (`atlas fetch` at session start) do the same job, as long as the AI follows them. See [First steps](../getting-started/first-steps.md#the-rules).

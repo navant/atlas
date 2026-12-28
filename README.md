@@ -509,6 +509,23 @@ See it yourself: `atlas admin hook --show --ws <space> [--folder <dir>]` (writes
 
 </details>
 
+<details>
+<summary>💾 <b>7. Save what Claude writes</b> (Claude Code, opt in)</summary>
+
+**What it is.** The session-start hook reads memory into Claude. The capture hook is its pair: after every file Claude writes or edits (`Write`, `Edit`, `MultiEdit`, `NotebookEdit`), it saves the result in Atlas, so the work is searchable, versioned and readable by your other AI tools and in Obsidian.
+
+**Where it goes.** Each file goes to the right space, chosen from its folder: a workspace whose capture folders hold it, else a coding workspace for that code, else Self. A team workspace is never written to this way: those files go to its paired personal workspace. Map a client folder once: "capture ~/clients/acme into acme" (`atlas admin capture-folder ~/clients/acme --ws acme`).
+
+**What gets saved.** Markdown and text files are copied to `Incoming/claude/<date>-<name>.md`, with a `file:///` link to the source, the time and the session in front matter. Editing the file again updates that copy (the old version is kept). Anything else (a deck, a spreadsheet) gets one line in `Incoming/claude-writes.md`. Nothing is saved from the memory folder, temp folders, `~/.claude`, secret files (`.env`, keys) or `node_modules` and the like. A file that holds a secret is never copied: it gets a `secret-blocked` line.
+
+**Is it safe?** It runs in the background, prints nothing, never stops a session, and writes only inside your memory folder, through the same secret check as every Atlas write. Errors go to `.atlas/capture-errors.log` in the memory folder.
+
+**How to turn it on.** Say "save everything Claude writes". Your AI runs `atlas admin capture --show` (writes nothing), shows you the entry and where it goes (`~/.claude/settings.json` by default, or one folder with `--folder`), and adds it only after you say yes. `--ws <space>` sends every capture to one space. **To turn it off**, delete that entry: `atlas admin capture --off` says which.
+
+Copied types, size limit and skipped folders can be changed in `atlas.json` under `"capture"`: `copy_extensions` (default `[".md", ".txt"]`), `log_extensions` (`"*"`), `max_copy_kb` (512) and `exclude` (globs).
+
+</details>
+
 ## Your spaces
 
 Atlas has four kinds of space. Use any mix; none needs another.
@@ -571,6 +588,7 @@ Wednesday, in Codex
 | **Share skills between tools** | "atlas register my skills" · "atlas install pdf-report" | `atlas ai register` · `atlas ai list` · `atlas ai install <item> --tool <tool>` |
 | **Put away** | "delete this note" · "archive the acme project" | `atlas delete <file>` (to the archive) · `atlas archive <folder>` |
 | **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
+| **Save what Claude writes** | "save everything Claude writes" · "capture ~/clients/acme into acme" | `atlas admin capture --show` · `atlas admin capture-folder <dir> --ws acme` |
 
 After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [everyday use](https://navant.github.io/atlas/guides/everyday-use/) and the [CLI reference](https://navant.github.io/atlas/reference/cli/).
 

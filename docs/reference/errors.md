@@ -42,7 +42,7 @@ A mistyped flag or a missing required argument on the command line is caught by 
 | `bad_name` | The workspace or toolkit item name is not valid. | Use lowercase letters, digits and hyphens (items: at most 64 characters). `self` and `me` are reserved. |
 | `bad_type` | Workspace type is not `personal` or `team`. | Use `--type personal` or `--type team`. |
 | `bad_pair` | Pairing needs a personal and a team workspace, and one side is missing or the wrong type. | Check both names with `atlas admin status`. `--pair` on a team names a personal workspace, and the other way round. |
-| `not_linked` | `admin repo --remove` was given a folder that is not linked to that workspace. | List linked folders with `atlas admin repo --ws <name>`. |
+| `not_linked` | `admin repo --remove` was given a folder that is not linked to that workspace, or `admin capture-folder --remove` one that is not a capture folder of it. | List them with `atlas admin repo --ws <name>` or `atlas admin capture-folder --ws <name>`. |
 
 ## Files and paths
 
@@ -52,7 +52,7 @@ A mistyped flag or a missing required argument on the command line is caught by 
 | `file_exists` | `create` would overwrite a file, or a folder path is a file. | Use `add` to append or `update` to replace. |
 | `bad_file` | The path is not a Markdown file Atlas can use, it points inside `Archive/` or `.atlas/`, no path was given, or it is a fixed file you tried to delete. | Use a `.md` path outside `Archive/` and `.atlas/`. Change fixed files (`AGENTS.md`, `memory.md`, `me.md`, `CLAUDE.md`) with `update`. |
 | `path_outside_target` | The path leads outside the workspace folder. | Use a path relative to the workspace, without `..`. |
-| `bad_path` | A folder name is not valid, a code or source folder does not exist on this computer, or an extra toolkit file is not allowed. | Check the folder exists. Folder names in `--folders` must be plain names inside the workspace. |
+| `bad_path` | A folder name is not valid, a code or source folder does not exist on this computer, an extra toolkit file is not allowed, or a capture folder holds or sits inside the memory folder. | Check the folder exists. Folder names in `--folders` must be plain names inside the workspace. |
 | `bad_archive_path` | `archive` cannot move that folder: outside the workspace, the whole workspace, already in Archive, missing, not a folder, internal, or already in Archive under that name. | Pass an existing folder relative to the workspace, for example `Projects/web-relaunch`. |
 | `bad_encoding` | The file is not valid UTF-8, so Atlas will not rewrite it. | Convert the file to UTF-8, then retry. |
 | `bad_template` | Unknown `--template`. | Use `memory`, `project`, `area`, `person`, `event` or `topic`. |

@@ -118,6 +118,25 @@ def _hook(a) -> dict:
     return {"ok": True, "message": json.dumps(out, ensure_ascii=False), "context": text}
 
 
+def _capture(a) -> dict:
+    """PostToolUse hook for Claude Code: save the file Claude just wrote into the right level.
+
+    Opt in only: `atlas admin capture --show` returns the entry for the user to add.
+    Prints nothing (ATLAS_CAPTURE_DEBUG=1 prints a short systemMessage). Never fails.
+    """
+    import os
+    try:
+        event = json.loads(sys.stdin.read() or "{}") if sys.stdin is not None and not sys.stdin.isatty() else {}
+    except (OSError, ValueError):
+        event = {}
+    r = memory.capture(event, a.ws)
+    msg = ""
+    if os.environ.get("ATLAS_CAPTURE_DEBUG") == "1":
+        msg = json.dumps({"systemMessage": "Atlas capture: " + ", ".join(f"{k} {v}" for k, v in r.items())},
+                         ensure_ascii=False)
+    return {"ok": True, "message": msg, **r}
+
+
 def _register_core(sub, common) -> None:
     s = sub.add_parser("fetch", parents=[common], help="read a file (no path: what a bot reads at session start)")
     s.add_argument("path", nargs="?", help="file in the workspace, for example Notes/plan.md")
@@ -235,6 +254,22 @@ def _register_core_admin(admin, common) -> None:
                                     "workspace's linked code, else every session)")
     ws_opt(s)
     s.set_defaults(run=lambda a: memory.hook_setup(a.ws, a.folder) if a.show else _hook(a))
+
+    s = admin.add_parser("capture", parents=[common],
+                         help="opt-in hook that saves what Claude writes: --show gives the entry to add (writes nothing), "
+                              "--off says what to remove; without either it is the hook itself")
+    s.add_argument("--show", action="store_true", help="return the hook entry and where it goes, for the user to approve")
+    s.add_argument("--off", action="store_true", help="say which hook entry to remove to stop capture (edits nothing)")
+    s.add_argument("--folder", help="with --show: only sessions opened in this folder (default: every session)")
+    s.add_argument("--ws", help="send every capture from this entry to one workspace (default: chosen per file)")
+    s.set_defaults(run=lambda a: memory.capture_setup(a.ws, a.folder, off=a.off) if a.show or a.off else _capture(a))
+
+    s = admin.add_parser("capture-folder", parents=[common],
+                         help="capture files Claude writes in a folder into a workspace (no folder: list; --remove to unmap)")
+    s.add_argument("path", nargs="?", help="folder, for example a client folder")
+    s.add_argument("--remove", action="store_true", help="stop capturing that folder into the workspace")
+    ws_opt(s)
+    s.set_defaults(run=lambda a: memory.capture_folder(a.path, ws=a.ws, remove=a.remove))
 
     s = admin.add_parser("move-skills", parents=[common],
                          help="move old Skills/ folders into the AI Toolkit (shows the plan; --apply to move, --undo to move back)")
@@ -388,8 +423,8 @@ def build_parser() -> argparse.ArgumentParser:
 def _out(args, result: dict) -> None:
     if args.json:
         print(json.dumps(result, indent=2, ensure_ascii=False))
-    else:
-        print(result.get("message", ""))
+    elif result.get("message", "") != "":
+        print(result["message"])
 
 
 def _fail(args, code: str, message: str) -> int:

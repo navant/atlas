@@ -206,7 +206,7 @@ The local data folder is `%LOCALAPPDATA%\atlas` on Windows, `~/Library/Applicati
 
 The emotion itself is not stored. Its lesson becomes a rule, a preference, or a gotcha, so the bot does not repeat the mistake.
 
-**When capture happens:** at session end (the skill's session-end step; Atlas never writes on its own and no hook writes for you), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A rule that replaces an older one uses `atlas update`, so the previous copy is kept.
+**When capture happens:** at session end (the skill's session-end step; Atlas never writes memory lines on its own and no hook writes them for you), the bot asks itself one question: "Did this session produce a decision, a correction, or a preference that meets the bar?" If yes, it calls `atlas add` with the right category and file. If no, nothing is written. A rule that replaces an older one uses `atlas update`, so the previous copy is kept.
 
 This differs from tools that record every tool call as an observation (for example claude-mem: hooks on each tool use, an AI worker that writes typed observations such as `decision`, `bugfix`, `discovery`, and SQLite with FTS5). That design captures more and costs more. Here, only lines that meet the bar are kept, and the connectors cover everything else.
 
@@ -396,9 +396,13 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas create <name> --coding [--repo <folder>]...` | A coding workspace: decisions and conventions in Atlas, code read through CodeGraph. Repo paths stay in `atlas.json` |
 | `atlas admin repo [<folder>] --ws <name> [--remove]` | Links a code folder to a workspace and makes it a coding workspace. No folder: lists linked code |
 | `atlas admin hook --show [--ws <name>] [--folder <dir>]` | Opt-in session-start hook for Self, a workspace or a team. Writes nothing: returns the entry and where it goes. Without `--show` it is the hook itself |
+| `atlas admin capture --show [--ws <name>] [--folder <dir>]` | Opt-in capture hook (Claude Code `PostToolUse`, async): saves each file Claude writes into the level chosen from its path. Writes nothing: returns the entry and where it goes. `--off` says what to remove. Without either it is the hook itself (see below) |
+| `atlas admin capture-folder [<folder>] --ws <name> [--remove]` | Maps a folder to a workspace (`capture_folders` in `atlas.json`), so captures from it go there |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
 
 In code linked to a coding workspace, that workspace is the default (after `--ws` and `ATLAS_WORKSPACE`). Atlas never installs a hook: `atlas admin hook --show` returns one for the user to approve, per folder or for every session.
+
+The capture hook (`atlas admin capture`) is the write-side pair of the session-start hook. It never writes memory lines: Markdown and text files are copied to `<level>/Incoming/claude/<date>-<name>.md` (front matter `source` as a `file:///` link, `captured`, `session`, `tool`; a later write updates the same copy through `update`, so the old version is kept; `<root>/.atlas/capture-map.json` maps source to copy), and other files get one line in `<level>/Incoming/claude-writes.md`. Routing, first match: `--ws`, `capture_folders` holding the file (longest wins), `ATLAS_WORKSPACE`, a coding workspace for the file then the session folder, `capture_folders` holding the session folder, Self. Team workspaces are never captured into (paired personal workspace, else Self). It skips the memory folder, temp and scratch folders, `~/.claude`, secret files and `capture.exclude`; a copy the secret check blocks becomes a `secret-blocked` line. Every write goes through `create`, `add` or `update`, so the secret check, versions, history and the index apply. It prints nothing, never fails, and logs errors to `<root>/.atlas/capture-errors.log`.
 
 ---
 
@@ -468,10 +472,13 @@ Setup also writes one Markdown template per type to `<root>\templates\`: `memory
   "self": { "sensitive_words": [] },
   "workspaces": [
     { "name": "alpha", "type": "personal", "path": "workspaces/alpha", "bot": "bot-alpha",
-      "reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"] },
+      "reads_self": ["me.md"], "sensitive_words": ["pricing", "margin", "salary"],
+      "capture_folders": ["<client folder>"] },
     { "name": "beta", "type": "personal", "path": "workspaces/beta", "bot": "bot-beta" },
     { "name": "team-one", "type": "team", "path": "<shared dir>" }
-  ]
+  ],
+  "capture": { "copy_extensions": [".md", ".txt"], "log_extensions": "*", "max_copy_kb": 512,
+               "exclude": ["**/node_modules/**", "**/.git/**", "**/.venv/**", "**/__pycache__/**", "**/dist/**", "**/build/**"] }
 }
 ```
 
@@ -701,7 +708,7 @@ allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(
 | Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
 | Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
+The MCP server exposes the same operations as 25 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -756,7 +763,7 @@ The MCP server exposes the same operations as 23 tools: `atlas_fetch`, `atlas_cr
 | Coding workspaces (`--coding`, `admin repo`) and the opt-in session-start hook (`admin hook`) | Built |
 | Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
 | Pairing: `admin pair`, `create --pair` | Built |
-| Skill, MCP server (23 tools), plugin manifest and marketplace entry | Built |
+| Skill, MCP server (25 tools), plugin manifest and marketplace entry | Built |
 | Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
 ### 13.5 Not built yet

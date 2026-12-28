@@ -453,6 +453,52 @@ Without `--show`, the command is the hook itself. It reads the Claude Code event
 atlas admin hook --show --ws billing-api
 ```
 
+### admin capture
+
+The opt-in Claude Code capture hook: saves each file Claude writes into the right level. Atlas never installs it for you. See [Save what Claude writes](../guides/capture.md).
+
+```text
+atlas admin capture --show [--folder DIR] [--ws WS] [--json]
+atlas admin capture --off [--folder DIR] [--ws WS] [--json]
+atlas admin capture [--ws WS]
+```
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--show` | Return the `PostToolUse` entry (`hook`, async), where it goes (`where`) and a `Runs:` line. Writes nothing. | off |
+| `--off` | Say which entry to remove to stop capture. Edits nothing. | off |
+| `--folder` | With `--show` or `--off`: only sessions opened in this folder, through its `.claude/settings.local.json`. | a coding workspace's linked repos (with `--ws`), else `~/.claude/settings.json` |
+| `--ws` | Send every capture from this entry to one workspace. | chosen per file |
+
+Without `--show` or `--off`, the command is the hook itself. It reads the Claude Code event on stdin, picks the level (`--ws`, `capture_folders` holding the file, `ATLAS_WORKSPACE`, a coding workspace for the file then the session folder, `capture_folders` holding the session folder, Self) and saves the file: a copy in `Incoming/claude/` for `capture.copy_extensions`, else a line in `Incoming/claude-writes.md`. A team workspace match goes to its paired personal workspace, else Self. It prints nothing and never fails; errors go to `<root>/.atlas/capture-errors.log`. `ATLAS_CAPTURE_DEBUG=1` prints a short `systemMessage`.
+
+```bash
+atlas admin capture --show
+atlas admin capture --show --ws acme --folder ~/clients/acme
+atlas admin capture --off
+```
+
+### admin capture-folder
+
+Maps a folder to a workspace, so files Claude writes there are captured into it.
+
+```text
+atlas admin capture-folder [path] --ws WS [--remove] [--json]
+```
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `path` | Folder, for example a client folder. Leave out to list the workspace's capture folders. | list |
+| `--remove` | Stop capturing that folder into the workspace. | off |
+| `--ws` | Workspace. Required. | none |
+
+The folder must exist and must not hold or sit inside the memory folder (`bad_path`). Folders are stored as absolute paths in the workspace's `capture_folders` in `atlas.json`.
+
+```bash
+atlas admin capture-folder ~/clients/acme --ws acme
+atlas admin capture-folder --ws acme
+```
+
 ### admin move-skills
 
 Moves old `Skills/` folders into the AI Toolkit.

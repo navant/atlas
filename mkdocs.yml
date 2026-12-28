@@ -88,6 +88,7 @@ nav:
       - People, events and topics: guides/pages.md
       - Team workspaces: guides/teams.md
       - Coding workspaces and the hook: guides/coding.md
+      - Save what Claude writes: guides/capture.md
       - Switch AI tools (AI Toolkit): guides/switch-tools.md
       - Upkeep and dreaming: guides/upkeep.md
       - Bots and connectors: guides/bots.md

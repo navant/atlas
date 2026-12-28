@@ -8,7 +8,8 @@ Any editor, any AI tool and Obsidian can read these files. Write through `atlas`
 
 ```text
 ~/Memory/                        memory root (any synced folder)
-├── atlas.json                   settings: folders, limits, places, workspaces
+├── atlas.json                   settings: folders, limits, places, workspaces, capture
+├── .atlas/                      capture-map.json, capture-errors.log (capture hook only)
 ├── templates/                   one starting file per note type
 │   ├── memory.md  project.md  area.md
 │   └── person.md  event.md   topic.md
@@ -27,6 +28,7 @@ Any editor, any AI tool and Obsidian can read these files. Write through `atlas`
 │   └── acme/                    a personal workspace
 │       ├── AGENTS.md  CLAUDE.md  memory.md
 │       ├── People/  Events/  Topics/  Projects/  (appear when used)
+│       ├── Incoming/claude/  Incoming/claude-writes.md  (capture hook, opt in)
 │       ├── Archive/history.md
 │       └── .atlas/ledger.md
 └── teams/
@@ -34,6 +36,8 @@ Any editor, any AI tool and Obsidian can read these files. Write through `atlas`
         ├── workspace.json
         └── AGENTS.md  CLAUDE.md  memory.md  Archive/  .atlas/
 ```
+
+`Incoming/` is where the opt-in capture hook saves what Claude writes: copies in `Incoming/claude/<date>-<name>.md` (front matter `type: capture`, `source` as a `file:///` link, `captured`, `session`, `tool`) and one line per other file in `Incoming/claude-writes.md`. See [Save what Claude writes](../guides/capture.md).
 
 The local data folder (not synced) holds `config.json`, `atlas.db` and `logs/`. See [Configuration](configuration.md#configjson-and-local-data).
 

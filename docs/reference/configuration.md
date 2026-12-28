@@ -40,6 +40,7 @@ The one file that describes your memory. `atlas create --root` writes it with th
 | `places` | object | `{"person": "People", "event": "Events", "topic": "Topics"}` | Folders for person, event and topic pages. A bare name in `create --template person` goes here. Keys merge one by one with a level's own `places`. |
 | `self` | object | `{"sensitive_words": []}` | Self's settings. See [Level settings](#level-settings). |
 | `workspaces` | list of objects | `[]` | Every workspace. See [Workspace entries](#workspace-entries). |
+| `capture` | object | see [Capture](#capture) | Settings for the opt-in capture hook. |
 | `dream_scope` | string | not set (`"memory"`) | Set `"all"` to let dreaming tidy every Markdown note. Left out, dreaming changes only the files in `limits` and the subject files overflow made. |
 
 ### Workspace entries
@@ -58,6 +59,18 @@ Each item in `workspaces` describes one workspace. `atlas create <name>` adds it
 | `kind` | `"coding"` | `create --coding`, `admin repo` | Marks a coding workspace. |
 | `repos` | list of strings | `create --repo`, `admin repo` | Coding workspace: absolute paths of linked code folders. They stay in `atlas.json` because they belong to one computer. |
 | `places` | object | by hand | This workspace's own page folders. Wins over the top-level `places`, key by key. |
+| `capture_folders` | list of strings | `admin capture-folder` | Absolute paths of folders whose files Claude writes are captured into this workspace. The longest matching folder wins. A team workspace's matches go to its paired personal workspace. |
+
+### Capture
+
+Optional settings for the capture hook ([Save what Claude writes](../guides/capture.md)). Each key falls back to its default on its own.
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `copy_extensions` | list of strings | `[".md", ".txt"]` | Files copied whole into `Incoming/claude/`. |
+| `log_extensions` | `"*"` or list of strings | `"*"` | Other files that get a line in `Incoming/claude-writes.md`. A list logs only those. |
+| `max_copy_kb` | number | `512` | A bigger file gets a `too big to copy` line instead of a copy. |
+| `exclude` | list of globs | `node_modules`, `.git`, `.venv`, `__pycache__`, `dist`, `build` (each as `**/<name>/**`) | Paths never captured. |
 
 A team workspace's entry in `atlas.json` holds only `name`, `type`, `path` (and `bot` if set). Its other settings live in its own `workspace.json`, plus `kind` and `repos` for a coding team.
 

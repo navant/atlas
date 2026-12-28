@@ -29,7 +29,7 @@ Dev only: `pytest` (`[project.optional-dependencies] dev`). The release job also
 - Distribution name `atlas-context`, import package `atlas_cli`, console script `atlas = atlas_cli.cli:main`.
 - setuptools (`>=77`) finds packages under `skills/atlas/scripts` and ships `templates/*.md`, `templates/*.json`, `templates/notes/*.md` as package data.
 - Version is dynamic: `{attr = "atlas_cli.__version__"}`. The only place it is written is `skills/atlas/scripts/atlas_cli/__init__.py` (now `0.3.0`). `.claude-plugin/plugin.json` must match; `tests/test_skill.py` checks both.
-- `[project.urls] Documentation` points at `docs/GUIDE.md`. Update it if that file moves.
+- `[project.urls] Documentation` points at the docs site, https://navant.github.io/atlas/.
 
 ## Dev tooling
 

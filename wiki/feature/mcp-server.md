@@ -18,13 +18,13 @@ flowchart TD
 - `_prop` (37-52) maps actions to JSON schema: `store_true` to boolean, `nargs` `*`/`+` or `append` to array, `type=int` to integer, else string; `choices` become `enum`; `help` becomes `description`.
 - Required: options with `required=True`, and positionals whose `nargs` is not `?` or `*`. `additionalProperties: false`.
 
-Result: 23 tools today.
+Result: 25 tools today.
 
 | Group | Tools |
 |---|---|
 | core (7) | `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive` |
 | ai (5) | `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install` |
-| admin (11) | `atlas_admin_status`, `atlas_admin_ledger`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan` |
+| admin (13) | `atlas_admin_status`, `atlas_admin_ledger`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan` |
 
 Argument names are argparse `dest` names, so `atlas update --with` is `with_line`, `--as` is `settle_as`, and `--from` is `from_paths`, `from_path` or `from_` depending on the command.
 
