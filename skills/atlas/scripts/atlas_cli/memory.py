@@ -334,8 +334,10 @@ def status() -> dict:
         out.append(f"{x['name']} ({x['type']}{', coding' if x.get('kind') else ''}): {x['memory_lines']} memory lines"
                    + (f", team: {x['team']}" if x.get("team") else "")
                    + (f", missing: {', '.join(x['missing'])}" if x["missing"] else ""))
-    problems = [f"{name}: still has Skills/. Run: atlas admin move-skills"
-                for name, d in [("self", s)] + [(x["name"], Path(x["path"])) for x in wss]
+    # move-skills leaves team folders alone unless named, so a team's hint names it
+    problems = [f"{name}: still has Skills/. Run: atlas admin move-skills" + (f" --ws {name}" if team else "")
+                for name, d, team in [("self", s, False)]
+                + [(x["name"], Path(x["path"]), x["type"] == "team") for x in wss]
                 if (d / "Skills").is_dir()]
     out += problems
     where = config.places(root, config.resolve_target(root, "self") if has_self else config.Target("root", "personal", root))

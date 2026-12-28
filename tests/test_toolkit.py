@@ -665,6 +665,46 @@ def test_move_skills_renames_an_empty_skills_folder(root):
     assert config.read_atlas(root)["folders"][-1] == "Skills"
 
 
+def test_move_skills_removes_a_read_only_skills_folder(root):
+    import os
+    import stat
+    memory.setup(root)
+    old = root / "self/Skills"
+    old.mkdir()
+    (old / "desktop.ini").write_text("[.ShellClassInfo]\n")
+    os.chmod(old / "desktop.ini", stat.S_IREAD)
+    os.chmod(old, stat.S_IREAD | stat.S_IEXEC)  # on Windows: the read-only attribute
+    r = toolkit.move_skills(ws="self", apply=True)
+    assert not old.exists()
+    assert "Renamed the empty self/Skills/ to AI-Toolkit/" in r["message"]
+    assert not memory.status()["problems"]
+
+
+def test_move_skills_says_so_when_a_folder_cannot_be_removed(root, monkeypatch):
+    memory.setup(root)
+    (root / "self/Skills").mkdir()
+    real = Path.rmdir
+
+    def refuse(self):
+        if self.name == "Skills":
+            raise PermissionError(13, "Access is denied")
+        return real(self)
+
+    monkeypatch.setattr(Path, "rmdir", refuse)
+    r = toolkit.move_skills(ws="self", apply=True)
+    assert "Renamed" not in r["message"]
+    assert "Could not remove the empty self/Skills/" in r["message"]
+    assert r["left"] == ["self"]
+
+
+def test_status_names_the_team_when_its_skills_folder_is_left(root, tmp_path):
+    memory.setup(root)
+    memory.create("acme-team", "team", path=tmp_path / "shared")
+    (tmp_path / "shared/Skills").mkdir()
+    r = memory.status()
+    assert "acme-team: still has Skills/. Run: atlas admin move-skills --ws acme-team" in r["problems"]
+
+
 # ---------------------------------------------------------------- commands and MCP connections
 
 def test_every_convention_has_commands_and_mcp():

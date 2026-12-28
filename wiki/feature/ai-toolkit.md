@@ -29,7 +29,7 @@ Tool conventions (where each tool keeps each kind, and the convention text for t
 | `atlas ai list [--kind K]` | `list_items` 229-243 | nothing |
 | `atlas ai migrate [NAME] --to T [--from T]` | `migrate` 635-660 | nothing |
 | `atlas ai install NAME --tool T` | `install` 663-690 | nothing |
-| `atlas admin move-skills [--apply\|--undo]` | `move_skills` 765-829 | moves old `Skills/` folders |
+| `atlas admin move-skills [--apply\|--undo]` | `move_skills` 789-860 | moves old `Skills/` folders |
 
 ## discover
 
@@ -68,11 +68,11 @@ Both write nothing and return data for the AI:
 
 ## move-skills (old layout)
 
-Before the toolkit, skills lived in `<level>/Skills/<name>/`. `atlas admin move-skills` plans moving each to `AI-Toolkit/skills/<name>/generic/` with a manifest; `--apply` moves, renames `Skills` to `AI-Toolkit` in `atlas.json` `folders`, and records the move in `.atlas/move-skills.json`; `--undo` moves them back (765-829, `_undo_moves` 728-762). `status` flags any level that still has `Skills/`.
+Before the toolkit, skills lived in `<level>/Skills/<name>/`. `atlas admin move-skills` plans moving each to `AI-Toolkit/skills/<name>/generic/` with a manifest; `--apply` moves, renames `Skills` to `AI-Toolkit` in `atlas.json` `folders`, removes the emptied `Skills/` folder (clearing a read-only mark first; one it still cannot remove is reported under `left`), and records the move in `.atlas/move-skills.json`; `--undo` moves them back (789-860, `_undo_moves` 752-786, `_remove_empty` 729-741). `status` flags any level that still has `Skills/`.
 
 ## Interaction with the rest of Atlas
 
-- Session start lists skills from the old `Skills/` folder and from toolkit skills' origin copy, plus counts of rules, hooks and evals (`memory._skills` 451-470, `_toolkit_counts` 473-482).
+- Session start lists skills from the old `Skills/` folder and from toolkit skills' origin copy, plus counts of rules, hooks and evals (`memory._skills` 454-473, `_toolkit_counts` 476-485).
 - `AI-Toolkit/` is skipped by dreaming, by sensitive tagging in `scan_tree`, by the Map, and by `memory_files` (copies of another tool's setup are kept byte for byte).
 - Empty kind folders are removed by dreaming ([dreaming.md](dreaming.md)).
 

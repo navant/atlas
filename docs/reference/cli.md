@@ -513,7 +513,7 @@ atlas admin move-skills [--apply] [--undo] [--ws WS] [--json]
 | `--undo` | Move the folders back. | off |
 | `--ws` | Level. A team workspace moves only when named here. | Self and personal workspaces |
 
-Each `Skills/<name>/` becomes `AI-Toolkit/skills/<name>/generic/` with a `toolkit.json`. A name already in the toolkit is skipped, never overwritten.
+Each `Skills/<name>/` becomes `AI-Toolkit/skills/<name>/generic/` with a `toolkit.json`. A name already in the toolkit is skipped, never overwritten. The emptied `Skills/` folder is then removed, even when Windows marks it read-only; one Atlas cannot remove is reported, not hidden.
 
 ```bash
 atlas admin move-skills
