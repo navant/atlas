@@ -522,6 +522,8 @@ See it yourself: `atlas admin hook --show --ws <space> [--folder <dir>]` (writes
 
 **How to turn it on.** Say "save everything Claude writes". Your AI runs `atlas admin capture --show` (writes nothing), shows you the entry and where it goes (`~/.claude/settings.json` by default, or one folder with `--folder`), and adds it only after you say yes. `--ws <space>` sends every capture to one space. **To turn it off**, delete that entry: `atlas admin capture --off` says which.
 
+**Codex too.** Say "save everything Codex writes": `atlas admin capture --show --tool codex` gives the entry for `~/.codex/hooks.json`. Trust it with `/hooks` in Codex. See [the guide](https://navant.github.io/atlas/guides/capture/).
+
 Copied types, size limit and skipped folders can be changed in `atlas.json` under `"capture"`: `copy_extensions` (default `[".md", ".txt"]`), `log_extensions` (`"*"`), `max_copy_kb` (512) and `exclude` (globs).
 
 </details>

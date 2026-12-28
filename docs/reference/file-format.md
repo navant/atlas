@@ -28,7 +28,7 @@ Any editor, any AI tool and Obsidian can read these files. Write through `atlas`
 │   └── acme/                    a personal workspace
 │       ├── AGENTS.md  CLAUDE.md  memory.md
 │       ├── People/  Events/  Topics/  Projects/  (appear when used)
-│       ├── Incoming/claude/  Incoming/claude-writes.md  (capture hook, opt in)
+│       ├── Incoming/claude/  Incoming/claude-writes.md  (capture hook, opt in; codex/ and codex-writes.md for Codex)
 │       ├── Archive/history.md
 │       └── .atlas/ledger.md
 └── teams/

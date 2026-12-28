@@ -2165,3 +2165,48 @@ def test_capture_a_random_looking_path_is_not_taken_for_a_secret(cap, tmp_path):
     r = memory.capture(_ev(_write(client / "notes.md")))
     assert r["status"] == "copied", r
     assert memory.capture(_ev(_write(client / "deck.pptx", "x")))["status"] == "logged"
+
+
+def _patch(cwd: Path, *lines: str, **extra) -> dict:
+    """A Codex PostToolUse event: the patch text is in tool_input.command."""
+    patch = "\n".join(["*** Begin Patch", *lines, "*** End Patch"])
+    return {"session_id": "codex-1234abcd", "cwd": str(cwd), "hook_event_name": "PostToolUse",
+            "tool_name": "apply_patch", "tool_input": {"command": patch},
+            "tool_response": "Success. Updated the following files:", **extra}
+
+
+def test_capture_codex_patch_copies_and_logs_each_written_file(cap):
+    alpha, client = cap["alpha"], cap["client"]
+    _write(client / "notes.md", "# Notes\n\nAdded.\n")
+    _write(client / "new name.md", "# Moved\n")
+    _write(client / "data.csv", "a,b\n")
+    r = memory.capture(_patch(client, "*** Add File: notes.md", "+# Notes",
+                              "*** Update File: old.md", "*** Move to: new name.md", "@@", "+# Moved",
+                              "*** Add File: data.csv", "+a,b", "*** Delete File: gone.md"))
+    assert r["status"] == "copied"
+    assert [f["status"] for f in r["files"]] == ["copied", "copied", "logged"]
+    copies = sorted(p.name for p in (alpha / "Incoming" / "codex").iterdir())
+    assert copies == ["2026-12-22-new-name.md", "2026-12-22-notes.md"]
+    assert "data.csv" in (alpha / "Incoming" / "codex-writes.md").read_text(encoding="utf-8")
+    assert not (alpha / "Incoming" / "claude").exists()
+
+
+def test_capture_codex_skips_its_own_folder_but_not_its_worktrees(cap, fake_home, tmp_path):
+    client = cap["client"]
+    own = _write(fake_home / ".codex" / "memories" / "x.md")
+    tree = _write(fake_home / ".codex" / "worktrees" / "ab12" / "repo" / "y.md")
+    assert memory.capture(_patch(client, f"*** Add File: {own}"))["why"] == "Codex's own folder"
+    assert memory.capture(_patch(client, f"*** Add File: {tree}"))["status"] == "copied"
+    assert memory.capture(_patch(client, "*** Delete File: gone.md"))["why"] == "no file"
+
+
+def test_capture_setup_for_codex_names_hooks_json_and_trust(cap, fake_home, tmp_path, monkeypatch):
+    monkeypatch.delenv("CODEX_HOME", raising=False)
+    r = memory.capture_setup(tool="codex")
+    group = r["hook"]["hooks"]["PostToolUse"][0]
+    assert group["matcher"] == "apply_patch" and group["hooks"][0]["command"].endswith("admin capture")
+    assert r["where"] == [(fake_home / ".codex" / "hooks.json").as_posix()]
+    assert "/hooks" in r["message"]
+    inside = memory.capture_setup(tool="codex", folder=str(tmp_path))
+    assert inside["where"] == [(tmp_path / ".codex" / "hooks.json").resolve().as_posix()]
+    assert "Remove" in memory.capture_setup(tool="codex", off=True)["message"] or "remove" in memory.capture_setup(tool="codex", off=True)["message"]

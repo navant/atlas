@@ -2,6 +2,10 @@
 
 Atlas is published to PyPI as [`atlas-context`](https://pypi.org/p/atlas-context). The Claude Code plugin `atlas@atlas` carries the same version. To update, see [Install](getting-started/install.md#update-and-remove).
 
+## 0.5.0
+
+- **Capture for Codex** (opt in). `atlas admin capture --show --tool codex` gives a `PostToolUse` entry for `~/.codex/hooks.json`; trust it with `/hooks` in Codex. Files Codex edits with `apply_patch` are copied to `Incoming/codex/`, others get a line in `Incoming/codex-writes.md`. See [Save what Claude and Codex write](guides/capture.md#codex).
+
 ## 0.4.0
 
 - **Save what Claude writes** (opt in). A Claude Code `PostToolUse` hook, run in the background, saves each file Claude writes or edits into the right space: Markdown and text are copied to `Incoming/claude/` (later edits update the copy, old version kept), other files get a line in `Incoming/claude-writes.md`. `atlas admin capture --show` gives the entry, `--off` says what to remove, and `atlas admin capture-folder` maps a client folder to a workspace. New MCP tools `atlas_admin_capture` and `atlas_admin_capture_folder`, and `capture` and `capture_folders` settings in `atlas.json`. See [Save what Claude writes](guides/capture.md).

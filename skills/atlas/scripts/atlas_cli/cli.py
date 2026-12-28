@@ -119,7 +119,7 @@ def _hook(a) -> dict:
 
 
 def _capture(a) -> dict:
-    """PostToolUse hook for Claude Code: save the file Claude just wrote into the right level.
+    """PostToolUse hook for Claude Code and Codex: save the files just written into the right level.
 
     Opt in only: `atlas admin capture --show` returns the entry for the user to add.
     Prints nothing (ATLAS_CAPTURE_DEBUG=1 prints a short systemMessage). Never fails.
@@ -256,13 +256,15 @@ def _register_core_admin(admin, common) -> None:
     s.set_defaults(run=lambda a: memory.hook_setup(a.ws, a.folder) if a.show else _hook(a))
 
     s = admin.add_parser("capture", parents=[common],
-                         help="opt-in hook that saves what Claude writes: --show gives the entry to add (writes nothing), "
+                         help="opt-in hook that saves what Claude or Codex writes: --show gives the entry to add (writes nothing), "
                               "--off says what to remove; without either it is the hook itself")
     s.add_argument("--show", action="store_true", help="return the hook entry and where it goes, for the user to approve")
     s.add_argument("--off", action="store_true", help="say which hook entry to remove to stop capture (edits nothing)")
     s.add_argument("--folder", help="with --show: only sessions opened in this folder (default: every session)")
     s.add_argument("--ws", help="send every capture from this entry to one workspace (default: chosen per file)")
-    s.set_defaults(run=lambda a: memory.capture_setup(a.ws, a.folder, off=a.off) if a.show or a.off else _capture(a))
+    s.add_argument("--tool", choices=list(memory.CAPTURE_AGENTS), default="claude",
+                   help="with --show or --off: which AI tool the hook entry is for (default: claude)")
+    s.set_defaults(run=lambda a: memory.capture_setup(a.ws, a.folder, off=a.off, tool=a.tool) if a.show or a.off else _capture(a))
 
     s = admin.add_parser("capture-folder", parents=[common],
                          help="capture files Claude writes in a folder into a workspace (no folder: list; --remove to unmap)")

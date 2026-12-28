@@ -114,6 +114,8 @@ Before a pull request that changes behavior, a command, a flag, an MCP tool, an 
 3. Add a line to `docs/changelog.md` under the version the PR brings.
 4. Run `.venv/Scripts/python -m pytest tests/test_docs.py` (it fails when a command, flag, MCP tool or error code is missing from the reference, or a module is missing from the wiki) and, if MkDocs is installed, `mkdocs build --strict`.
 
+`llms.txt` (repo root, published at the site root) is the map of the docs for AI tools: add a line when a page is added or removed (`tests/test_docs.py` checks).
+
 Old plans and specs go to `docs/archive/` (not published). Do not add a second copy of any page (HTML, PDF): the site renders the Markdown.
 
 ## Versions and releases

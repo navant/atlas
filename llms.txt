@@ -1,0 +1,48 @@
+# Atlas
+
+> One memory for all your AI tools. Plain Markdown in a folder you own, with a local search index. Ships as a Python CLI (`atlas`, PyPI `atlas-context`), an MCP server (`atlas mcp`), a skill and a plugin. Standard library only; Windows, macOS and Linux.
+
+## Start here
+
+- [Home](https://navant.github.io/atlas/): what Atlas does
+- [Install](https://navant.github.io/atlas/getting-started/install/): install, update, remove
+- [Connect your AI tool](https://navant.github.io/atlas/getting-started/connect/): MCP and plugin setup
+- [First steps](https://navant.github.io/atlas/getting-started/first-steps/): the rules an AI follows
+
+## Concepts
+
+- [How Atlas works](https://navant.github.io/atlas/concepts/how-it-works/)
+- [Spaces and who sees what](https://navant.github.io/atlas/concepts/spaces/)
+
+## Guides
+
+- [Everyday use](https://navant.github.io/atlas/guides/everyday-use/)
+- [Writing good memory](https://navant.github.io/atlas/guides/memory-lines/)
+- [People, events and topics](https://navant.github.io/atlas/guides/pages/)
+- [Team workspaces](https://navant.github.io/atlas/guides/teams/)
+- [Coding workspaces and the hook](https://navant.github.io/atlas/guides/coding/)
+- [Save what Claude and Codex write](https://navant.github.io/atlas/guides/capture/)
+- [Switch AI tools](https://navant.github.io/atlas/guides/switch-tools/)
+- [Upkeep and dreaming](https://navant.github.io/atlas/guides/upkeep/)
+- [Bots and connectors](https://navant.github.io/atlas/guides/bots/)
+- [Obsidian](https://navant.github.io/atlas/guides/obsidian/)
+
+## Reference
+
+- [CLI commands](https://navant.github.io/atlas/reference/cli/)
+- [MCP tools](https://navant.github.io/atlas/reference/mcp-tools/)
+- [Configuration](https://navant.github.io/atlas/reference/configuration/)
+- [File format](https://navant.github.io/atlas/reference/file-format/)
+- [Error codes](https://navant.github.io/atlas/reference/errors/)
+
+## Changing the code
+
+- [Agent rules](https://github.com/navant/atlas/blob/main/AGENTS.md): read first
+- [Design spec](https://github.com/navant/atlas/blob/main/docs/CONTEXT-ARCHITECTURE.md): source of truth
+- [Developer wiki](https://github.com/navant/atlas/tree/main/wiki): architecture, integrations, per-feature pages
+
+## Optional
+
+- [Security](https://navant.github.io/atlas/security/)
+- [Troubleshooting](https://navant.github.io/atlas/troubleshooting/)
+- [Release notes](https://navant.github.io/atlas/changelog/)

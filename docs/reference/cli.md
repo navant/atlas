@@ -447,7 +447,7 @@ atlas admin hook [--ws WS]
 | `--folder` | With `--show`: only sessions opened in this folder, through its `.claude/settings.local.json`. | a coding workspace's linked repos, else `~/.claude/settings.json` |
 | `--ws` | Level the hook loads. | see below |
 
-Without `--show`, the command is the hook itself. It reads the Claude Code event on stdin and prints the level's session-start context, the same as `fetch` with no path. With no `--ws` it uses the coding workspace linked to the event's folder, and prints nothing if none applies. It never fails a session.
+Without `--show`, the command is the hook itself. It reads the Claude Code or Codex event on stdin (a Codex `apply_patch` can name several files) and prints the level's session-start context, the same as `fetch` with no path. With no `--ws` it uses the coding workspace linked to the event's folder, and prints nothing if none applies. It never fails a session.
 
 ```bash
 atlas admin hook --show --ws billing-api
@@ -455,11 +455,11 @@ atlas admin hook --show --ws billing-api
 
 ### admin capture
 
-The opt-in Claude Code capture hook: saves each file Claude writes into the right level. Atlas never installs it for you. See [Save what Claude writes](../guides/capture.md).
+The opt-in capture hook for Claude Code and Codex: saves each file they write into the right level. Atlas never installs it for you. See [Save what Claude writes](../guides/capture.md).
 
 ```text
-atlas admin capture --show [--folder DIR] [--ws WS] [--json]
-atlas admin capture --off [--folder DIR] [--ws WS] [--json]
+atlas admin capture --show [--tool claude|codex] [--folder DIR] [--ws WS] [--json]
+atlas admin capture --off [--tool claude|codex] [--folder DIR] [--ws WS] [--json]
 atlas admin capture [--ws WS]
 ```
 
@@ -467,6 +467,7 @@ atlas admin capture [--ws WS]
 |---|---|---|
 | `--show` | Return the `PostToolUse` entry (`hook`, async), where it goes (`where`) and a `Runs:` line. Writes nothing. | off |
 | `--off` | Say which entry to remove to stop capture. Edits nothing. | off |
+| `--tool` | With `--show` or `--off`: `claude` or `codex`. | `claude` |
 | `--folder` | With `--show` or `--off`: only sessions opened in this folder, through its `.claude/settings.local.json`. | a coding workspace's linked repos (with `--ws`), else `~/.claude/settings.json` |
 | `--ws` | Send every capture from this entry to one workspace. | chosen per file |
 
@@ -474,6 +475,7 @@ Without `--show` or `--off`, the command is the hook itself. It reads the Claude
 
 ```bash
 atlas admin capture --show
+atlas admin capture --show --tool codex
 atlas admin capture --show --ws acme --folder ~/clients/acme
 atlas admin capture --off
 ```

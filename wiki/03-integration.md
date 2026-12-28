@@ -44,7 +44,7 @@ sequenceDiagram
 
 `atlas admin status` reports which Claude Code settings files already contain `admin hook` (read only, `memory.py` 280-290). Details: [feature/coding-workspaces-and-hook.md](feature/coding-workspaces-and-hook.md).
 
-## Claude Code PostToolUse capture hook (opt in)
+## Claude Code and Codex PostToolUse capture hook (opt in)
 
 The write-side pair of the SessionStart hook. `atlas admin capture --show` returns a `PostToolUse` entry (matcher `Write|Edit|MultiEdit|NotebookEdit`, `"async": true`) and where it goes, through the same show, ask, merge flow. The hook, `atlas admin capture`, reads the event JSON on stdin (`tool_name`, `tool_input.file_path` or `notebook_path`, `tool_response`, `cwd`, `session_id`, `scratchpad_dir`), saves the file into the routed level through `create_file`, `add` or `update`, prints nothing and exits 0. Details: [feature/capture-hook.md](feature/capture-hook.md).
 

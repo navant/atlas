@@ -75,7 +75,7 @@ Run this before anything else in a new conversation:
 
 **Hook** (offer once after "Fill a new level", and when asked): `atlas admin hook --show --ws <level> [--folder <dir>] --json`. Show the `Runs:` line and the file in `where`; merge it next to existing hooks only after a yes. If it has a `warning`, say so first. Never add a hook unasked.
 
-**Capture** (only when asked: "save everything Claude writes", "capture my outputs"): `atlas admin capture --show [--ws <name>] [--folder <dir>] --json`. Show the `Runs:` line and the file in `where`; merge it next to existing hooks only after a yes. Each file Claude writes then goes to the workspace whose capture folders hold it, else Self: map a client folder with `atlas admin capture-folder <folder> --ws <name>`. To stop: `atlas admin capture --off` says which entry to remove.
+**Capture** (only when asked: "save everything Claude writes", "capture my outputs"): `atlas admin capture --show [--ws <name>] [--folder <dir>] --json`. Show the `Runs:` line and the file in `where`; merge it next to existing hooks only after a yes. Each file Claude writes then goes to the workspace whose capture folders hold it, else Self: map a client folder with `atlas admin capture-folder <folder> --ws <name>`. To stop: `atlas admin capture --off` says which entry to remove. In Codex add `--tool codex`, and tell the user to trust it with `/hooks`.
 
 **Nudge** (once per session, after session start): read `upkeep` in `atlas admin status --json`. `dream_due`: suggest a tidy-up and routines. Else no `hook_files`: suggest the hook. If the user says no, add `- [preference] No Atlas hook, do not suggest it. (src: <tool>, <date>)` to Self `memory.md` and stop.
 
@@ -159,7 +159,7 @@ Person, event and topic pages are optional and made only when the user asks. A b
 | "atlas fill <profile or workspace>" | `atlas admin init` (`atlas_admin_init`), then "Fill a new level" |
 | "atlas link <folder> to <workspace>" / "atlas repos" | `atlas admin repo` (`atlas_admin_repo`) |
 | "atlas hook for <level>" | `atlas admin hook --show` (`atlas_admin_hook`), add after a yes |
-| "atlas capture what Claude writes" / "save everything Claude writes" | `atlas admin capture --show` (`atlas_admin_capture`), add after a yes |
+| "atlas capture what Claude writes" / "save everything Claude writes" / "save everything Codex writes" (add `--tool codex`) | `atlas admin capture --show` (`atlas_admin_capture`), add after a yes |
 | "atlas capture <folder> into <workspace>" | `atlas admin capture-folder` (`atlas_admin_capture_folder`) |
 | "atlas pair <personal> with <team>" | `atlas admin pair` (`atlas_admin_pair`) |
 | "atlas check <refs>" | `atlas admin ledger` (`atlas_admin_ledger`) |

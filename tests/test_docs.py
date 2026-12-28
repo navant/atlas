@@ -103,3 +103,13 @@ def test_no_dashes_as_punctuation_in_docs():
             if "\u2014" in line or "\u2013" in line:
                 bad.append(f"{p.relative_to(REPO).as_posix()}:{i}")
     assert not bad, f"em or en dash used as punctuation: {', '.join(bad[:10])}"
+
+
+def test_llms_txt_links_every_site_page_and_no_missing_one():
+    """llms.txt is the map an AI reads: it must list each published page and nothing that is gone."""
+    text = (REPO / "llms.txt").read_text(encoding="utf-8")
+    linked = {m.strip("/") for m in re.findall(r"\(https://navant\.github\.io/atlas/([^)]*)\)", text)}
+    pages = {p.relative_to(REPO / "docs").with_suffix("").as_posix() for p in (REPO / "docs").rglob("*.md")
+             if p.relative_to(REPO / "docs").parts[0] != "archive"}
+    pages = {"" if p == "index" else p for p in pages} - {"CONTEXT-ARCHITECTURE"}  # linked on GitHub
+    assert linked == pages

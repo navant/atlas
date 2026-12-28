@@ -804,16 +804,18 @@ CAPTURE_DEFAULTS = {
 }
 CAPTURE_TOOLS = ("Write", "Edit", "MultiEdit", "NotebookEdit")
 CAPTURE_SECRET_NAMES = (".env", ".env.*", "*.pem", "*.key", "id_rsa*", "*.pfx", "credentials*.json", ".npmrc", ".pypirc")
-CAPTURE_LOG = "Incoming/claude-writes.md"
-CAPTURE_DIR = "Incoming/claude"
 _CAPTURE_LOG_MAX = 256 * 1024
+CAPTURE_AGENTS = ("claude", "codex")
+# Codex writes files with apply_patch: the patch text names them
+_PATCH_FILE = re.compile(r"^\*\*\* (Add File|Update File|Delete File|Move to): (.+?)\s*$", re.M)
 _CAPTURE_DUP_LINES = 200
 
 
-def capture_entry(ws: str | None = None) -> dict:
-    """The Claude Code PostToolUse hook that saves what Claude writes. Runs in the background (async)."""
+def capture_entry(ws: str | None = None, tool: str = "claude") -> dict:
+    """The PostToolUse hook that saves what Claude Code or Codex writes. Runs in the background (async)."""
     cmd = f"{_atlas_command()} admin capture" + (f" --ws {ws}" if ws else "")
-    return {"hooks": {"PostToolUse": [{"matcher": "|".join(CAPTURE_TOOLS), "hooks": [
+    matcher = "apply_patch" if tool == "codex" else "|".join(CAPTURE_TOOLS)
+    return {"hooks": {"PostToolUse": [{"matcher": matcher, "hooks": [
         {"type": "command", "command": cmd, "async": True, "timeout": 30}]}]}}
 
 
@@ -842,19 +844,28 @@ def _path_warning(r: dict, what: str) -> dict:
     return r
 
 
-def capture_setup(ws: str | None = None, folder: str | None = None, off: bool = False) -> dict:
+def capture_setup(ws: str | None = None, folder: str | None = None, off: bool = False,
+                  tool: str = "claude") -> dict:
     """The opt-in capture hook: entry, where it goes, and how to turn it off. Writes nothing."""
     root = config.get_root()
     target = config.resolve_target(root, ws) if ws else None
-    entry = capture_entry(target.name if target else None)
+    if tool not in CAPTURE_AGENTS:
+        raise AtlasError("bad_arguments", f"--tool must be one of: {', '.join(CAPTURE_AGENTS)}.")
+    agent = "Codex" if tool == "codex" else "Claude"
+    entry = capture_entry(target.name if target else None, tool)
     cmd = entry["hooks"]["PostToolUse"][0]["hooks"][0]["command"]
     where, scope = _hook_where(root, target, folder)
+    if tool == "codex":
+        if scope == "user":
+            where = [(_codex_home() / "hooks.json").as_posix()]
+        else:
+            where = [(Path(x).parents[1] / ".codex" / "hooks.json").as_posix() for x in where]
     if off:
         return {"ok": True, "status": "off", "scope": scope, "where": where, "hook": entry,
                 "message": f"To stop capture, remove the PostToolUse entry that runs '{cmd}' from "
                            f"{', '.join(where)}. Atlas edits nothing. Captures already saved stay in Incoming/."}
     if target:
-        dest = f"everything Claude writes goes to {target.name}"
+        dest = f"everything {agent} writes goes to {target.name}"
         if target.type == "team":
             dest += " (a team: captures go to its paired personal workspace, else Self)"
     else:
@@ -862,11 +873,14 @@ def capture_setup(ws: str | None = None, folder: str | None = None, off: bool = 
                 "else Self")
     note = (" This captures in every session on this computer." if scope == "user"
             else " Only sessions opened in that folder capture.")
-    msg = (f"Runs: {cmd} (after each Write, Edit, MultiEdit or NotebookEdit, in the background)\n"
+    when = "apply_patch file edit" if tool == "codex" else "Write, Edit, MultiEdit or NotebookEdit"
+    msg = (f"Runs: {cmd} (after each {when}, in the background)\n"
            f"Opt-in capture hook, written nowhere yet: {dest}. Markdown and text files are copied to "
-           f"Incoming/claude/, other files get one line in {CAPTURE_LOG}.{note} Show it to the user and, "
+           f"Incoming/{tool}/, other files get one line in Incoming/{tool}-writes.md.{note} Show it to the user and, "
            f"only after a yes, merge it into {', '.join(where)} next to the hooks already there. Never replace "
            "the file. To turn it off later, remove that entry (atlas admin capture --off says which).")
+    if tool == "codex":
+        msg += " Then run /hooks in Codex and trust the hook: Codex skips it until you do."
     r = {"ok": True, "status": "shown", "name": target.name if target else None, "scope": scope,
          "hook": entry, "where": where, "message": msg}
     return _path_warning(r, "after every write")
@@ -990,6 +1004,10 @@ def _real(p: Path | str) -> Path:
         return Path(p)
 
 
+def _codex_home() -> Path:
+    return Path(os.environ.get("CODEX_HOME") or Path.home() / ".codex")
+
+
 def _capture_skip(root: Path, path: Path, event: dict, settings: dict) -> str | None:
     """Why a written file is not captured, or None."""
     if _inside(path, _real(root)):
@@ -999,6 +1017,9 @@ def _capture_skip(root: Path, path: Path, event: dict, settings: dict) -> str | 
         return "temp folder"
     if _inside(path, _real(Path.home() / ".claude")):
         return "Claude's own folder"
+    codex = _real(_codex_home())
+    if _inside(path, codex) and not _inside(path, codex / "worktrees"):  # Codex keeps repo worktrees there
+        return "Codex's own folder"
     name = path.name.lower()
     if any(fnmatch.fnmatch(name, pat) for pat in CAPTURE_SECRET_NAMES):
         return "secret file"
@@ -1038,8 +1059,12 @@ def _slug(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "file"
 
 
+def _capture_agent(tool: str) -> str:
+    return "codex" if tool == "apply_patch" else "claude"
+
+
 def _capture_copy(root: Path, target: config.Target, path: Path, text: str, event: dict, tool: str) -> dict:
-    """Copy a text file into <level>/Incoming/claude/, or update the copy made from it before.
+    """Copy a text file into <level>/Incoming/claude/ (codex/ for Codex), or update the copy made from it before.
 
     The source is stored as a file:// link: the secret check skips links, so a long path never reads as a key."""
     src = path.as_uri()
@@ -1060,7 +1085,7 @@ def _capture_copy(root: Path, target: config.Target, path: Path, text: str, even
             return {"status": "unchanged", "path": rel}
         update(rel, doc, ws=target.name)
         return {"status": "updated", "path": rel}
-    dest = _unique(target.dir.resolve() / CAPTURE_DIR / f"{files.today()}-{_slug(path.stem)}.md")
+    dest = _unique(target.dir.resolve() / "Incoming" / _capture_agent(tool) / f"{files.today()}-{_slug(path.stem)}.md")
     rel = dest.relative_to(target.dir.resolve()).as_posix()
     create_file(rel, doc, ws=target.name, whole=True)
     spaces[_norm(path)] = rel
@@ -1071,20 +1096,82 @@ def _capture_copy(root: Path, target: config.Target, path: Path, text: str, even
 
 
 def _capture_line(target: config.Target, path: Path, event: dict, tool: str, note: str | None = None) -> dict:
-    """One line in <level>/Incoming/claude-writes.md, once per file per session."""
+    """One line in <level>/Incoming/claude-writes.md (codex-writes.md), once per file per session."""
     sid = str(event.get("session_id") or "unknown")[:8]
     mark = f"| {path.as_uri()} | session {sid}"
-    log = target.dir / CAPTURE_LOG
+    name = f"Incoming/{_capture_agent(tool)}-writes.md"
+    log = target.dir / name
     if log.is_file():
         tail = files.read_text(log, errors="replace")[0].split("\n")[-_CAPTURE_DUP_LINES:]
         if any(mark in ln for ln in tail):
-            return {"status": "seen", "path": CAPTURE_LOG}
+            return {"status": "seen", "path": name}
     else:
-        create_file(CAPTURE_LOG, None, ws=target.name)
+        create_file(name, None, ws=target.name)
     stamp = datetime.datetime.now().strftime("%H:%M")
     line = f"- {files.today()} {stamp} | {tool} {mark}" + (f" | {note}" if note else "")
-    add(CAPTURE_LOG, line, ws=target.name)
-    return {"status": "logged", "path": CAPTURE_LOG, "note": note}
+    add(name, line, ws=target.name)
+    return {"status": "logged", "path": name, "note": note}
+
+
+def _written_files(tool: str, tin: dict) -> list[str]:
+    """The files a tool call wrote. A Codex patch can name several; deleted and moved-from files are dropped."""
+    if tool != "apply_patch":
+        raw = tin.get("file_path") or tin.get("notebook_path")
+        return [raw] if raw else []
+    out: list[str | None] = []
+    for kind, name in _PATCH_FILE.findall(str(tin.get("command") or "")):
+        if kind == "Move to" and out:
+            out[-1] = name
+        else:
+            out.append(None if kind == "Delete File" else name)
+    return list(dict.fromkeys(x for x in out if x))
+
+
+def _capture_file(root: Path, raw: str, event: dict, tool: str, ws: str | None) -> dict:
+    cwd = event.get("cwd")
+    path = Path(raw).expanduser()
+    if not path.is_absolute() and cwd:
+        path = Path(cwd) / path
+    path = path.resolve()
+    if not path.is_file():
+        return {"status": "skipped", "why": "file missing"}
+    settings = _capture_settings(root)
+    why = _capture_skip(root, path, event, settings)
+    if why:
+        return {"status": "skipped", "why": why}
+    target = capture_target(root, path, cwd, ws)
+    if target is None:
+        log = root / ".atlas" / "capture-errors.log"
+        if not (log.exists() and "no_self:" in log.read_text(encoding="utf-8", errors="replace")):
+            _capture_log(root, "no_self", "a file matched no workspace and this memory has no Self; "
+                                          "add capture folders (atlas admin capture-folder) or Self")
+        return {"status": "skipped", "why": "no level"}
+    ext = path.suffix.lower()
+    copy_ext = [str(x).lower() for x in settings.get("copy_extensions") or []]
+    log_ext = settings.get("log_extensions")
+    if ext in copy_ext:
+        limit = int(settings.get("max_copy_kb") or 0) * 1024
+        with path.open("rb") as f:
+            data = f.read(limit + 1)
+        if len(data) > limit:
+            r = _capture_line(target, path, event, tool, "too big to copy")
+        else:
+            try:
+                text = data.decode("utf-8-sig")
+            except UnicodeDecodeError:
+                r = _capture_line(target, path, event, tool, "not utf-8 text")
+            else:
+                try:
+                    r = _capture_copy(root, target, path, text, event, tool)
+                except AtlasError as e:
+                    if e.code != "secret_detected":
+                        raise
+                    r = _capture_line(target, path, event, tool, "secret-blocked")
+    elif log_ext == "*" or (isinstance(log_ext, list) and ext in [str(x).lower() for x in log_ext]):
+        r = _capture_line(target, path, event, tool)
+    else:
+        return {"status": "skipped", "why": "extension not logged"}
+    return dict(r, target=target.name)
 
 
 def capture(event: dict, ws: str | None = None) -> dict:
@@ -1098,56 +1185,18 @@ def capture(event: dict, ws: str | None = None) -> dict:
             return {"status": "skipped", "why": "no event"}
         tool = str(event.get("tool_name") or "")
         tin = event.get("tool_input") if isinstance(event.get("tool_input"), dict) else {}
-        raw = tin.get("file_path") or tin.get("notebook_path")
+        written = _written_files(tool, tin)
         resp = event.get("tool_response")
-        if not raw:
+        if not written:
             return {"status": "skipped", "why": "no file"}
-        if isinstance(resp, str) or (isinstance(resp, dict) and resp.get("success") is False):
+        # Codex answers apply_patch with plain text, so only Claude's string means failure
+        if (isinstance(resp, str) and tool != "apply_patch") or (isinstance(resp, dict) and resp.get("success") is False):
             return {"status": "skipped", "why": "tool failed"}
-        cwd = event.get("cwd")
-        path = Path(raw).expanduser()
-        if not path.is_absolute() and cwd:
-            path = Path(cwd) / path
-        path = path.resolve()
-        if not path.is_file():
-            return {"status": "skipped", "why": "file missing"}
-        settings = _capture_settings(root)
-        why = _capture_skip(root, path, event, settings)
-        if why:
-            return {"status": "skipped", "why": why}
-        target = capture_target(root, path, cwd, ws)
-        if target is None:
-            log = root / ".atlas" / "capture-errors.log"
-            if not (log.exists() and "no_self:" in log.read_text(encoding="utf-8", errors="replace")):
-                _capture_log(root, "no_self", "a file matched no workspace and this memory has no Self; "
-                                              "add capture folders (atlas admin capture-folder) or Self")
-            return {"status": "skipped", "why": "no level"}
-        ext = path.suffix.lower()
-        copy_ext = [str(x).lower() for x in settings.get("copy_extensions") or []]
-        log_ext = settings.get("log_extensions")
-        if ext in copy_ext:
-            limit = int(settings.get("max_copy_kb") or 0) * 1024
-            with path.open("rb") as f:
-                data = f.read(limit + 1)
-            if len(data) > limit:
-                r = _capture_line(target, path, event, tool, "too big to copy")
-            else:
-                try:
-                    text = data.decode("utf-8-sig")
-                except UnicodeDecodeError:
-                    r = _capture_line(target, path, event, tool, "not utf-8 text")
-                else:
-                    try:
-                        r = _capture_copy(root, target, path, text, event, tool)
-                    except AtlasError as e:
-                        if e.code != "secret_detected":
-                            raise
-                        r = _capture_line(target, path, event, tool, "secret-blocked")
-        elif log_ext == "*" or (isinstance(log_ext, list) and ext in [str(x).lower() for x in log_ext]):
-            r = _capture_line(target, path, event, tool)
-        else:
-            return {"status": "skipped", "why": "extension not logged"}
-        return dict(r, target=target.name)
+        results = [_capture_file(root, raw, event, tool, ws) for raw in written]
+        if len(results) == 1:
+            return results[0]
+        main = next((r for r in results if r["status"] != "skipped"), results[0])
+        return dict(main, files=results)
     except Exception as e:  # a hook must never break or slow a session
         if root is not None:
             _capture_log(root, "error", f"{type(e).__name__}: {e}")
