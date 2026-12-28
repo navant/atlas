@@ -6,9 +6,9 @@
 
 Tell one AI tool something, and every other tool knows it. Switching tools? Take your memory, skills, rules, commands and MCP servers with you.
 
-<a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
+<a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0"> <a href="https://navant.github.io/atlas/"><img src="https://img.shields.io/badge/docs-navant.github.io%2Fatlas-4051B5" alt="Documentation"></a>
 
-[Install](#install) · [Add another AI](#add-another-ai) · [Connect your AI tool](#connect-your-ai-tool) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Documentation](https://navant.github.io/atlas/)
+[Install](#install) · [Add another AI](#add-another-ai) · [Connect your AI tool](#connect-your-ai-tool) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Documentation](https://navant.github.io/atlas/) · [Developer wiki](https://github.com/navant/atlas/tree/main/wiki)
 
 </div>
 
@@ -26,7 +26,7 @@ Your AI tools do the work, with their own connectors and skills. Atlas is the la
 | 🕰️ **Nothing old is lost** | An update keeps the old version, a delete goes to the archive, and a cleanup can be undone. |
 | 🔒 **Safe by default** | A key, token or password is never saved, for every tool, because the check is in the code. Team memory gets only what you share. |
 
-**Status:** 0.3. Early, tested on Windows, macOS and Linux. Full documentation: **[navant.github.io/atlas](https://navant.github.io/atlas/)**.
+**Status:** 0.4. Early, tested on Windows, macOS and Linux. Full documentation: **[navant.github.io/atlas](https://navant.github.io/atlas/)**.
 
 ## Install
 
@@ -401,7 +401,7 @@ Atlas is a standard MCP server over stdio. Give the tool:
 - args: `["mcp"]` (or `["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`)
 - env (optional): `ATLAS_WORKSPACE=<workspace name>`
 
-Tools exposed (23): `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, the five `atlas_ai_*` tools and the eleven `atlas_admin_*` tools. Full list: [MCP tools](https://navant.github.io/atlas/reference/mcp-tools/).
+Tools exposed (25): `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, the five `atlas_ai_*` tools and the thirteen `atlas_admin_*` tools. Full list: [MCP tools](https://navant.github.io/atlas/reference/mcp-tools/).
 </details>
 
 <details>

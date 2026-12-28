@@ -825,12 +825,16 @@ def move_skills(*, ws: str | None = None, apply: bool = False, undo: bool = Fals
             by_level.setdefault(mv["level"], [d, []])[1].append(mv["name"])
         for i, (level, (d, names)) in enumerate(by_level.items()):
             if level in emptied:
+                _writable(d / "Skills")  # on macOS and Linux a file is removed through its folder
                 for junk in (d / "Skills").iterdir():
                     _writable(junk)  # desktop.ini is often read-only
-                    junk.unlink()
+                    try:
+                        junk.unlink()
+                    except OSError:
+                        pass  # the folder then stays and is reported as left below
             old = d / "Skills"
-            if old.is_dir() and not any(old.iterdir()):
-                why = _remove_empty(old)
+            if old.is_dir() and (level in emptied or not any(old.iterdir())):
+                why = "a file in it could not be removed" if any(old.iterdir()) else _remove_empty(old)
                 if why:
                     left.append(level)
                     skipped.append({"level": level, "name": "Skills/", "reason": why})
