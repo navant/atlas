@@ -1,0 +1,31 @@
+# Release notes
+
+Atlas is published to PyPI as [`atlas-context`](https://pypi.org/p/atlas-context). The Claude Code plugin `atlas@atlas` carries the same version. To update, see [Install](getting-started/install.md#update-and-remove).
+
+## 0.3.1
+
+- Added a local ChatGPT desktop and Codex plugin in `dist/ChatGPT/atlas.zip`. The Claude archive moved to `dist/Claude/atlas.plugin`.
+
+- **Documentation site** at https://navant.github.io/atlas/: install, connect, guides, and a full reference for every command, MCP tool, setting, file format and error code.
+- Stale details fixed in the README, the skill's command reference, the design spec and the diagrams (23 MCP tools, six templates, `Topics/`, all dreaming steps).
+- No change to how Atlas behaves.
+
+## 0.3.0 (2026-12-27)
+
+- **Memory lines.** One line format for every memory, with type, tags, links, source and date. Same memories in other words are combined and counted (`frequency N, since <date>`). Close ones come back as `similar`, and `atlas update --settle` resolves them as same, replaced, rejected or both. `atlas admin undo --line` brings a settled line back.
+- **People, events and topics.** New `person`, `event` and `topic` templates. A bare name goes to `People/`, `Events/` or `Topics/` (set under `places`).
+- **Confirm before saving.** `atlas add --preview` writes nothing and returns suggested links (`link_hints`), tags and similar lines, so your AI asks before saving.
+- **Dreaming review** suggests pages to make or refresh.
+
+## 0.2.x (2026-12-26)
+
+- **PyPI release.** `uv tool install atlas-context`. The installer now installs the latest PyPI release, with `--main` for unreleased changes.
+- **Coding workspaces** (`--coding`, `atlas admin repo`) and the opt-in **session-start hook** for Claude Code (`atlas admin hook`).
+- **AI Toolkit**: `atlas ai discover`, `register`, `list`, `migrate`, `install`. Port skills, rules, commands, hooks, MCP servers and evals between AI tools. `atlas admin move-skills` moves old `Skills/` folders.
+- **Onboarding menu**, routines offer and next-step hints after each action.
+- **Dreaming** changes only Atlas's own memory files by default (`dream_scope: all` to widen it), removes empty folders it made, and no longer guesses links from plain words.
+- Fixes: plugin upload accepts the skill, release tests skip generated files.
+
+## 0.1.0
+
+First version: Markdown memory at three levels (Self, workspace, team), local SQLite search index, secret check on every write, team guard, dreaming and undo, connector ledger, `atlas admin init`, Claude Code plugin and MCP server.

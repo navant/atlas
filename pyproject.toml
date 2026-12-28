@@ -28,7 +28,7 @@ classifiers = [
 
 [project.urls]
 Homepage = "https://github.com/navant/atlas"
-Documentation = "https://github.com/navant/atlas/blob/main/docs/GUIDE.md"
+Documentation = "https://navant.github.io/atlas/"
 Issues = "https://github.com/navant/atlas/issues"
 
 [project.optional-dependencies]

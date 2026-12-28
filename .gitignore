@@ -164,4 +164,8 @@ __pycache__/
 build/
 .codegraph/
 !dist/
-!dist/atlas.plugin
+!dist/Claude/atlas.plugin
+!dist/ChatGPT/atlas.zip
+
+# MkDocs build output
+/site/

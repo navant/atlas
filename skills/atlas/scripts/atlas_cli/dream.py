@@ -1,6 +1,6 @@
 """Dreaming: the one upkeep step. Plain scripts, no AI.
 
-Steps: lock, index, scan (report only), clean, links and tags, overflow, log and unlock.
+Steps: lock, index, scan, clean, links and tags, overflow, empty folders, review, log and unlock.
 
 Every removal goes to Archive/history.md first, so `undo` can bring it back.
 Atlas never schedules this itself. The user runs `atlas admin dream` or schedules it.

@@ -8,7 +8,7 @@ Tell one AI tool something, and every other tool knows it. Switching tools? Take
 
 <a href="https://github.com/navant/atlas/actions/workflows/ci.yml"><img src="https://github.com/navant/atlas/actions/workflows/ci.yml/badge.svg" alt="CI"></a> <img src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white" alt="Python 3.10+"> <img src="https://img.shields.io/badge/dependencies-none-2EA043" alt="No dependencies"> <img src="https://img.shields.io/badge/license-Apache_2.0-blue" alt="Apache 2.0">
 
-[Install](#install) · [Add another AI](#add-another-ai) · [Connect your AI tool](#connect-your-ai-tool) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Full guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md)
+[Install](#install) · [Add another AI](#add-another-ai) · [Connect your AI tool](#connect-your-ai-tool) · [Next steps](#next-steps) · [Your spaces](#your-spaces) · [Switch AI tools](#switch-ai-tools) · [Commands](#commands) · [Documentation](https://navant.github.io/atlas/)
 
 </div>
 
@@ -26,7 +26,7 @@ Your AI tools do the work, with their own connectors and skills. Atlas is the la
 | 🕰️ **Nothing old is lost** | An update keeps the old version, a delete goes to the archive, and a cleanup can be undone. |
 | 🔒 **Safe by default** | A key, token or password is never saved, for every tool, because the check is in the code. Team memory gets only what you share. |
 
-**Status:** v0.1. Early, tested on Windows, macOS and Linux.
+**Status:** 0.3. Early, tested on Windows, macOS and Linux. Full documentation: **[navant.github.io/atlas](https://navant.github.io/atlas/)**.
 
 ## Install
 
@@ -205,7 +205,7 @@ Restart Claude Code. **Check:** `/mcp` lists Atlas.
 <details>
 <summary><img src="https://img.shields.io/badge/-Claude-D97757?logo=claude&logoColor=white" height="20" alt="Claude"> <b>Claude Code: more options</b></summary>
 
-**Install from a file.** Where you can't add a marketplace, use [`dist/atlas.plugin`](https://github.com/navant/atlas/blob/main/dist/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
+**Install from a file.** Where you can't add a marketplace, use [`dist/Claude/atlas.plugin`](https://github.com/navant/atlas/blob/main/dist/Claude/atlas.plugin). It is rebuilt with `python3 scripts/build_plugin.py` whenever the plugin changes.
 
 **Python.** The plugin starts its server with `python3` (Python 3.10 or newer). macOS: the built-in `python3` is 3.9, so install a newer one (`brew install python` or python.org). Windows: if `python3` is not found, install Python from the Microsoft Store or the Python install manager, or edit the plugin's `.mcp.json` to use `py`. The plugin files are `.claude-plugin/plugin.json`, `.claude-plugin/marketplace.json` and `.mcp.json`. The code ships inside the skill, so nothing else needs installing.
 
@@ -243,7 +243,16 @@ Atlas must run on your computer to reach your memory folder, so add it as a loca
 <details>
 <summary><img src="https://img.shields.io/badge/-ChatGPT_and_Codex-412991" height="20" alt="ChatGPT and Codex"> <b>ChatGPT desktop and Codex</b></summary>
 
-The ChatGPT desktop app, the Codex CLI and the Codex IDE extension share one config, `~/.codex/config.toml`. Add Atlas once and all three have it.
+**Local plugin for ChatGPT desktop and Codex.** Install Atlas first and check that `atlas --version` works on your PATH. Download [atlas.zip](https://github.com/navant/atlas/raw/main/dist/ChatGPT/atlas.zip) and extract it into a permanent folder called `atlas-local`, including the hidden `.agents` folder. From its parent folder run:
+
+```text
+codex plugin marketplace add ./atlas-local
+codex plugin add atlas@atlas-local
+```
+
+Restart ChatGPT desktop and check `/mcp` in a Work or Codex thread. The plugin provides the Atlas skill and runs `atlas mcp` locally. Skip manual server setup if you use the plugin.
+
+**Manual setup.** The ChatGPT desktop app, the Codex CLI and the Codex IDE extension share one config, `~/.codex/config.toml`. Add Atlas once and all three have it.
 
 **In the ChatGPT desktop app:** **Settings > MCP servers > Add server**, choose **STDIO**, enter the full path to `atlas` as the command and `mcp` as the argument, save, then restart the app.
 
@@ -392,7 +401,7 @@ Atlas is a standard MCP server over stdio. Give the tool:
 - args: `["mcp"]` (or `["<repo>/skills/atlas/scripts/atlas.py", "mcp"]`)
 - env (optional): `ATLAS_WORKSPACE=<workspace name>`
 
-Tools exposed: `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive` and the rest of `atlas admin`.
+Tools exposed (23): `atlas_create`, `atlas_fetch`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, the five `atlas_ai_*` tools and the eleven `atlas_admin_*` tools. Full list: [MCP tools](https://navant.github.io/atlas/reference/mcp-tools/).
 </details>
 
 <details>
@@ -550,10 +559,11 @@ Wednesday, in Codex
 | To | Say | Or type |
 |---|---|---|
 | **Get started** | "set up atlas" · "set up atlas for this repo" · "add Self" · "fill in my profile" | `atlas create --root <dir>` · `atlas create self` · `atlas admin init` |
-| **Remember** | "atlas remember we chose option B" · "remember I like short answers" | `atlas add memory.md --text "<line>"` |
+| **Remember** | "atlas remember we chose option B" · "remember I like short answers" | `atlas add memory.md --text "<line>"` (`--preview` to see suggested links first) · `atlas update memory.md --settle "<old>" --with "<new>" --as replaced` |
+| **Make a page** | "make a page for Ana Lee" · "write up the Acme offsite" · "make a topic page for pricing" | `atlas create "Ana Lee.md" --template person` (also `event`, `topic`) |
 | **Find** | "what do we know about pricing?" · "atlas find option B" · "atlas related Acme" | `atlas search <text>` (`--tag`, `--category`, `--past`, `--history`, `--backlinks`, `--related`) |
 | **Read** | "what does atlas know about me?" | `atlas fetch [<file>]` (no file: what an AI reads at session start) |
-| **Save an output** | "atlas save this" (a report or plan becomes a page; a PDF, deck or link gets a line pointing to it) | `atlas create <file>.md` (`--template project`, `area`, `person`) · `atlas update <file>` (old version kept) |
+| **Save an output** | "atlas save this" (a report or plan becomes a page; a PDF, deck or link gets a line pointing to it) | `atlas create <file>.md` (`--template project`, `area`, `person`, `event`, `topic`) · `atlas update <file>` (old version kept) |
 | **Keep a client or project apart** | "new workspace acme" · "fill acme from my Acme folder" | `atlas create acme` · `atlas create <folder>/` |
 | **Remember decisions for code** | "new coding workspace web for this repo" · "link this repo to web" | `atlas create web --coding --repo <dir>` · `atlas admin repo <dir> --ws web` |
 | **Share with your team** | "new team workspace acme-team in <shared folder>" · "atlas tell the team the kickoff moved" | `atlas create acme-team --type team --path <dir>` · `atlas admin pair` |
@@ -562,7 +572,7 @@ Wednesday, in Codex
 | **Put away** | "delete this note" · "archive the acme project" | `atlas delete <file>` (to the archive) · `atlas archive <folder>` |
 | **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
 
-After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [guide](https://github.com/navant/atlas/blob/main/docs/GUIDE.md#7-everyday-use-from-the-terminal) and [the full list](https://github.com/navant/atlas/blob/main/skills/atlas/references/commands.md).
+After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [everyday use](https://navant.github.io/atlas/guides/everyday-use/) and the [CLI reference](https://navant.github.io/atlas/reference/cli/).
 
 ## How it works
 
@@ -603,7 +613,7 @@ I want Atlas to use my existing Obsidian vault at "<vault folder>" as Self, and 
 9. Run `atlas admin index` and `atlas admin scan`, and report what scan found without changing any file.
 ```
 
-More: [guide, section 10](https://github.com/navant/atlas/blob/main/docs/GUIDE.md#10-obsidian-optional-and-worth-it).
+More: [Obsidian guide](https://navant.github.io/atlas/guides/obsidian/).
 
 </details>
 
@@ -619,7 +629,7 @@ Install Atlas there (steps 1 and 2), then say "set up atlas" and give it the fol
 ```
 My Memory/                    your folder, can be synced
 ├── atlas.json                the one settings file
-├── templates/                memory, project, area, person
+├── templates/                memory, project, area, person, event, topic
 ├── self/                     you: AGENTS.md, me.md, memory.md, AI-Toolkit/, Archive/
 └── workspaces/alpha/         AGENTS.md, memory.md, Archive/ (other folders appear when used)
                               plus anything you add: Clippings/, Daily Notes/ ...
@@ -644,4 +654,4 @@ python -m venv .venv
 .venv/Scripts/python -m pytest
 ```
 
-On macOS and Linux use `.venv/bin/python`. Standard library only. Design: [docs/CONTEXT-ARCHITECTURE.md](https://github.com/navant/atlas/blob/main/docs/CONTEXT-ARCHITECTURE.md).
+On macOS and Linux use `.venv/bin/python`. Standard library only. Design: [docs/CONTEXT-ARCHITECTURE.md](https://github.com/navant/atlas/blob/main/docs/CONTEXT-ARCHITECTURE.md). Internal developer wiki: [wiki/](https://github.com/navant/atlas/tree/main/wiki). Documentation rules: [AGENTS.md](https://github.com/navant/atlas/blob/main/AGENTS.md).
