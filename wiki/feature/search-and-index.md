@@ -23,11 +23,11 @@ A file is "changed" when its `st_mtime_ns` or size differs from the stored row (
 - Files under `Archive/` are `archived=1` and their lines are `state='past'`.
 - Only current, non-sensitive lines go into `text_fts`.
 
-`index.ensure_fresh` is a full incremental `reindex` (233-234). It runs before every search, status, Map and graph query, so the index catches edits made outside Atlas (Obsidian, a text editor, sync).
+`index.ensure_fresh` is a full incremental `reindex` (185-214). It runs before every search, status, Map and graph query, so the index catches edits made outside Atlas (Obsidian, a text editor, sync).
 
 ## Query
 
-`memory.search` (`memory.py` 1221-1245) validates `--since`/`--before` as `YYYY-MM-DD`, picks the levels the caller may see (`_search_levels` 1206-1211), refreshes the index, then calls `index.query` (241-291).
+`memory.search` (`memory.py` 1586-1610) validates `--since`/`--before` as `YYYY-MM-DD`, picks the levels the caller may see (`_search_levels` 1571-1576), refreshes the index, then calls `index.query` (241-291).
 
 ```mermaid
 sequenceDiagram
@@ -93,10 +93,10 @@ The user-facing version is `docs/concepts/search.md`. Change both together.
 
 | Mode | Function | What it does |
 |---|---|---|
-| `--tags` | `memory.tags` 2023-2041 | tag counts from current, non-sensitive lines plus front matter tags of live files |
-| `--history` | `memory.show_history` 387-393 | the level's `Archive/history.md`, newest first |
-| `--backlinks NAME` | `memory.backlinks` 2044-2069 | lines whose link target is NAME or any title, alias or unique file name of the file NAME identifies (`_name_forms` 2006-2020) |
-| `--related NAME [--depth 1..5] [--relation R]` | `memory.related` 2072-2146 | breadth-first walk over link edges (source file title to target), both directions, returns things with distance and the lines that connect them |
+| `--tags` | `memory.tags` 2393-2411 | tag counts from current, non-sensitive lines plus front matter tags of live files |
+| `--history` | `memory.show_history` 751-757 | the level's `Archive/history.md`, newest first |
+| `--backlinks NAME` | `memory.backlinks` 2414-2439 | lines whose link target is NAME or any title, alias or unique file name of the file NAME identifies (`_name_forms` 2376-2390) |
+| `--related NAME [--depth 1..5] [--relation R]` | `memory.related` 2442-2516 | breadth-first walk over link edges (source file title to target), both directions, returns things with distance and the lines that connect them |
 
 `related` loads edges with one SQL query and walks them in Python. Names are made canonical through title, aliases, then unique file stems, so `[[acme]]`, `[[Acme Corp]]` and the file `acme-corp.md` land on one node.
 

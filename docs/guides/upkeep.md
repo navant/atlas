@@ -70,3 +70,5 @@ Say **"set up routines"**: your AI offers these and schedules only what you pick
 ## Status
 
 `atlas admin status` shows your memory folder, the index, each space and its size, problems with a fix for each, and upkeep: when dreaming last ran, whether it is due, and whether a session-start hook is set.
+
+To see what a tidy-up or any other write changed, line by line, turn on [git history](history.md).

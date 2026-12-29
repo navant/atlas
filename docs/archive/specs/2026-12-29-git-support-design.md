@@ -1,6 +1,6 @@
 # Git support: memory history and worktree clean-up
 
-Date: 2026-12-29. Status: draft for the owner's review. No code written yet.
+Date: 2026-12-29. Status: part A is built (0.6.0). Part B is not.
 
 ## Why
 

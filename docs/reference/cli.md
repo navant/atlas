@@ -7,7 +7,7 @@ The CLI has seven everyday commands, an `atlas ai` group for the AI Toolkit, an 
 ```text
 atlas create | fetch | add | update | delete | search | archive
 atlas ai     discover | register | list | migrate | install
-atlas admin  status | init | pair | repo | hook | move-skills | ledger | dream | undo | index | scan
+atlas admin  status | init | pair | repo | hook | git | move-skills | ledger | dream | undo | index | scan
 atlas mcp
 ```
 
@@ -499,6 +499,33 @@ The folder must exist and must not hold or sit inside the memory folder (`bad_pa
 ```bash
 atlas admin capture-folder ~/clients/acme --ws acme
 atlas admin capture-folder --ws acme
+```
+
+### admin git
+
+Optional git history of your memory, on this computer only. Without a flag it shows what it would do and changes nothing.
+
+```text
+atlas admin git [--apply | --off] [--ws TEAM] [--json]
+atlas admin git --log [path] [--diff] [--sensitive] [--limit N] [--ws WS] [--json]
+```
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--apply` | Turn it on and record the current files. | off |
+| `--off` | Turn it off. What was recorded stays. | off |
+| `--log` | Show recorded changes, newest first. | off |
+| `path` | With `--log`: only this file or folder, relative to the workspace. | everything the level may see |
+| `--diff` | With `--log`: also the lines that changed. | off |
+| `--sensitive` | With `--diff`: include `[sensitive]` lines. | off |
+| `--limit` | With `--log`: most changes to show. | `20` |
+| `--ws` | With `--log`: the level. With `--apply` or `--off`: a team workspace in its own shared folder. | see Global behavior |
+
+Once it is on, each write makes one commit. If the commit fails, the write still succeeds and the result has a `warning`. See [See what changed](../guides/history.md).
+
+```bash
+atlas admin git --apply
+atlas admin git --log memory.md --ws acme --diff
 ```
 
 ### admin move-skills

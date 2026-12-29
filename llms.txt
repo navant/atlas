@@ -25,6 +25,7 @@
 - [Save what Claude and Codex write](https://navant.github.io/atlas/guides/capture/)
 - [Switch AI tools](https://navant.github.io/atlas/guides/switch-tools/)
 - [Upkeep and dreaming](https://navant.github.io/atlas/guides/upkeep/)
+- [See what changed (git history)](https://navant.github.io/atlas/guides/history/): optional, local only
 - [Bots and connectors](https://navant.github.io/atlas/guides/bots/)
 - [Obsidian](https://navant.github.io/atlas/guides/obsidian/)
 

@@ -130,8 +130,9 @@ Each computer keeps a small local folder that is never synced. It holds `config.
 
 | Item | Meaning |
 |---|---|
-| `config.json` | `{"root": "<memory root>"}`. Written by `atlas create --root`. Without it, commands fail with `not_set_up`. |
+| `config.json` | `{"root": "<memory root>"}`. Written by `atlas create --root`. Without it, commands fail with `not_set_up`. With git history on, also `"git": {"enabled": true, "teams": []}`; `teams` lists team workspaces with their own history. |
 | `atlas.db` | The SQLite search index. A cache rebuilt from your files. Deleting it changes nothing but speed. |
+| `git/` | The optional [git history](../guides/history.md): `memory.git`, and `team-<name>.git` for a team in its own shared folder. Deleting it loses the history, never your notes. |
 | `logs/dream-<date>.log` | One log per dreaming day. `admin status` reads the newest for `last_dream`. |
 
 ```json title="config.json"

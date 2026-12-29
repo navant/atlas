@@ -10,7 +10,7 @@ Exception: the scan step (below) uses `scan.scan_tree`, which tags sensitive bul
 
 ## Steps
 
-`dream()` (758-850) first builds the names (titles, aliases, file stems) of every level, then for each level (Self and each workspace, or just `--ws`):
+`dream()` (759-851) first builds the names (titles, aliases, file stems) of every level, then for each level (Self and each workspace, or just `--ws`):
 
 ```mermaid
 flowchart TD
@@ -48,7 +48,7 @@ flowchart TD
 
 Limits come from `atlas.json` `limits` (defaults `memory.md` 150, `brief.md` 30, `me.md` 80).
 
-For each limits file over its limit, up to 10 rounds (`_overflow` 627-672):
+For each limits file over its limit, up to 10 rounds (`_overflow` 627-678):
 
 1. Group bullets by subject: the shown title of the first link, else the first non-`important` tag (`_subject` 509-516). Sensitive and `#important` lines never move.
 2. Take the largest subject with 2+ lines. Its lines move to `<Subject>/notes.md` (or `atlas-notes.md` if the user already owns a `notes.md` that is not `type: subject`), created with `type: subject` front matter (`_subject_dest` 566-569, `_new_subject_file` 533-535). Each moved line is logged `dream overflow to <dest>`.
@@ -69,7 +69,7 @@ An AI may then act through the CLI: settle pairs, refresh or make pages, check s
 
 ## Undo
 
-`atlas admin undo <date>` (`undo` 934-999) walks each level's `history.md` newest first and reverses every row dated `<date>` whose reason starts with `dream`:
+`atlas admin undo <date>` (`undo` 936-1001) walks each level's `history.md` newest first and reverses every row dated `<date>` whose reason starts with `dream`:
 
 | Reason | Reverse |
 |---|---|
@@ -82,7 +82,7 @@ An AI may then act through the CLI: settle pairs, refresh or make pages, check s
 
 Each reversed history row is deleted, then the index is refreshed. User rows (updates, deletes, settles) are never touched by a date undo.
 
-`atlas admin undo <date> --line "<exact removed line>"` (`_undo_line` 898-931) reverses one settle or add-merge: it finds a row with reason `superseded_by`, `rejected_for` or `merged_into`, restores the line, and if a following `settle_changed_to` row exists, puts the survivor back as it was. It refuses (`line_not_found`) if the survivor has changed since.
+`atlas admin undo <date> --line "<exact removed line>"` (`_undo_line` 899-932) reverses one settle or add-merge: it finds a row with reason `superseded_by`, `rejected_for` or `merged_into`, restores the line, and if a following `settle_changed_to` row exists, puts the survivor back as it was. It refuses (`line_not_found`) if the survivor has changed since.
 
 ## Testing
 

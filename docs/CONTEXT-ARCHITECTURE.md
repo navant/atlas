@@ -401,8 +401,11 @@ A Python package, standard library only. The CLI and the MCP server expose the s
 | `atlas admin repo [<folder>] --ws <name> [--remove]` | Links a code folder to a workspace and makes it a coding workspace. No folder: lists linked code |
 | `atlas admin hook --show [--ws <name>] [--folder <dir>]` | Opt-in session-start hook for Self, a workspace or a team. Writes nothing: returns the entry and where it goes. Without `--show` it is the hook itself |
 | `atlas admin capture --show [--ws <name>] [--folder <dir>]` | Opt-in capture hook (Claude Code `PostToolUse`, async): saves each file Claude writes into the level chosen from its path. Writes nothing: returns the entry and where it goes. `--off` says what to remove. Without either it is the hook itself (see below) |
+| `atlas admin git [--apply\|--off]`, `atlas admin git --log [path] [--diff]` | Optional git history of memory (see below). Shows the plan unless `--apply` |
 | `atlas admin capture-folder [<folder>] --ws <name> [--remove]` | Maps a folder to a workspace (`capture_folders` in `atlas.json`), so captures from it go there |
 | `atlas admin init [--ws <name>] [--from <path>...]` | Reads, never writes: which starting files are still bare templates, and what other AI tools already hold (secrets removed). Self reads user-level tool files; a workspace reads only `--from` |
+
+**Git history** is optional and off until the user turns it on; Atlas never installs git. Each write, dreaming run and undo then makes one commit of every tracked change (`*.md`, `atlas.json`, `workspace.json`). The repo and the switch live in local app data, not in the root, so drive sync cannot damage them and each computer has its own history. Atlas never pushes, and a git problem is a warning, never a failed write. Git adds no secret check of its own: the check on every write is the only one. `--log --diff` leaves out `[sensitive]` lines.
 
 In code linked to a coding workspace, that workspace is the default (after `--ws` and `ATLAS_WORKSPACE`). Atlas never installs a hook: `atlas admin hook --show` returns one for the user to approve, per folder or for every session.
 
@@ -712,7 +715,7 @@ allowed-tools: Bash(atlas *), Bash(python3 *), Bash(python *), Bash(py *), Bash(
 | Rules | The memory bar, connector first, sources, never write secrets, sensitive and team guard, links and tags, never open `atlas.db` by hand, nothing old is deleted, workspaces stay apart |
 | Gotchas | Empty until real use fills it in |
 
-The MCP server exposes the same operations as 25 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
+The MCP server exposes the same operations as 26 tools: `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive`, `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install`, `atlas_admin_status`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_git`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_ledger`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan`. Tools without a skill system get the same behavior, and the rules travel in `AGENTS.md`. The team guard and the secret block run inside the CLI and MCP server, so they hold for every tool.
 
 ### 13.3 How the skill works with the files and `atlas.db`
 
@@ -767,7 +770,8 @@ The MCP server exposes the same operations as 25 tools: `atlas_fetch`, `atlas_cr
 | Coding workspaces (`--coding`, `admin repo`) and the opt-in session-start hook (`admin hook`) | Built |
 | Fill a level: `admin init` reads Claude Code, Codex, Gemini CLI, opencode and Windsurf context | Built |
 | Pairing: `admin pair`, `create --pair` | Built |
-| Skill, MCP server (25 tools), plugin manifest and marketplace entry | Built |
+| Git history: `admin git` (opt in, local only) | Built (0.6.0) |
+| Skill, MCP server (26 tools), plugin manifest and marketplace entry | Built |
 | Runs on Windows, macOS and Linux (Python 3.10+) | Built, tested in CI |
 
 ### 13.5 Not built yet
@@ -777,6 +781,7 @@ The MCP server exposes the same operations as 25 tools: `atlas_fetch`, `atlas_cr
 | Secret store | OS keychain for personal, `age` for teams, `secret:<name>` references |
 | Search fallback | ripgrep or file walk if SQLite cannot be used; SQLite ships with Python, so this is rarely needed |
 | Usage ranking | Fill `hits` and rank search by use |
+| Worktree clean-up | Dreaming lists old git worktrees of linked code; a command removes the safe ones after a yes |
 | Archive on done | Dreaming moving finished initiatives to Archive |
 | Vectors | A local embedding model only, added as a column in `atlas.db` |
 

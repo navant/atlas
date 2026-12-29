@@ -13,7 +13,7 @@ One per level, at `<level>/.atlas/ledger.md`:
 - chat:C042/1734870000.1234 2026-12-22 ana
 ```
 
-One line per item: `- <ref> <date> <by>`. `_ledger_rows` (1751-1758) parses lines that start with `- ` and have at least three fields; the first row for a ref wins.
+One line per item: `- <ref> <date> <by>`. `_ledger_rows` (2526-2533) parses lines that start with `- ` and have at least three fields; the first row for a ref wins.
 
 `.atlas/` is skipped by the indexer and by dreaming, so the ledger is not searchable and never tidied. It is a plain Markdown file in the synced memory folder, so every machine sees it.
 

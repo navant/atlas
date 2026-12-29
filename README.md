@@ -590,6 +590,7 @@ Wednesday, in Codex
 | **Share skills between tools** | "atlas register my skills" · "atlas install pdf-report" | `atlas ai register` · `atlas ai list` · `atlas ai install <item> --tool <tool>` |
 | **Put away** | "delete this note" · "archive the acme project" | `atlas delete <file>` (to the archive) · `atlas archive <folder>` |
 | **Keep it tidy** | "atlas status" · "atlas clean up" · "atlas undo last cleanup" · "set up routines" · "add the Atlas hook" | `atlas admin status` · `atlas admin dream` · `atlas admin undo <date>` · `atlas admin hook --show` |
+| **See what changed** | "atlas git history" · "what changed in memory.md?" | `atlas admin git` · `atlas admin git --log memory.md --diff` (optional, needs git, stays on this computer) |
 | **Save what Claude writes** | "save everything Claude writes" · "capture ~/clients/acme into acme" | `atlas admin capture --show` · `atlas admin capture-folder <dir> --ws acme` |
 
 After each action your AI suggests one sensible next step. In a terminal, content comes from `--text` or standard input, `--ws <name>` picks a workspace and `--json` gives short JSON. `atlas mcp` runs the MCP server. More: [everyday use](https://navant.github.io/atlas/guides/everyday-use/) and the [CLI reference](https://navant.github.io/atlas/reference/cli/).

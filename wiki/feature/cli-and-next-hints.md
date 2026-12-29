@@ -20,7 +20,7 @@ atlas [--version]
   admin status | ledger | pair | repo | hook | move-skills | init | dream | undo | index | scan
 ```
 
-Registration: core verbs `_register_core` (121-201), admin plumbing `_register_core_admin` (204-251), AI Toolkit `_register_ai` (267-315), dream, undo, index `_register_dream_admin` (330-344), scan `_register_scan_admin` (349-353), `mcp` (358-366). `build_parser` (371-385) assembles them; a shared parent parser adds `--json` to every leaf.
+Registration: core verbs `_register_core` (150-230), admin plumbing `_register_core_admin` (233-311), AI Toolkit `_register_ai` (327-375), dream, undo, index `_register_dream_admin` (390-404), scan `_register_scan_admin` (409-413), `mcp` (358-366). `build_parser` (431-445) assembles them; a shared parent parser adds `--json` to every leaf.
 
 Rule from AGENTS.md: seven everyday verbs only. New operations become flags or `atlas admin` subcommands.
 
@@ -50,7 +50,7 @@ flowchart TD
     R -->|other exception| I[same, code internal]
 ```
 
-`main` (403-416) reconfigures stdout and stderr to UTF-8 first, so non-ASCII text prints on Windows. `_out` (388-392) prints the whole result with `--json`, else only `message`. `_fail` (395-400) prints a structured error. Exit code 0 on success, 1 on any error. An unexpected exception never shows a traceback; it becomes `internal` with the exception type and text.
+`main` (463-476) reconfigures stdout and stderr to UTF-8 first, so non-ASCII text prints on Windows. `_out` (448-452) prints the whole result with `--json`, else only `message`. `_fail` (455-460) prints a structured error. Exit code 0 on success, 1 on any error. An unexpected exception never shows a traceback; it becomes `internal` with the exception type and text.
 
 Error codes are stable strings raised as `AtlasError(code, message)` (`config.py` 16-22), for example `not_set_up`, `no_self`, `workspace_not_found`, `bad_file`, `file_missing`, `file_exists`, `path_outside_target`, `no_content`, `secret_detected`, `team_sensitive`, `needs_confirmation`, `line_not_found`, `line_not_unique`, `bad_encoding`, `bad_arguments`, `bad_date`. Skills and tests match on these codes, so do not rename them.
 

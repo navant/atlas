@@ -2,6 +2,11 @@
 
 Atlas is published to PyPI as [`atlas-context`](https://pypi.org/p/atlas-context). The Claude Code plugin `atlas@atlas` carries the same version. To update, see [Install](getting-started/install.md#update-and-remove).
 
+## 0.6.0
+
+- **Git history** (opt in). If git is installed, `atlas admin git --apply` records each change to memory as a commit, kept on this computer outside your memory folder. `atlas admin git --log [file] [--diff]` shows what changed. New MCP tool `atlas_admin_git`. Never pushed, and not a backup. See [See what changed](guides/history.md).
+- New docs page: [How search works](concepts/search.md).
+
 ## 0.5.0
 
 - **Capture for Codex** (opt in). `atlas admin capture --show --tool codex` gives a `PostToolUse` entry for `~/.codex/hooks.json`; trust it with `/hooks` in Codex. Files Codex edits with `apply_patch` are copied to `Incoming/codex/`, others get a line in `Incoming/codex-writes.md`. See [Save what Claude and Codex write](guides/capture.md#codex).

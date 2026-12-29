@@ -92,6 +92,7 @@ nav:
       - Save what Claude writes: guides/capture.md
       - Switch AI tools (AI Toolkit): guides/switch-tools.md
       - Upkeep and dreaming: guides/upkeep.md
+      - See what changed (git history): guides/history.md
       - Bots and connectors: guides/bots.md
       - Obsidian: guides/obsidian.md
   - Reference:

@@ -16,7 +16,7 @@ sequenceDiagram
     S-->>C: serverInfo, tools capability, instructions (mcp_instructions.md)
     C->>S: tools/list
     S->>P: build_parser, walk leaves
-    S-->>C: 25 tools with JSON schemas
+    S-->>C: 26 tools with JSON schemas
     C->>S: tools/call atlas_add {path, text}
     S->>P: parse_args([add, path, --text=...])
     P->>M: memory.add(...)
