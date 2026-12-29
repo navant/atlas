@@ -14,6 +14,7 @@
 - [How Atlas works](https://navant.github.io/atlas/concepts/how-it-works/)
 - [Spaces and who sees what](https://navant.github.io/atlas/concepts/spaces/)
 - [How search works](https://navant.github.io/atlas/concepts/search/): the index, FTS5, what matches and the order of results
+- [How memory stays clean](https://navant.github.io/atlas/concepts/memory-quality/): conflicts, strength, tags, git history
 
 ## Guides
 
