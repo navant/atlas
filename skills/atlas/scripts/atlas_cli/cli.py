@@ -137,6 +137,16 @@ def _capture(a) -> dict:
     return {"ok": True, "message": msg, **r}
 
 
+def _git(a) -> dict:
+    if a.log:
+        if a.apply or a.off:
+            raise AtlasError("bad_arguments", "Use --log on its own, without --apply or --off.")
+        return memory.git_log(a.path, ws=a.ws, diff=a.diff, sensitive=a.sensitive, limit=a.limit)
+    if a.path or a.diff or a.sensitive:
+        raise AtlasError("bad_arguments", "A path, --diff and --sensitive go with --log.")
+    return memory.git_setup(a.ws, apply=a.apply, off=a.off)
+
+
 def _register_core(sub, common) -> None:
     s = sub.add_parser("fetch", parents=[common], help="read a file (no path: what a bot reads at session start)")
     s.add_argument("path", nargs="?", help="file in the workspace, for example Notes/plan.md")
@@ -272,6 +282,19 @@ def _register_core_admin(admin, common) -> None:
     s.add_argument("--remove", action="store_true", help="stop capturing that folder into the workspace")
     ws_opt(s)
     s.set_defaults(run=lambda a: memory.capture_folder(a.path, ws=a.ws, remove=a.remove))
+
+    s = admin.add_parser("git", parents=[common],
+                         help="optional git history of memory, on this computer only: shows what it would do; "
+                              "--apply turns it on, --off turns it off, --log reads it")
+    s.add_argument("path", nargs="?", help="with --log: only this file or folder, relative to the workspace")
+    s.add_argument("--apply", action="store_true", help="turn it on (after the user says yes)")
+    s.add_argument("--off", action="store_true", help="turn it off; the recorded history stays")
+    s.add_argument("--log", action="store_true", help="show recorded changes, newest first")
+    s.add_argument("--diff", action="store_true", help="with --log: also the lines that changed")
+    s.add_argument("--sensitive", action="store_true", help="with --diff: include lines tagged [sensitive]")
+    s.add_argument("--limit", type=int, default=20, help="with --log: most changes to show")
+    ws_opt(s)
+    s.set_defaults(run=_git)
 
     s = admin.add_parser("move-skills", parents=[common],
                          help="move old Skills/ folders into the AI Toolkit (shows the plan; --apply to move, --undo to move back)")

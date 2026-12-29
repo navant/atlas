@@ -53,14 +53,14 @@ A team folder keeps its own `workspace.json` (`name`, `type`, `members`, `dream_
 
 ## Setup
 
-`atlas create --root <dir>` calls `memory.setup` (`memory.py` 121-162):
+`atlas create --root <dir>` calls `memory.setup` (`memory.py` 482-523):
 
-1. Seeds `atlas.json` and the six templates, never overwriting (`_seed` 51-59, `_Writer` 87-112).
+1. Seeds `atlas.json` and the six templates, never overwriting (`_seed` 412-420, `_Writer` 448-473).
 2. Makes Self for new memory, unless `make_self=False`. Existing memory without Self never gets one added here.
 3. Writes `{"root": ...}` to `config.json`, creates any `--workspace` names, reindexes.
 4. If `atlas.json` already existed, reports "Found existing Atlas memory" (a second computer joining).
 
-`atlas create <name> --root <dir>` sets up with no Self and creates that workspace (`cli.py` 67-81). `atlas create self` adds Self later (`memory.add_self` 165-178).
+`atlas create <name> --root <dir>` sets up with no Self and creates that workspace (`cli.py` 67-81). `atlas create self` adds Self later (`memory.add_self` 527-540).
 
 Workspace names: lowercase letters, digits and hyphens; `self` and `me` are reserved (`NAME_RE`, `RESERVED_NAMES`, lines 22-23, check 199-200). Joining a team folder that already has `workspace.json` reports `joined` and leaves its files alone (lines 240, 247).
 
@@ -84,23 +84,23 @@ flowchart TD
 
 | Reader | Sees | Code |
 |---|---|---|
-| Self | Self, `me`, and every workspace and team (search) | `memory._search_levels` 811-816 |
-| Personal workspace | itself, plus `self/me.md` when `reads_self` contains `me.md` (default on create) | `_reads_me` 443-448, default at 217 |
-| Team workspace | itself only for search; at session start also `self/AGENTS.md` and Self's skills | `_search_levels`, `load` 617-634 |
+| Self | Self, `me`, and every workspace and team (search) | `memory._search_levels` 1571-1576 |
+| Personal workspace | itself, plus `self/me.md` when `reads_self` contains `me.md` (default on create) | `_reads_me` 811-816, default at 217 |
+| Team workspace | itself only for search; at session start also `self/AGENTS.md` and Self's skills | `_search_levels`, `load` 973-1031 |
 
-`load` (session start) for a team never includes `me.md` or Self's `memory.md` (`_reads_me` returns False for teams). The Map lists other workspaces only when the target is Self (`map_for` 551-552). Link hints and page suggestions only look in the same level ([memory-lines.md](memory-lines.md)). Dreaming removes links that point only into another level ([dreaming.md](dreaming.md)).
+`load` (session start) for a team never includes `me.md` or Self's `memory.md` (`_reads_me` returns False for teams). The Map lists other workspaces only when the target is Self (`map_for` 880-970). Link hints and page suggestions only look in the same level ([memory-lines.md](memory-lines.md)). Dreaming removes links that point only into another level ([dreaming.md](dreaming.md)).
 
 Nothing from Self or a personal workspace is copied into a team by Atlas. Writes into a team pass the team guard ([secrets-and-team-guard.md](secrets-and-team-guard.md)).
 
 ## Pairing
 
-A personal workspace can name its team: `"team": "<name>"` in its `atlas.json` entry, set by `atlas admin pair <personal> <team>` or `create --pair` (`memory.pair` 1901-1919, `create` 235-243). `load` then adds a "Team workspace" section saying to write there only when asked (636-639), and the team guard names the paired workspace in its error (896-900, 918-919).
+A personal workspace can name its team: `"team": "<name>"` in its `atlas.json` entry, set by `atlas admin pair <personal> <team>` or `create --pair` (`memory.pair` 2676-2694, `create` 590-625). `load` then adds a "Team workspace" section saying to write there only when asked (636-639), and the team guard names the paired workspace in its error (896-900, 918-919).
 
 ## What `fetch` returns at session start
 
-`atlas fetch` with no path calls `memory.load` (605-663). Sections, in order: Self `AGENTS.md`, the level's `AGENTS.md`, Team workspace, Coding workspace, `me.md`, Map, `memory.md`, Skills, AI Toolkit counts, How to use Atlas (`templates/mcp_instructions.md`), Warnings. `[sensitive]` lines and files marked `sensitive: true` are dropped (`_without_sensitive` 485-490).
+`atlas fetch` with no path calls `memory.load` (973-1031). Sections, in order: Self `AGENTS.md`, the level's `AGENTS.md`, Team workspace, Coding workspace, `me.md`, Map, `memory.md`, Skills, AI Toolkit counts, How to use Atlas (`templates/mcp_instructions.md`), Warnings. `[sensitive]` lines and files marked `sensitive: true` are dropped (`_without_sensitive` 853-858).
 
-The Map (`map_for` 512-602) is built from the index and capped at 40 lines (`MAP_LINES`): reference files with a front matter `description`, overflow subjects with line counts and date span, person/event/topic counts, top 10 tags, the `#important` count, and (for Self) workspaces with their purpose.
+The Map (`map_for` 880-970) is built from the index and capped at 40 lines (`MAP_LINES`): reference files with a front matter `description`, overflow subjects with line counts and date span, person/event/topic counts, top 10 tags, the `#important` count, and (for Self) workspaces with their purpose.
 
 ## Status
 

@@ -6,15 +6,15 @@ Atlas is one Python package, `atlas_cli`, in `skills/atlas/scripts/atlas_cli/`. 
 
 | Module | Job | Key symbols |
 |---|---|---|
-| `cli.py` (420 lines) | argparse tree, output, error handling | `build_parser` 371-385, `main` 403-416 |
+| `cli.py` (420 lines) | argparse tree, output, error handling | `build_parser` 431-445, `main` 463-476 |
 | `mcp_server.py` (319) | JSON-RPC over stdio; tools generated from the parser | `build_tools` 116-120, `call_tool` 209-232, `serve` 290-319 |
 | `config.py` (231) | local data dir, `config.json`, `atlas.json`, workspace lookup, `AtlasError` | `local_dir` 25-35, `read_atlas` 96-105, `resolve_target` 215-231 |
 | `files.py` (405) | Markdown primitives: atomic IO, front matter, line parsing, merging, history rows | `write_text` 37-43, `parse_line` 150-173, `merge_lines` 253-282, `with_next` 401-405 |
 | `index.py` (301) | `atlas.db` schema, incremental reindex, query, recheck | `SCHEMA` 16-36, `reindex` 185-214, `query` 241-291 |
-| `memory.py` (2273) | every memory operation: setup, workspaces, load, search, file writes, line checks, settle, graph, ledger, init, pair, coding, hook, capture | `load` 605-663, `add` 1486-1522, `update` 1525-1554 |
+| `memory.py` (2273) | every memory operation: setup, workspaces, load, search, file writes, line checks, settle, graph, ledger, init, pair, coding, hook, capture | `load` 973-1031, `add` 2259-2295, `update` 2299-2328 |
 | `scan.py` (384) | secret detection, sensitive words, team rules, whole-tree scan | `find_secrets` 114-156, `check_write` 236-247, `scan_tree` 304-384 |
-| `dream.py` (999) | upkeep run and undo | `dream` 758-850, `undo` 934-999 |
-| `toolkit.py` (829) | AI Toolkit: share skills, rules, hooks, MCP servers, evals between tools | `register` 495-607, `install` 663-690 |
+| `dream.py` (999) | upkeep run and undo | `dream` 759-851, `undo` 936-1001 |
+| `toolkit.py` (829) | AI Toolkit: share skills, rules, hooks, MCP servers, evals between tools | `register` 496-608, `install` 664-691 |
 | `templates/` | packaged AGENTS.md variants, `me.md`, `mcp_instructions.md`, `toolkit_conventions.json`, `notes/<type>.md` | |
 
 There is no `atlas_cli/__main__.py`, so `python -m atlas_cli` does not work. Use `atlas`, `python skills/atlas/scripts/atlas.py`, or `python -c "from atlas_cli.cli import main; main()"`.

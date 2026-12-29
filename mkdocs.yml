@@ -82,6 +82,8 @@ nav:
   - Concepts:
       - How Atlas works: concepts/how-it-works.md
       - Spaces and who sees what: concepts/spaces.md
+      - How search works: concepts/search.md
+      - How memory stays clean: concepts/memory-quality.md
   - Guides:
       - Everyday use: guides/everyday-use.md
       - Writing good memory: guides/memory-lines.md
@@ -91,6 +93,7 @@ nav:
       - Save what Claude writes: guides/capture.md
       - Switch AI tools (AI Toolkit): guides/switch-tools.md
       - Upkeep and dreaming: guides/upkeep.md
+      - See what changed (git history): guides/history.md
       - Bots and connectors: guides/bots.md
       - Obsidian: guides/obsidian.md
   - Reference:

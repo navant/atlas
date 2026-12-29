@@ -18,17 +18,17 @@ A memory line is one bullet holding one key fact or decision. Atlas parses, date
 
 ## Which files are memory files
 
-`memory.memory_files` (`memory.py` 1027-1043): the files named in `limits` at the top of the level (`memory.md`, `brief.md`, `me.md`), plus subject files that overflow made: names matching `notes.md`, `atlas-notes.md`, `notes-<year>.md` whose front matter says `type: subject`. `Archive/` and `AI-Toolkit/` are never searched. Other notes are not memory files, so they get no dates, merging or similar-line checks.
+`memory.memory_files` (`memory.py` 1798-1814): the files named in `limits` at the top of the level (`memory.md`, `brief.md`, `me.md`), plus subject files that overflow made: names matching `notes.md`, `atlas-notes.md`, `notes-<year>.md` whose front matter says `type: subject`. `Archive/` and `AI-Toolkit/` are never searched. Other notes are not memory files, so they get no dates, merging or similar-line checks.
 
-`memory_bullets` (1106-1115) is the shared filter used by add, settle and dreaming: bullets after front matter, excluding pointers, `[sensitive]` lines and typed relations like `- part_of [[X]]`.
+`memory_bullets` (1877-1886) is the shared filter used by add, settle and dreaming: bullets after front matter, excluding pointers, `[sensitive]` lines and typed relations like `- part_of [[X]]`.
 
 ## On write
 
 For each new line in a memory file:
 
-1. **Repo tag** in a coding workspace: `#<repo>` before the first link or marker (`repo_tag` 1063-1080, `_with_tag` 1083-1090).
-2. **Date**: a line with no date gets `(added <today>)` (`_dated` 1050-1055). Pointers are left alone.
-3. **Type warning**: unknown or missing type, or `[rule]` (rules belong in `AGENTS.md`). Saved as written anyway (`_type_warning` 1093-1100).
+1. **Repo tag** in a coding workspace: `#<repo>` before the first link or marker (`repo_tag` 1834-1851, `_with_tag` 1854-1861).
+2. **Date**: a line with no date gets `(added <today>)` (`_dated` 1821-1826). Pointers are left alone.
+3. **Type warning**: unknown or missing type, or `[rule]` (rules belong in `AGENTS.md`). Saved as written anyway (`_type_warning` 1864-1871).
 4. **Safe repeat**: merged automatically (below).
 5. Otherwise **similar lines** and **tag hints** are returned for the AI to act on.
 
@@ -43,7 +43,7 @@ For each new line in a memory file:
 - `since` is the earliest date among the counted lines.
 - Tags only on the losing line are added, so both topics stay findable; `#important` survives.
 
-In `add`, `_after_add` (1271-1318) finds a twin among all current memory lines of the level, writes the merged line in place of the new one, removes the old one, and records `merged_into <file>` (plus `settle_changed_to <line>` when the saved line differs from what was written) in history, so `undo --line` can reverse it.
+In `add`, `_after_add` (2042-2089) finds a twin among all current memory lines of the level, writes the merged line in place of the new one, removes the old one, and records `merged_into <file>` (plus `settle_changed_to <line>` when the saved line differs from what was written) in history, so `undo --line` can reverse it.
 
 ## Similar lines (the AI decides)
 
@@ -51,7 +51,7 @@ In `add`, `_after_add` (1271-1318) finds a twin among all current memory lines o
 
 ## Settle
 
-`atlas update <file> --settle OLD --with NEW --as how` calls `memory.settle` (1387-1451). Both lines must appear exactly once (`_find_once` 1371-1384); `NEW` may be in any memory file of the level.
+`atlas update <file> --settle OLD --with NEW --as how` calls `memory.settle` (2159-2223). Both lines must appear exactly once (`_find_once` 2142-2155); `NEW` may be in any memory file of the level.
 
 | `--as` | Result | History reason |
 |---|---|---|
@@ -62,13 +62,13 @@ In `add`, `_after_add` (1271-1318) finds a twin among all current memory lines o
 
 In a team workspace, `same`, `replaced` and `rejected` need `--confirmed` (`needs_confirmation`), because another member may have written the line. The new line is secret-checked first.
 
-`.atlas/reviewed.md` stores a hash per line (`_review_key` 1346-1352: type, link titles as shown, words), so dreaming rewriting `[[Acme]]` to `[[acme-file|Acme]]` does not reopen a settled pair.
+`.atlas/reviewed.md` stores a hash per line (`_review_key` 2117-2123: type, link titles as shown, words), so dreaming rewriting `[[Acme]]` to `[[acme-file|Acme]]` does not reopen a settled pair.
 
 ## Link and tag hints
 
-- `link_hints` (1165-1192): titles and aliases (3+ letters, whole word, exact case) of person, event and topic pages in the same level that appear in the text without a `[[link]]`. Returned by create, add, update and preview. Atlas never rewrites the text; the AI asks the user.
-- `tag_hints` (1249-1268): when a line has no topic tag or only new ones, up to 5 existing tags ranked by similarity to nearby lines, then by use.
-- `page_suggestions` (1199-1237), used by dreaming's review: names linked 5+ times with no page (`missing`), person/event/topic pages nothing links to (`orphans`), and pages untouched for 90+ days while newer lines link to them (`stale`).
+- `link_hints` (1936-1963): titles and aliases (3+ letters, whole word, exact case) of person, event and topic pages in the same level that appear in the text without a `[[link]]`. Returned by create, add, update and preview. Atlas never rewrites the text; the AI asks the user.
+- `tag_hints` (2020-2039): when a line has no topic tag or only new ones, up to 5 existing tags ranked by similarity to nearby lines, then by use.
+- `page_suggestions` (1970-2008), used by dreaming's review: names linked 5+ times with no page (`missing`), person/event/topic pages nothing links to (`orphans`), and pages untouched for 90+ days while newer lines link to them (`stale`).
 
 ## Confirm before saving
 

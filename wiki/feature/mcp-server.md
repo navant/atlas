@@ -18,13 +18,13 @@ flowchart TD
 - `_prop` (37-52) maps actions to JSON schema: `store_true` to boolean, `nargs` `*`/`+` or `append` to array, `type=int` to integer, else string; `choices` become `enum`; `help` becomes `description`.
 - Required: options with `required=True`, and positionals whose `nargs` is not `?` or `*`. `additionalProperties: false`.
 
-Result: 25 tools today.
+Result: 26 tools today.
 
 | Group | Tools |
 |---|---|
 | core (7) | `atlas_fetch`, `atlas_create`, `atlas_add`, `atlas_update`, `atlas_delete`, `atlas_search`, `atlas_archive` |
 | ai (5) | `atlas_ai_discover`, `atlas_ai_register`, `atlas_ai_list`, `atlas_ai_migrate`, `atlas_ai_install` |
-| admin (13) | `atlas_admin_status`, `atlas_admin_ledger`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan` |
+| admin (14) | `atlas_admin_status`, `atlas_admin_ledger`, `atlas_admin_pair`, `atlas_admin_repo`, `atlas_admin_hook`, `atlas_admin_git`, `atlas_admin_capture`, `atlas_admin_capture_folder`, `atlas_admin_move_skills`, `atlas_admin_init`, `atlas_admin_dream`, `atlas_admin_undo`, `atlas_admin_index`, `atlas_admin_scan` |
 
 Argument names are argparse `dest` names, so `atlas update --with` is `with_line`, `--as` is `settle_as`, and `--from` is `from_paths`, `from_path` or `from_` depending on the command.
 
@@ -57,7 +57,7 @@ Bad JSON gives `-32700`; a non-object message or non-string method `-32600`; bad
 
 ## Instructions file
 
-`guide()` (285-287) returns `templates/mcp_instructions.md`. It is sent as `instructions` on `initialize`, and also appended to `atlas fetch` output as "How to use Atlas" (`memory.load` 658-659), so tools without MCP instructions support get the same guidance. It covers the core loop (fetch at start, search before answering, add one typed line, settle similar lines, confirm with `--preview`), where things go, and the flows (first run, pages, tidy up, toolkit, coding, hooks). Keep it short: every client loads it.
+`guide()` (285-287) returns `templates/mcp_instructions.md`. It is sent as `instructions` on `initialize`, and also appended to `atlas fetch` output as "How to use Atlas" (`memory.load` 973-1031), so tools without MCP instructions support get the same guidance. It covers the core loop (fetch at start, search before answering, add one typed line, settle similar lines, confirm with `--preview`), where things go, and the flows (first run, pages, tidy up, toolkit, coding, hooks). Keep it short: every client loads it.
 
 ## Wiring
 

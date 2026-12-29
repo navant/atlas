@@ -7,7 +7,7 @@ The CLI has seven everyday commands, an `atlas ai` group for the AI Toolkit, an 
 ```text
 atlas create | fetch | add | update | delete | search | archive
 atlas ai     discover | register | list | migrate | install
-atlas admin  status | init | pair | repo | hook | move-skills | ledger | dream | undo | index | scan
+atlas admin  status | init | pair | repo | hook | git | move-skills | ledger | dream | undo | index | scan
 atlas mcp
 ```
 
@@ -192,7 +192,7 @@ atlas search --tags | --history [--limit N] | --backlinks NAME | --related NAME 
 
 | Flag | Meaning | Default |
 |---|---|---|
-| `text` | Words to find. | empty |
+| `text` | Words to find. Every word must match, from the start of a word. | empty |
 | `--ws` | Level to search. A workspace also sees what it may read from Self. | see Global behavior |
 | `--past` | Include Archive and history. | off |
 | `--sensitive` | Include lines tagged `[sensitive]`. | off |
@@ -208,7 +208,7 @@ atlas search --tags | --history [--limit N] | --backlinks NAME | --related NAME 
 | `--depth` | With `--related`: hops to walk, 1 to 5. | `2` |
 | `--relation` | With `--related`: only follow links with this relation word. | none |
 
-Pick at most one of `--tags`, `--history`, `--backlinks`, `--related`. Results come newest first, undated last. Each hit carries `frequency`, `since` and `strength`. The JSON result reports `method: sqlite`.
+Pick at most one of `--tags`, `--history`, `--backlinks`, `--related`. Results come newest first, undated last. Each hit carries `frequency`, `since` and `strength`. The JSON result reports `method: sqlite`. What matches and why: [How search works](../concepts/search.md).
 
 ```bash
 atlas search "pilot budget" --ws acme --category decision --since 2026-12-01
@@ -499,6 +499,33 @@ The folder must exist and must not hold or sit inside the memory folder (`bad_pa
 ```bash
 atlas admin capture-folder ~/clients/acme --ws acme
 atlas admin capture-folder --ws acme
+```
+
+### admin git
+
+Optional git history of your memory, on this computer only. Without a flag it shows what it would do and changes nothing.
+
+```text
+atlas admin git [--apply | --off] [--ws TEAM] [--json]
+atlas admin git --log [path] [--diff] [--sensitive] [--limit N] [--ws WS] [--json]
+```
+
+| Flag | Meaning | Default |
+|---|---|---|
+| `--apply` | Turn it on and record the current files. | off |
+| `--off` | Turn it off. What was recorded stays. | off |
+| `--log` | Show recorded changes, newest first. | off |
+| `path` | With `--log`: only this file or folder, relative to the workspace. | everything the level may see |
+| `--diff` | With `--log`: also the lines that changed. | off |
+| `--sensitive` | With `--diff`: include `[sensitive]` lines. | off |
+| `--limit` | With `--log`: most changes to show. | `20` |
+| `--ws` | With `--log`: the level. With `--apply` or `--off`: a team workspace in its own shared folder. | see Global behavior |
+
+Once it is on, each write makes one commit. If the commit fails, the write still succeeds and the result has a `warning`. See [See what changed](../guides/history.md).
+
+```bash
+atlas admin git --apply
+atlas admin git --log memory.md --ws acme --diff
 ```
 
 ### admin move-skills

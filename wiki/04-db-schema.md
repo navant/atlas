@@ -4,7 +4,7 @@
 
 ## Migration strategy
 
-There are no migrations. `SCHEMA_VERSION = 2` (line 38) is stored in `pragma user_version`. On connect, if the stored version is lower, every table is dropped and recreated, then the files are reindexed on the next freshness check (lines 49-55). To change the schema: edit `SCHEMA`, bump `SCHEMA_VERSION`, and update the insert in `_index_file`.
+There are no migrations. `SCHEMA_VERSION = 2` (line 38) is stored in `pragma user_version`. On connect, if the stored version is lower, every table is dropped and recreated, then the files are reindexed on the next freshness check (lines 49-55). Version 2 came with 0.3.0 and added `frequency`, `since` and `date_kind` to `lines`. To change the schema: edit `SCHEMA`, bump `SCHEMA_VERSION`, and update the insert in `_index_file`.
 
 `connect()` also registers a SQL function `ulike(text, term)`: case-insensitive substring test used for past and sensitive lines, which are not in FTS (line 48).
 
@@ -20,7 +20,7 @@ There are no migrations. `SCHEMA_VERSION = 2` (line 38) is stored in `pragma use
 | bot | TEXT | from `atlas.json` |
 | last_indexed | REAL | `time.time()` of the last reindex |
 
-Written with `insert or replace` on every `reindex` (lines 188-192).
+Written with `insert or replace` on every `reindex` (lines 185-214).
 
 ### files
 
@@ -86,7 +86,7 @@ Indexes: `links_from(from_file)`, `links_target(target_name)`. `target_file` is 
 
 ### text_fts
 
-`CREATE VIRTUAL TABLE text_fts USING fts5(text)`. One row per line, rowid equal to `lines.id`. Only `current`, non-sensitive lines are inserted (line 148). Past and sensitive lines are found with `ulike` instead.
+`CREATE VIRTUAL TABLE text_fts USING fts5(text)`. One row per line, rowid equal to `lines.id`. Only `current`, non-sensitive lines are inserted (line 148). Past and sensitive lines are found with `ulike` instead. `text` is `Line.text`: tags and links stay in it, while type, source, date and frequency do not. The tokenizer is the FTS5 default, `unicode61` (case and accents folded, no stemming). See [feature/search-and-index.md](feature/search-and-index.md#how-fts5-is-used).
 
 ### hits
 
@@ -111,4 +111,4 @@ There are no SQL foreign keys. `_drop_file` deletes a file's rows from `text_fts
 
 ## Level values
 
-The `workspace` column is how visibility is enforced in queries. `index.level_for` gives `team:<name>` for a team and the plain name otherwise (lines 60-61). `self/me.md` is stored as level `me`, so a workspace can see `me.md` without seeing the rest of Self (line 106-107). The level list for a search comes from `memory._search_levels` (`memory.py` 811-816). See [feature/memory-files-and-levels.md](feature/memory-files-and-levels.md) and [feature/search-and-index.md](feature/search-and-index.md).
+The `workspace` column is how visibility is enforced in queries. `index.level_for` gives `team:<name>` for a team and the plain name otherwise (lines 60-61). `self/me.md` is stored as level `me`, so a workspace can see `me.md` without seeing the rest of Self (line 106-107). The level list for a search comes from `memory._search_levels` (`memory.py` 1571-1576). See [feature/memory-files-and-levels.md](feature/memory-files-and-levels.md) and [feature/search-and-index.md](feature/search-and-index.md).

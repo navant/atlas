@@ -17,7 +17,7 @@ Flows:
 - "atlas tidy up": atlas_admin_dream, then settle its similar_pairs (ask only on unclear ones), check stale lines, refresh stale pages from backlinks, ask before making missing pages, never delete orphans. Report.
 - AI Toolkit: atlas_ai_discover, atlas_ai_register, atlas_ai_install, atlas_ai_migrate, atlas_ai_list. Act only after a yes; when installing, add to a file, never replace it. "atlas import my memory": list what your tool remembers, atlas_search each, drop known ones, atlas_add the rest after a yes with (src: <tool>-memory, <date>); personal lines to Self. Logins, keys and chat history never port.
 - Coding: atlas_create with coding and repo, or atlas_admin_repo. Code through CodeGraph first.
-- Hooks are opt in: atlas_admin_hook or atlas_admin_capture (save what Claude writes; folders: atlas_admin_capture_folder) with show, add after a yes.
+- Opt in, after a yes: atlas_admin_hook or atlas_admin_capture (save what Claude writes; folders: atlas_admin_capture_folder) with show; atlas_admin_git (log: what changed).
 - Once per session check atlas_admin_status `upkeep`: suggest a due tidy-up or the hook once; if refused, record a [preference].
 - Other tools: atlas_delete, atlas_archive, atlas_admin_init, atlas_admin_pair, atlas_admin_ledger, atlas_admin_undo, atlas_admin_index, atlas_admin_scan, atlas_admin_move_skills.
 - After every action, offer one next step. On failure read error and message, fix, retry once. Never write Atlas files directly.

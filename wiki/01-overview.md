@@ -14,16 +14,16 @@ Atlas ships four ways, all from the same code:
 
 | Surface | Entry point |
 |---|---|
-| CLI `atlas` | `skills/atlas/scripts/atlas_cli/cli.py` `main()` lines 403-416 (console script in `pyproject.toml`) |
+| CLI `atlas` | `skills/atlas/scripts/atlas_cli/cli.py` `main()` lines 463-476 (console script in `pyproject.toml`) |
 | Run without install | `skills/atlas/scripts/atlas.py` (puts its folder on `sys.path`, calls `cli.main`) |
 | MCP server (stdio) | `atlas mcp`, `skills/atlas/scripts/atlas_cli/mcp_server.py` `serve()` lines 290-319 |
 | Claude plugin and skill | `.claude-plugin/plugin.json`, `.mcp.json`, `skills/atlas/SKILL.md` |
 
-The CLI has seven everyday verbs (`fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`), an `ai` group for the AI Toolkit, and an `admin` group for upkeep. The MCP server turns every CLI leaf command into a tool: 25 tools (7 core, 5 `ai`, 13 `admin`).
+The CLI has seven everyday verbs (`fetch`, `create`, `add`, `update`, `delete`, `search`, `archive`), an `ai` group for the AI Toolkit, and an `admin` group for upkeep. The MCP server turns every CLI leaf command into a tool: 26 tools (7 core, 5 `ai`, 14 `admin`).
 
 ## Tech stack in one paragraph
 
-Python 3.10 or newer, standard library only (`dependencies = []` in `pyproject.toml`). SQLite with FTS5 through the `sqlite3` module. JSON for config (`config.json` on the machine, `atlas.json` at the memory root, `workspace.json` in team folders). pytest for tests, GitHub Actions for CI on Windows, macOS and Linux. Version `0.3.0`, written only in `skills/atlas/scripts/atlas_cli/__init__.py`. Details: [05-technology.md](05-technology.md).
+Python 3.10 or newer, standard library only (`dependencies = []` in `pyproject.toml`). SQLite with FTS5 through the `sqlite3` module. JSON for config (`config.json` on the machine, `atlas.json` at the memory root, `workspace.json` in team folders). pytest for tests, GitHub Actions for CI on Windows, macOS and Linux. Version `0.6.0`, written only in `skills/atlas/scripts/atlas_cli/__init__.py`. Details: [05-technology.md](05-technology.md).
 
 ## Run it locally
 
@@ -70,6 +70,7 @@ Feature pages:
 - [feature/ai-toolkit.md](feature/ai-toolkit.md): discover, register, list, migrate, install, move-skills
 - [feature/coding-workspaces-and-hook.md](feature/coding-workspaces-and-hook.md): `--coding`, `admin repo`, `admin hook`
 - [feature/capture-hook.md](feature/capture-hook.md): `admin capture`, `admin capture-folder`, saving what Claude writes
+- [feature/git-history.md](feature/git-history.md): `admin git`, optional commits after each write, reading them
 - [feature/mcp-server.md](feature/mcp-server.md): tools generated from argparse
 - [feature/cli-and-next-hints.md](feature/cli-and-next-hints.md): parser, output, errors, `Next:` hints
 - [feature/installer.md](feature/installer.md): `install.py`

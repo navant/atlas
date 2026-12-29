@@ -96,6 +96,9 @@ A mistyped flag or a missing required argument on the command line is caught by 
 |---|---|---|
 | `bad_arguments` | Arguments do not fit together: `create` with no target, more than one of `--tags`, `--history`, `--backlinks`, `--related`, a settle without all of `--settle`, `--with`, `--as`, `admin repo` without `--ws`, bad ledger refs, `ai register` without a source or `--tool`. Over MCP also unknown, missing or wrongly typed properties. | Follow the message. Check the [CLI reference](cli.md) or [MCP tools](mcp-tools.md). |
 | `unknown_tool` | MCP: no tool by that name. | List tools again (`tools/list`). Names are `atlas_` plus the command path. |
+| `no_git` | Git is not installed on this computer (`admin git`). | Install it with the command in the message, or leave git history off. |
+| `git_off` | `admin git --log` found no history here. | Turn it on with `atlas admin git --apply`. |
+| `git_failed` | Git could not make or read the history. The message has git's reason. | Fix the reason and run it again. Your memory files are not affected. |
 | `internal` | An unexpected error. The message names the Python exception. | Run `atlas admin index --force` and retry. If it persists, report it with the message. |
 
 ## Not errors

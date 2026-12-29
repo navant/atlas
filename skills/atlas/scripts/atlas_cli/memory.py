@@ -7,11 +7,16 @@ from __future__ import annotations
 from pathlib import Path
 import datetime
 import fnmatch
+import functools
 import hashlib
 import json
 import os
 import re
 import shutil
+import subprocess
+import sys
+import time
+import unicodedata
 
 from atlas_cli import config, files, index, scan
 from atlas_cli.config import AtlasError
@@ -27,6 +32,361 @@ SELF_FIXED = ["AGENTS.md", "me.md", "memory.md", "Archive/history.md", ".atlas"]
 NOTE_TYPES = ("memory", "project", "area", "person", "event", "topic")
 PAGE_TYPES = ("person", "event", "topic")  # pages that get their own folder (atlas.json "places") and link hints
 
+
+# ================================================================ git history (optional)
+
+GIT_WAIT = 10          # seconds for one commit after a write
+GIT_FIRST_WAIT = 300   # the first commit reads every file
+_GIT_OLD_LOCK = 300    # a lock older than this was left by a git that died
+_GIT_RULES = "*\n!*/\n!*.[mM][dD]\n!atlas.json\n!workspace.json\n.*/\n"  # tracked: Markdown and settings, no dot folders
+_GIT_LINK = "160000"   # the mode git gives a repo inside the repo
+_git_depth = 0
+
+
+def _git_exe() -> str | None:
+    exe = shutil.which("git")
+    if exe and sys.platform == "darwin":
+        # macOS ships a git placeholder that opens an install window; it sits next to xcode-select
+        xcode = shutil.which("xcode-select")
+        if xcode and Path(xcode).parent == Path(exe).parent:
+            if subprocess.run([xcode, "-p"], capture_output=True, stdin=subprocess.DEVNULL).returncode:
+                return None
+    return exe
+
+
+def _git_install() -> str:
+    return {"win32": "winget install Git.Git", "darwin": "brew install git"}.get(sys.platform, "sudo apt install git")
+
+
+def _git_dir(team: str | None = None) -> Path:
+    return config.local_dir() / "git" / (f"team-{team}.git" if team else "memory.git")
+
+
+def _git_settings() -> dict:
+    g = config.read_config().get("git")
+    return {"enabled": bool(isinstance(g, dict) and g.get("enabled")),
+            "teams": list(g.get("teams") or []) if isinstance(g, dict) else []}
+
+
+def git_state(root: Path) -> dict:
+    return {"installed": _git_exe() is not None, **_git_settings(), "path": str(_git_dir())}
+
+
+def _git_status_line(g: dict) -> str:
+    if g["enabled"] or g["teams"]:
+        if not g["installed"]:
+            return f"Git history: on, but git is not installed here. Install it with: {_git_install()}"
+        return f"Git history: on, kept on this computer only ({_git_dir().parent}). Read it with: atlas admin git --log"
+    if not g["installed"]:
+        return f"Git history: off (optional). It needs git: {_git_install()}"
+    return "Git history: off (optional). See what it would do: atlas admin git"
+
+
+def _git_repo_for(root: Path, target: config.Target) -> tuple[Path, Path, str | None]:
+    """The repo that covers a level: (git folder, tracked folder, team name when it has its own)."""
+    if target.type == "team" and not _inside(_real(target.dir), _real(root)):
+        return _git_dir(target.name), target.dir, target.name
+    return _git_dir(), root, None
+
+
+def _git(gitdir: Path, base: Path, *args: str, wait: float = GIT_WAIT) -> subprocess.CompletedProcess:
+    """Run git on Atlas's own repo. The user's signing, hooks and line ending settings are kept out of it."""
+    opts = {"commit.gpgsign": "false", "log.showSignature": "false", "core.hooksPath": str(gitdir / "no-hooks"),
+            "core.autocrlf": "false", "core.safecrlf": "false", "core.fsmonitor": "false", "core.quotepath": "false",
+            "core.longpaths": "true", "advice.addEmbeddedRepo": "false", "init.defaultBranch": "main"}
+    cmd = [_git_exe() or "git", *(x for k, v in opts.items() for x in ("-c", f"{k}={v}")),
+           "--literal-pathspecs", f"--git-dir={gitdir}", f"--work-tree={base}", *args]
+    env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+    env.update(GIT_TERMINAL_PROMPT="0", LC_ALL="C")
+    # stdin is closed: in the MCP server it carries the protocol
+    return subprocess.run(cmd, cwd=base, env=env, stdin=subprocess.DEVNULL, capture_output=True, timeout=wait,
+                          encoding="utf-8", errors="replace",
+                          creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+
+
+def _git_walk(base: Path) -> tuple[int, list[str]]:
+    """How many files the history would track, and the git repos inside the folder, which it skips."""
+    count, inner = 0, []
+    for d, dirs, names in os.walk(base):
+        if Path(d) != base and (".git" in dirs or ".git" in names):
+            inner.append(Path(d).relative_to(base).as_posix())
+            dirs[:] = []
+            continue
+        dirs[:] = [x for x in dirs if not x.startswith(".")]
+        count += sum(n.lower().endswith(".md") or n in ("atlas.json", "workspace.json") for n in names)
+    return count, inner
+
+
+def _git_rules(gitdir: Path, base: Path) -> None:
+    skip = "".join("/" + re.sub(r"([\\*?\[\]])", r"\\\1", rel) + "/\n" for rel in _git_walk(base)[1])
+    (gitdir / "info").mkdir(parents=True, exist_ok=True)
+    (gitdir / "info" / "exclude").write_text(_GIT_RULES + skip, encoding="utf-8", newline="\n")
+
+
+def _git_clear_old_locks(gitdir: Path) -> None:
+    for f in [gitdir / "index.lock", gitdir / "HEAD.lock", *(gitdir / "refs").rglob("*.lock")]:
+        try:
+            if time.time() - f.stat().st_mtime > _GIT_OLD_LOCK:
+                f.unlink()
+        except OSError:
+            pass
+
+
+def _git_commit(gitdir: Path, base: Path, message: str, own=None, wait: float = GIT_WAIT) -> str | None:
+    """Commit every tracked change. own(path) says which files the write itself touched. Returns a problem or None."""
+    end = time.monotonic() + wait
+
+    def run(*args: str) -> subprocess.CompletedProcess:
+        for tries in range(4):
+            r = _git(gitdir, base, *args, wait=max(0.1, end - time.monotonic()))
+            if not r.returncode or ".lock" not in r.stderr or tries == 3:
+                return r
+            time.sleep(0.3)  # another Atlas is committing
+
+    def staged() -> list[tuple[str, str]]:
+        parts = run("diff", "--cached", "--raw", "--no-renames", "-z").stdout.split("\0")
+        return [(meta.split(" ")[1], name) for meta, name in zip(parts[::2], parts[1::2])]
+
+    try:
+        _git_clear_old_locks(gitdir)
+        r = run("add", "-A")
+        changed = staged()
+        links = [n for mode, n in changed if mode == _GIT_LINK]
+        if links or (r.returncode and ".lock" not in r.stderr):  # a git repo appeared inside the folder: skip it
+            _git_rules(gitdir, base)
+            if links:
+                run("rm", "--cached", "-q", "-f", "--", *links)
+            r = run("add", "-A")
+            changed = staged()
+        if not r.returncode and changed:
+            others = sum(not own(n) for _, n in changed) if own else 0
+            if others:
+                message += f" (+{others} other changed file{'' if others == 1 else 's'})"
+            who = run("config", "--get-regexp", r"^user\.(name|email)$").stdout.lower()
+            ident = [] if "user.name " in who and "user.email " in who else [
+                "-c", "user.name=Atlas", "-c", "user.email=atlas@localhost"]
+            r = run(*ident, "commit", "-q", "-m", message)
+    except subprocess.TimeoutExpired:
+        return f"git took longer than {wait:g} seconds"
+    except OSError as e:
+        return f"git could not run ({type(e).__name__})"
+    if r.returncode:
+        return ((r.stderr or r.stdout).strip().split("\n") or [""])[0] or f"git stopped with code {r.returncode}"
+    return None
+
+
+def _git_record(verb: str, args: tuple, kw: dict, r: dict, every: bool) -> str | None:
+    on = _git_settings()
+    if not (on["enabled"] or on["teams"]) or not _git_exe():
+        return None
+    root = config.get_root()
+    what = str(args[0] if args else kw.get("path") or kw.get("name") or kw.get("date") or "").replace("\\", "/").strip("/")
+    if every or verb == "create" and "name" in r or not what:  # not tied to one file in one level
+        label = what or (files.today() if every else "self")
+        repos = [(_git_dir(), root)] if on["enabled"] else []
+        if every:
+            repos += [(_git_dir(w.name), w.path) for w in config.load_workspaces(root)
+                      if w.name in on["teams"] and w.path.exists()]
+        touched = Path(r["path"]) if r.get("path") and not every else None
+    else:
+        target = config.resolve_target(root, kw.get("ws"))
+        gitdir, base, team = _git_repo_for(root, target)
+        repos = [(gitdir, base)] if (team in on["teams"] if team else on["enabled"]) else []
+        touched = Path(r["path"]) if r.get("path") else target.dir / what
+        label = f"{target.name}/{Path(os.path.relpath(_real(touched), _real(target.dir))).as_posix()}"
+    problems = []
+    for gitdir, base in repos:
+        own = None
+        if touched is not None:
+            mine = unicodedata.normalize("NFC", Path(os.path.relpath(_real(touched), _real(base))).as_posix())
+
+            def own(name: str, mine=mine) -> bool:
+                n = unicodedata.normalize("NFC", name)
+                return (n == mine or n.startswith(mine + "/") or "/Archive/" in f"/{n}"
+                        or (n == "atlas.json" and "name" in r))
+        why = _git_commit(gitdir, base, f"atlas: {verb} {label}", own)
+        if why:
+            problems.append(why)
+    return "; ".join(problems) or None
+
+
+def _tracked(verb: str, every: bool = False):
+    """Commit to the git history after a write, once for the outermost call. A git problem is only a warning."""
+    def wrap(fn):
+        @functools.wraps(fn)
+        def run(*args, **kw):
+            global _git_depth
+            _git_depth += 1
+            try:
+                r = fn(*args, **kw)
+            finally:
+                _git_depth -= 1
+            if _git_depth or kw.get("preview") or kw.get("dry_run"):
+                return r
+            try:
+                why = _git_record(verb, args, kw, r, every)
+            except Exception as e:  # the write is done: never fail it here
+                why = f"{type(e).__name__}: {e}"
+            if why:
+                r["warning"] = f"Saved, but the git history was not updated: {why}. The next write picks it up."
+                r["message"] = (r.get("message") or "").rstrip() + "\nWarning: " + r["warning"]
+            return r
+        return run
+    return wrap
+
+
+def git_setup(ws: str | None = None, *, apply: bool = False, off: bool = False) -> dict:
+    """Show what git history would do, turn it on (apply) or turn it off (the history stays)."""
+    if apply and off:
+        raise AtlasError("bad_arguments", "Pick one of --apply and --off.")
+    root = config.get_root()
+    gitdir, base, team = _git_repo_for(root, config.resolve_target(root, ws)) if ws else (_git_dir(), root, None)
+    cfg, on = config.read_config(), _git_settings()
+    if off:
+        if team:
+            on["teams"] = [x for x in on["teams"] if x != team]
+        else:
+            on = {"enabled": False, "teams": []}
+        cfg["git"] = on
+        config.write_config(cfg)
+        return {"ok": True, "status": "off", "path": str(gitdir),
+                "message": f"Git history is off{f' for {team}' if team else ''}. What was recorded stays in {gitdir}."}
+    if not _git_exe():
+        raise AtlasError("no_git", f"Git is not installed on this computer. Install it with: {_git_install()}. "
+                                   "Atlas works the same without it.")
+    if not base.is_dir():
+        raise AtlasError("not_set_up", f"The folder {base} does not exist.")
+    count, inner = _git_walk(base)
+    r = {"ok": True, "folder": str(base), "path": str(gitdir), "files": count, "skipped_repos": inner}
+    if not apply:
+        is_on = team in on["teams"] if team else on["enabled"]
+        r.update(status="on" if is_on else "preview", message="\n".join([
+            f"Git history is {'on' if is_on else 'off'} for {base}.",
+            f"It records {count} files (Markdown, atlas.json and workspace.json): one commit after each Atlas write.",
+            f"The history is kept in {gitdir}. Nothing is added to your memory folder.",
+            "It stays on this computer, is never pushed and is not a backup.",
+            *([f"Skipped, they are git repos of their own: {', '.join(inner)}."] if inner else [])]))
+        if is_on:
+            return files.with_next(r, "read it: atlas admin git --log.")
+        return files.with_next(r, f"turn it on: atlas admin git --apply{f' --ws {team}' if team else ''}.")
+    known = (gitdir / "HEAD").exists()
+    try:
+        gitdir.mkdir(parents=True, exist_ok=True)
+        made = _git(gitdir, base, "init", "-q", "--template=")
+        why = made.stderr.strip() if made.returncode else None
+        if not why:
+            _git_rules(gitdir, base)
+            why = _git_commit(gitdir, base, f"atlas: {'resume' if known else 'start'} tracking memory", wait=GIT_FIRST_WAIT)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        why = f"{type(e).__name__}: {e}"
+    if why:
+        raise AtlasError("git_failed", f"Git history was not turned on: {why}")
+    if team:
+        on["teams"] = sorted({*on["teams"], team})
+    else:
+        on["enabled"] = True
+    cfg["git"] = on
+    config.write_config(cfg)
+    r.update(status="on", message=f"Git history is on for {base}: {count} files, kept in {gitdir} on this computer only.")
+    return files.with_next(r, "after your next change, read it: atlas admin git --log.")
+
+
+def _plain(raw: str) -> str:
+    """A line without its markers, to match a sensitive line with its older versions."""
+    ln = files.parse_line(raw.strip())
+    return " ".join((ln.text if ln else raw).replace("[sensitive]", " ").casefold().split())
+
+
+def _git_changes(patch: str) -> list[dict]:
+    """The added and removed lines per file, from a patch made with --no-prefix and no context."""
+    out, header = [], True
+    for x in patch.split("\n"):
+        if x.startswith("diff --git "):
+            out.append({"file": "", "added": [], "removed": []})
+            header = True
+        elif not out:
+            continue
+        elif x.startswith("@@"):
+            header = False
+        elif header:
+            if x.startswith(("--- ", "+++ ")) and x[4:] != "/dev/null":
+                out[-1]["file"] = x[4:].rstrip("\t").strip('"')
+        elif x[:1] in ("+", "-"):
+            out[-1]["added" if x[0] == "+" else "removed"].append(x[1:].rstrip("\r"))
+    return [c for c in out if c["file"]]
+
+
+def _hide_sensitive(root: Path, base: Path, entries: list[dict]) -> int:
+    """Take [sensitive] lines, their older versions and sensitive files out of the changes."""
+    conn = index.connect()
+    try:
+        index.ensure_fresh(conn, root)
+        secret = {_plain(x) for (x,) in conn.execute("select raw from lines where sensitive=1")}
+        whole = {Path(os.path.relpath(_real(x), _real(base))).as_posix()
+                 for (x,) in conn.execute("select path from files where sensitive=1")}
+    finally:
+        conn.close()
+    changes = [c for e in entries for c in e["changes"]]
+    for c in changes:
+        for x in c["added"] + c["removed"]:
+            if "[sensitive]" in x:
+                secret.add(_plain(x))
+            elif re.match(r"sensitive:\s*[\"']?(true|yes|on)\b", x, re.I):
+                whole.add(c["file"])
+    secret.discard("")
+    hidden = 0
+    for c in changes:
+        for side in ("added", "removed"):
+            keep = [] if c["file"] in whole else [x for x in c[side] if _plain(x) not in secret]
+            hidden += len(c[side]) - len(keep)
+            c[side] = keep
+    return hidden
+
+
+def git_log(path: str | None = None, *, ws: str | None = None, diff: bool = False, sensitive: bool = False,
+            limit: int = 20) -> dict:
+    """The recorded changes, newest first, for one file or for everything this level may see."""
+    root = config.get_root()
+    target = config.resolve_target(root, ws)
+    gitdir, base, _ = _git_repo_for(root, target)
+    if not (gitdir / "HEAD").exists():
+        raise AtlasError("git_off", "There is no git history here yet. See what it would do: atlas admin git")
+    if not _git_exe():
+        raise AtlasError("no_git", f"Git is not installed on this computer. Install it with: {_git_install()}")
+    if path:
+        where = _target_path(root, config.need_self(root, target), path)
+    else:  # Self sees every level, a workspace only itself
+        where = base if target.type == "self" else target.dir
+    rel = Path(os.path.relpath(_real(where), _real(base))).as_posix()
+    args = ["log", f"--max-count={max(1, limit)}", "--date=format:%Y-%m-%d %H:%M", "--format=%x1e%h%x1f%ad%x1f%s"]
+    if diff:
+        args += ["-p", "-U0", "--no-prefix", "--no-color", "--no-ext-diff", "--no-textconv", "--no-renames"]
+    try:
+        got = _git(gitdir, base, *args, "--", rel, wait=60)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        raise AtlasError("git_failed", f"Git could not read the history: {type(e).__name__}") from None
+    if got.returncode:
+        raise AtlasError("git_failed", f"Git could not read the history: {got.stderr.strip()}")
+    entries = []
+    for part in re.split(r"^\x1e", got.stdout, flags=re.M)[1:]:
+        head, _, patch = part.partition("\n")
+        commit, date, message = head.split("\x1f", 2)
+        entries.append({"commit": commit, "date": date, "message": message})
+        if diff:
+            entries[-1]["changes"] = _git_changes(patch)
+    hidden = _hide_sensitive(root, base, entries) if diff and not sensitive else 0
+    out = []
+    for e in entries:
+        out.append(f"{e['date']}  {e['commit']}  {e['message']}")
+        for c in e.get("changes", []):
+            if c["added"] or c["removed"]:
+                out += [f"  {c['file']}", *(f"  -{x}" for x in c["removed"]), *(f"  +{x}" for x in c["added"])]
+    if hidden:
+        out.append(f"{hidden} sensitive line{'' if hidden == 1 else 's'} left out. Add --sensitive to see them.")
+    return {"ok": True, "entries": entries, "hidden": hidden, "message": "\n".join(out) or "No recorded changes."}
+
+
+# ---------------------------------------------------------------- set up
 
 def _template(name: str) -> str:
     return (TEMPLATES / name).read_text(encoding="utf-8")
@@ -163,6 +523,7 @@ def setup(root: Path, workspaces: list[str] | None = None, make_self: bool = Tru
                                    f"then set up routines: {routines}.")
 
 
+@_tracked("create")
 def add_self() -> dict:
     """Add Self to memory that was set up without it. Safe to repeat."""
     root = config.get_root()
@@ -225,6 +586,7 @@ def _create_workspace(root: Path, name: str, type_: str, bot: str | None, path: 
     return d
 
 
+@_tracked("create")
 def create(name: str, type: str = "personal", bot: str | None = None, path: Path | None = None,
         members: list[str] | None = None, pair_with: str | None = None, folders: list[str] | None = None,
         coding: bool = False, repos: list[str] | None = None) -> dict:
@@ -345,8 +707,10 @@ def status() -> dict:
     last, hooks = _last_dream(), _hook_files()
     age = _days_since(last)
     out.append(f"Last tidy-up here: {last or 'never'}. Session-start hook: {', '.join(hooks) or 'none'}.")
+    git = git_state(root)
+    out.append(_git_status_line(git))
     upkeep = {"last_dream": last, "dream_days": age, "dream_due": age is None or age > 7, "hook_files": hooks}
-    r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems, "upkeep": upkeep,
+    r = {"ok": True, "message": "\n".join(out), "root": str(root), "problems": problems, "upkeep": upkeep, "git": git,
          "folders": config.read_atlas(root).get("folders") or [], "places": where,
             "db": {"path": str(dbpath), "exists": dbpath.exists(), "files": nfiles, "lines": nlines},
             "workspaces": wss, "self": self_info}
@@ -393,6 +757,7 @@ def show_history(*, ws: str | None = None, limit: int = 20) -> dict:
     return {"ok": True, "entries": rows, "message": "\n".join(lines) or "No history yet."}
 
 
+@_tracked("archive")
 def archive(path: str, *, ws: str | None = None) -> dict:
     root = config.get_root()
     target = config.need_self(root, config.resolve_target(root, ws))
@@ -1364,6 +1729,7 @@ def create_folder(path: str, *, ws: str | None = None) -> dict:
     return {"ok": True, "status": "created", "path": str(p), "message": f"Created folder {rel.as_posix()}/."}
 
 
+@_tracked("create")
 def create_file(path: str, text: str | None = None, *, ws: str | None = None, template: str | None = None,
                 share: bool = False, whole: bool = False) -> dict:
     """Make a new Markdown file: from a note template, or a plain front matter header, plus any text.
@@ -1789,6 +2155,7 @@ def _find_once(target: config.Target, paths: list[Path], raw: str, what: str) ->
     return hits[0]
 
 
+@_tracked("settle")
 def settle(path: str, old: str, new: str, *, how: str, ws: str | None = None, confirmed: bool = False) -> dict:
     """Settle two similar memory lines: same (combine), replaced (new wins), rejected (old wins) or both (keep)."""
     if how not in SETTLE_HOW:
@@ -1888,6 +2255,7 @@ def _preview(root: Path, target: config.Target, p: Path, rel: Path, new: str, me
     return r
 
 
+@_tracked("add")
 def add(path: str, text: str | None, *, ws: str | None = None, share: bool = False, preview: bool = False) -> dict:
     """Append to an existing file. Use create_file to make a new one. preview: report, write nothing."""
     root, target = _target(ws)
@@ -1927,6 +2295,7 @@ def add(path: str, text: str | None, *, ws: str | None = None, share: bool = Fal
     return files.with_next(r, "add a [[link]] to a project or person so this line connects in search and the graph.")
 
 
+@_tracked("update")
 def update(path: str, text: str | None, *, ws: str | None = None, share: bool = False) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)
@@ -1959,6 +2328,7 @@ def update(path: str, text: str | None, *, ws: str | None = None, share: bool = 
     return _with_link_hints(r, root, target, "\n".join(x for x in body.split("\n") if x not in before), p)
 
 
+@_tracked("delete")
 def delete(path: str, *, ws: str | None = None) -> dict:
     root, target = _target(ws)
     p, rel = _resolve(target, path, writing=True)

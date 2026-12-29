@@ -755,6 +755,7 @@ def _runner_ok(target: config.Target) -> str | None:
     return None
 
 
+@memory._tracked("dream", every=True)
 def dream(*, ws: str | None = None, dry_run: bool = False) -> dict:
     root = config.get_root()
     units = _units(root, ws)
@@ -931,6 +932,7 @@ def _undo_line(root: Path, date: str, ws: str | None, line: str) -> dict:
     raise AtlasError("line_not_found", f"No settled line on {date} matches that text exactly.")
 
 
+@memory._tracked("undo", every=True)
 def undo(date: str, *, ws: str | None = None, line: str | None = None) -> dict:
     if not _DATE.match(date or ""):
         raise AtlasError("bad_date", f"'{date}' is not a date. Use YYYY-MM-DD.")

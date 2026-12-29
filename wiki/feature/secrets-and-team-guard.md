@@ -48,9 +48,9 @@ flowchart TD
 |---|---|---|
 | Index | row kept in `lines` with `sensitive=1`, never in `text_fts` | `index.py` 139, 148 |
 | Search | hidden unless `--sensitive`; then matched by substring | `index.py` 251-252, 267-271 |
-| `fetch` | lines hidden unless `--sensitive`; session start drops them and files marked `sensitive: true` | `memory._without_sensitive` 485-490 |
+| `fetch` | lines hidden unless `--sensitive`; session start drops them and files marked `sensitive: true` | `memory._without_sensitive` 853-858 |
 | Map, link hints, tags | sensitive lines and files excluded | `memory.map_for`, `link_hints`, `tags` |
-| Repeats and similar lines | never matched or merged | `memory.memory_bullets` 1106-1115 |
+| Repeats and similar lines | never matched or merged | `memory.memory_bullets` 1877-1886 |
 | Dreaming | never relinked, moved by overflow or split by year | `dream.py` 409, 646, 585 |
 
 A whole file is sensitive with front matter `sensitive: true` (also `yes`, `on`).
@@ -68,10 +68,10 @@ Dreaming runs this same function as its scan step with `fix=True` ([dreaming.md]
 
 ## Team guard
 
-A team workspace should never get one person's private or confidential content unasked. `memory._team_guard` (`memory.py` 903-928) runs on `create`, `add` and `update` into a team level, and on `ai register` into a team (`toolkit.py` 545-549).
+A team workspace should never get one person's private or confidential content unasked. `memory._team_guard` (`memory.py` 1663-1688) runs on `create`, `add` and `update` into a team level, and on `ai register` into a team (`toolkit.py` 545-549).
 
 - Only lines not already in the old file are checked.
-- `scan.team_flags` (210-233) checks each line, with its `(src: ...)` tail removed, for: `pay`, `health`, `HR`, `legal`, `money` (currency amounts, `5k`, `2 million`, fees, budget, pricing, rate card, contract value, margins), `contact` (email, phone numbers), a `[sensitive]` tag, or any of Self's sensitive words.
+- `scan.team_flags` (222-233) checks each line, with its `(src: ...)` tail removed, for: `pay`, `health`, `HR`, `legal`, `money` (currency amounts, `5k`, `2 million`, fees, budget, pricing, rate card, contract value, margins), `contact` (email, phone numbers), a `[sensitive]` tag, or any of Self's sensitive words.
 - A hit raises `team_sensitive`, names the kinds, and points at the paired personal workspace if there is one.
 - With `--share`, the write goes through and each flagged new bullet gets `[sensitive]`.
 

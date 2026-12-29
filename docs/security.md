@@ -9,6 +9,7 @@ Atlas runs on your computer and keeps your memory in your own folder. There is n
 | Memory files (Markdown) | Your memory folder | Only if you put that folder in a synced drive |
 | Search index (`atlas.db`) | Local app data | Never. It is never synced |
 | `config.json` | Local app data | Never |
+| Git history (optional, off by default) | Local app data | Never through Atlas. It holds every recorded version, `[sensitive]` lines included |
 | What your AI reads | Sent to your AI tool when it calls Atlas | Yes, to the AI tool you connected, as with any context you give it |
 
 Atlas itself makes no network calls. The MCP server talks to your AI tool over stdio on your computer.
