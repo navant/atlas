@@ -47,6 +47,8 @@ A team workspace lives in its own shared folder. A coding workspace lives here l
 
 You can also run `atlas admin index` yourself or on a schedule. It never changes your files.
 
+What the index stores, what a search matches and how results are ordered: [How search works](search.md).
+
 ## A day with Atlas
 
 A session loads memory, searches it to answer, saves decisions, and a nightly tidy-up keeps it clean.

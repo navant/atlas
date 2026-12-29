@@ -359,7 +359,11 @@ One file per machine. Indexes Self plus every workspace in `<root>\atlas.json`. 
 
 **Freshness:** before each search, compare each file's modified time and size with the cache and reindex only what changed. Each hit is rechecked against its file before it is returned. Delete `atlas.db` and it rebuilds on the next command.
 
-**Following links:** `atlas search --related <name> --depth 2` walks `links` breadth first, one SQL query per hop, and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
+**What is indexed:** each line's type, text, tags, links, source, date, `frequency` and `since` (the last two, with `date_kind`, since 0.3.0). A layout change bumps `SCHEMA_VERSION`, and an older `atlas.db` is dropped and rebuilt from the files.
+
+**Matching and order:** `text_fts` holds the line's text without its type, source, date and frequency. Every search word must match, as a prefix, ignoring case and accents. No stemming and no operators. Sensitive and past lines are not in `text_fts` and are matched by substring. Results are ordered current first, then newest date. There is no relevance ranking (bm25), and frequency is returned as `strength` but does not change the order.
+
+**Following links:** `atlas search --related <name> --depth 2` loads the visible `links` with one SQL query, walks them breadth first, and returns the connected lines, so a bot loads only what is related. Search results can be expanded one hop the same way. No graph database is needed.
 
 **Search:** `atlas search` always answers from `atlas.db`, and says so (`"method": "sqlite"`). SQLite is part of Python's standard library, so the index is always available; if `atlas.db` is missing it is built on the spot. When the Obsidian app is running and the root is one of its vaults, the skill can use the Obsidian CLI for reading, appending, text search and links instead (section 13.2). Synced folders must be kept available offline so the index reads local files.
 

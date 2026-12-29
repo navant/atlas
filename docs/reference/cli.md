@@ -192,7 +192,7 @@ atlas search --tags | --history [--limit N] | --backlinks NAME | --related NAME 
 
 | Flag | Meaning | Default |
 |---|---|---|
-| `text` | Words to find. | empty |
+| `text` | Words to find. Every word must match, from the start of a word. | empty |
 | `--ws` | Level to search. A workspace also sees what it may read from Self. | see Global behavior |
 | `--past` | Include Archive and history. | off |
 | `--sensitive` | Include lines tagged `[sensitive]`. | off |
@@ -208,7 +208,7 @@ atlas search --tags | --history [--limit N] | --backlinks NAME | --related NAME 
 | `--depth` | With `--related`: hops to walk, 1 to 5. | `2` |
 | `--relation` | With `--related`: only follow links with this relation word. | none |
 
-Pick at most one of `--tags`, `--history`, `--backlinks`, `--related`. Results come newest first, undated last. Each hit carries `frequency`, `since` and `strength`. The JSON result reports `method: sqlite`.
+Pick at most one of `--tags`, `--history`, `--backlinks`, `--related`. Results come newest first, undated last. Each hit carries `frequency`, `since` and `strength`. The JSON result reports `method: sqlite`. What matches and why: [How search works](../concepts/search.md).
 
 ```bash
 atlas search "pilot budget" --ws acme --category decision --since 2026-12-01

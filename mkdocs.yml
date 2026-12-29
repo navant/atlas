@@ -82,6 +82,7 @@ nav:
   - Concepts:
       - How Atlas works: concepts/how-it-works.md
       - Spaces and who sees what: concepts/spaces.md
+      - How search works: concepts/search.md
   - Guides:
       - Everyday use: guides/everyday-use.md
       - Writing good memory: guides/memory-lines.md
