@@ -1,8 +1,8 @@
-# Save what Claude writes
+# Save what Claude and Codex write
 
-The [session-start hook](coding.md) reads memory into Claude Code. The capture hook is its pair: after every file Claude writes or edits, it saves the result in Atlas, in the right space. The work is then searchable, versioned, and readable by your other AI tools and in Obsidian.
+The [session-start hook](coding.md) reads memory into Claude Code. The capture hook is its pair: after every file Claude Code or Codex writes or edits, it saves the result in Atlas, in the right space. The work is then searchable, versioned, and readable by your other AI tools and in Obsidian.
 
-It is opt in and works in Claude Code on your own computer only. Cloud sessions cannot reach your memory folder.
+It is opt in and works in Claude Code and Codex on your own computer only. Cloud sessions cannot reach your memory folder.
 
 ## Turn it on
 
@@ -36,6 +36,21 @@ That writes nothing. It shows the command the hook runs and the settings file it
 **To turn it off**, delete that entry. `atlas admin capture --off` says which one. Captures already saved stay where they are.
 
 Install the `atlas` command first ([Install](../getting-started/install.md)). Without it the hook points into the plugin's own folder, which can move when the plugin updates, and `--show` warns you.
+
+## Codex
+
+Ask Codex: "save everything Codex writes". It runs:
+
+```bash
+atlas admin capture --show --tool codex
+```
+
+The entry goes in `~/.codex/hooks.json` (or `<folder>/.codex/hooks.json` with `--folder`) and matches `apply_patch`, the tool Codex edits files with. **Then run `/hooks` in Codex and trust it.** Codex skips a hook you have not trusted. `atlas admin capture --off --tool codex` says what to remove.
+
+Codex copies go to `Incoming/codex/` and other files to `Incoming/codex-writes.md`. Everything else on this page works the same. Two limits:
+
+- A file written by a shell command, not by `apply_patch`, is not captured.
+- A project's `.codex/hooks.json` loads only when Codex trusts that project.
 
 ## Where each file goes
 
@@ -76,6 +91,7 @@ Every save goes through the same `create`, `add` and `update` as any other write
 - Anything inside your memory folder (no loops).
 - Temp and scratch folders, including Claude's scratchpad.
 - `~/.claude` (Claude's own settings, plans and memory).
+- `~/.codex` or `CODEX_HOME` (Codex's own folder), except the code worktrees inside it.
 - Secret files: `.env*`, `*.pem`, `*.key`, `id_rsa*`, `*.pfx`, `credentials*.json`, `.npmrc`, `.pypirc`.
 - Paths matching `capture.exclude` (by default `node_modules`, `.git`, `.venv`, `__pycache__`, `dist`, `build`).
 
